@@ -54,7 +54,7 @@ fn docker_palsu() -> Option<std::path::PathBuf> {
         .clone()
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 pub(crate) fn set_docker_palsu(bin: Option<std::path::PathBuf>) {
     *DOCKER_PALSU.lock().unwrap_or_else(|e| e.into_inner()) = bin;
 }

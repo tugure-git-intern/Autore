@@ -618,6 +618,7 @@ mod tests {
         );
     }
 
+    #[cfg(unix)]
     #[test]
     fn symlink_cycle_terminates_and_counts_once() {
         let tmp = TempDir::new().unwrap();
@@ -631,6 +632,7 @@ mod tests {
         assert_eq!(hits, 1, "symlink followed: {:?}", report.violations);
     }
 
+    #[cfg(unix)]
     #[test]
     fn symlink_escaping_root_is_not_followed_and_is_reported() {
         let outside = TempDir::new().unwrap();
@@ -647,6 +649,7 @@ mod tests {
         assert!(r.contains(&"symlink-escape".to_string()), "{r:?}");
     }
 
+    #[cfg(unix)]
     #[test]
     fn unreadable_file_fails_closed() {
         use std::os::unix::fs::PermissionsExt;

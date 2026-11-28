@@ -786,7 +786,8 @@ mod tests {
     use super::*;
     use std::cell::RefCell;
     use std::fs;
-    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    #[cfg(unix)]
+    use std::os::unix::fs::PermissionsExt;
     use tempfile::TempDir;
 
     /// Fake docker: records calls, optionally writes a report, returns `code`.
@@ -884,8 +885,10 @@ mod tests {
         assert!(err.contains("docker"), "{err}");
     }
 
+    #[cfg(unix)]
     #[test]
     fn writable_or_foreign_docker_binary_is_rejected() {
+        use std::os::unix::fs::MetadataExt;
         let tmp = TempDir::new().unwrap();
         let bin = tmp.path().join("docker");
         fs::write(&bin, "#!/bin/sh\n").unwrap();

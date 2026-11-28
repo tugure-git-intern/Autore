@@ -48,6 +48,7 @@ fn scan_runs_gitleaks_and_trivy_even_without_repo_scripts() {
     );
 }
 
+#[cfg(unix)]
 #[test]
 #[ignore = "requires docker"]
 fn scan_never_executes_repo_controlled_security_script() {

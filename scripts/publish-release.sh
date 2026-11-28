@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
-# publish-release.sh — Unggah binary Linux musl, Windows .exe, dan SHA256SUMS ke GitHub Releases
+# publish-release.sh — Unggah binary Linux musl, Windows .exe, dan SHA256SUMS ke GitHub Releases.
 # Otomatis membaca versi dari cli/Cargo.toml (mis. 0.3.0 -> tag v0.3.0).
+#
+# SHA256SUMS WAJIB memuat SEMUA platform yang dirilis. Kalau direktori artefak hanya
+# berisi satu platform (mis. CI yang cuma membangun musl), hash platform lain diambil
+# dari aset rilis yang sudah ada — bukan dihapus dari SUMS. Tanpa aturan ini, updater
+# di platform yang hilang gagal dengan "checksum tidak ditemukan".
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -18,17 +23,9 @@ if [[ ! -f "${ARTIFACT_DIR}/autore-windows-x86_64.exe" && -f "/tmp/autore-window
   cp "/tmp/autore-windows-x86_64.exe" "${ARTIFACT_DIR}/autore-windows-x86_64.exe"
 fi
 
-(
-  cd "${ARTIFACT_DIR}"
-  if [[ -f "autore-windows-x86_64.exe" ]]; then
-    sha256sum autore-linux-x86_64-musl autore-windows-x86_64.exe > SHA256SUMS
-  else
-    sha256sum autore-linux-x86_64-musl > SHA256SUMS
-  fi
-)
-
 echo "==> Mengunggah aset rilis ${TAG} ke GitHub (${REPO}) dari ${ARTIFACT_DIR}..."
 TAG="${TAG}" REPO="${REPO}" ARTIFACT_DIR="${ARTIFACT_DIR}" python3 - <<'PY'
+import hashlib
 import json
 import os
 import urllib.error
@@ -37,6 +34,10 @@ import urllib.request
 tag = os.environ["TAG"]
 repo = os.environ["REPO"]
 art_dir = os.environ["ARTIFACT_DIR"]
+
+# Semua platform yang boleh dipakai updater (lihat cli/src/updater.rs).
+PLATFORM_ASSETS = ["autore-linux-x86_64-musl", "autore-windows-x86_64.exe"]
+SUMS = "SHA256SUMS"
 
 token = os.environ.get("GITHUB_TOKEN", "").strip()
 if not token:
@@ -52,51 +53,94 @@ headers = {
     "Accept": "application/vnd.github+json",
 }
 
+
+def api(url, method="GET", data=None, raw=False, extra=None):
+    h = dict(headers)
+    if extra:
+        h.update(extra)
+    req = urllib.request.Request(url, data=data, headers=h, method=method)
+    body = urllib.request.urlopen(req).read()
+    return body if raw else json.loads(body.decode())
+
+
+def sha256_bytes(data):
+    return hashlib.sha256(data).hexdigest()
+
+
 try:
-    req = urllib.request.Request(
-        f"https://api.github.com/repos/{repo}/releases/tags/{tag}",
-        headers=headers,
-    )
-    rel = json.loads(urllib.request.urlopen(req).read().decode())
+    rel = api(f"https://api.github.com/repos/{repo}/releases/tags/{tag}")
 except urllib.error.HTTPError:
-    body = json.dumps({
+    payload = json.dumps({
         "tag_name": tag,
         "name": f"Autore CLI {tag}",
         "body": f"Rilis stabil {tag} Autore CLI (Linux x86_64 static musl & Windows x86_64 + SHA256SUMS).",
         "draft": False,
         "prerelease": False,
     }).encode()
-    req = urllib.request.Request(
-        f"https://api.github.com/repos/{repo}/releases",
-        data=body,
-        headers={**headers, "Content-Type": "application/json"},
-        method="POST",
-    )
-    rel = json.loads(urllib.request.urlopen(req).read().decode())
+    rel = api(f"https://api.github.com/repos/{repo}/releases", method="POST",
+              data=payload, extra={"Content-Type": "application/json"})
 
 rid = rel["id"]
-candidates = ["autore-linux-x86_64-musl", "autore-windows-x86_64.exe", "SHA256SUMS"]
-assets = [name for name in candidates if os.path.exists(os.path.join(art_dir, name))]
+existing = {a["name"]: a for a in rel.get("assets", [])}
 
-for a in rel.get("assets", []):
-    if a.get("name") in assets:
-        aid = a["id"]
-        del_req = urllib.request.Request(
-            f"https://api.github.com/repos/{repo}/releases/assets/{aid}",
-            headers=headers,
-            method="DELETE",
+
+def remote_bytes(asset):
+    return api(asset["url"], raw=True, extra={"Accept": "application/octet-stream"})
+
+
+# Hash yang sudah beredar di SUMS rilis lama: dipakai untuk tahu aset mana yang berubah.
+old_sums = {}
+if SUMS in existing:
+    for line in remote_bytes(existing[SUMS]).decode().splitlines():
+        cols = line.split()
+        if len(cols) >= 2 and len(cols[0]) == 64:
+            old_sums[cols[1].lstrip("*")] = cols[0]
+
+local = {}
+for name in PLATFORM_ASSETS:
+    path = os.path.join(art_dir, name)
+    if os.path.exists(path):
+        local[name] = sha256_bytes(open(path, "rb").read())
+    elif name in existing:
+        local[name] = sha256_bytes(remote_bytes(existing[name]))
+        print(f"==> {name} tidak ada di artefak; hash diambil dari aset rilis yang sudah ada.")
+    else:
+        raise SystemExit(
+            f"ERROR: {name} tidak ada di {art_dir} dan belum pernah dirilis. "
+            f"SUMS tanpa aset ini akan memutus updater di platform tersebut."
         )
-        urllib.request.urlopen(del_req)
 
-for name in assets:
-    data = open(os.path.join(art_dir, name), "rb").read()
-    up_req = urllib.request.Request(
+sums_text = "".join(f"{local[name]}  {name}\n" for name in PLATFORM_ASSETS)
+sums_bytes = sums_text.encode()
+
+# Upload dulu aset biner yang berubah, SUMS paling akhir supaya tidak pernah menunjuk
+# ke aset yang belum ada.
+to_upload = [
+    (name, open(os.path.join(art_dir, name), "rb").read())
+    for name in PLATFORM_ASSETS
+    if name in local and os.path.exists(os.path.join(art_dir, name)) and old_sums.get(name) != local[name]
+]
+if old_sums.get(SUMS, "").strip() != sums_text.strip():
+    to_upload.append((SUMS, sums_bytes))
+
+for name, data in to_upload:
+    if name in existing:
+        api(f"https://api.github.com/repos/{repo}/releases/assets/{existing[name]['id']}", method="DELETE")
+    api(
         f"https://uploads.github.com/repos/{repo}/releases/{rid}/assets?name={name}",
-        data=data,
-        headers={**headers, "Content-Type": "application/octet-stream"},
         method="POST",
+        data=data,
+        extra={"Content-Type": "application/octet-stream"},
     )
-    urllib.request.urlopen(up_req)
 
-print(f"✔ Release {tag} berhasil diperbarui ({', '.join(assets)}).")
+# Verifikasi akhir: SUMS yang beredar harus memuat setiap platform.
+final = api(f"https://api.github.com/repos/{repo}/releases/tags/{tag}")
+final_sums = {a["name"]: a for a in final.get("assets", [])}[SUMS]
+published = remote_bytes(final_sums).decode()
+missing = [n for n in PLATFORM_ASSETS if n not in published]
+if missing:
+    raise SystemExit(f"ERROR: SHA256SUMS rilis {tag} tidak memuat {missing}: {published!r}")
+
+uploaded = ", ".join(n for n, _ in to_upload) or "tidak ada perubahan"
+print(f"✔ Release {tag} diperbarui ({uploaded}); SHA256SUMS memuat {len(PLATFORM_ASSETS)} platform.")
 PY

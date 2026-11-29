@@ -14,7 +14,7 @@ import { isActiveHref, navItemsUntuk } from "./nav-items";
  * di bawah cuma jaring pengaman (mis. tes satuan yang merender tanpa build).
  */
 export function versiAutore(): string {
-  return process.env.NEXT_PUBLIC_APP_VERSION || "v0.6.9";
+  return process.env.NEXT_PUBLIC_APP_VERSION || "v0.6.10";
 }
 
 export type ToneServer = "green" | "amber" | "red" | "neutral";

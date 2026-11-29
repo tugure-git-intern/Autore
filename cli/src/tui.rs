@@ -26,15 +26,15 @@ use crossterm::{
     terminal::{self, EnterAlternateScreen, LeaveAlternateScreen},
 };
 use std::collections::VecDeque;
-use std::io::{self, Write};
 #[cfg(unix)]
 use std::io::IsTerminal;
+use std::io::{self, Write};
+#[cfg(unix)]
+use std::os::fd::FromRawFd;
 use std::sync::mpsc::{channel, Sender};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 use std::{fs::File, sync::mpsc::Receiver, sync::Arc, thread};
-#[cfg(unix)]
-use std::os::fd::FromRawFd;
 
 const RESET: &str = "\x1b[0m";
 const BOLD: &str = "\x1b[1m";
@@ -441,8 +441,8 @@ impl Tangkap {
         }
         let (baca, tulis) = (fd[0], fd[1]);
         let asli = unsafe { dup(STDOUT_FILENO) };
-        let ok =
-            unsafe { dup2(tulis, STDOUT_FILENO) } >= 0 && unsafe { dup2(tulis, STDERR_FILENO) } >= 0;
+        let ok = unsafe { dup2(tulis, STDOUT_FILENO) } >= 0
+            && unsafe { dup2(tulis, STDERR_FILENO) } >= 0;
         unsafe { close(tulis) };
         if !ok || asli < 0 {
             return None;
@@ -1748,7 +1748,9 @@ mod tests {
         tulis_fd1("lewat-setelah-lepas\n");
         thread::sleep(Duration::from_millis(50));
         assert!(
-            !log.semua().iter().any(|l| l.contains("lewat-setelah-lepas")),
+            !log.semua()
+                .iter()
+                .any(|l| l.contains("lewat-setelah-lepas")),
             "setelah lepas, fd 1 tidak boleh lagi masuk log: {:?}",
             log.semua()
         );

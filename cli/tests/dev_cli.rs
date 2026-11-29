@@ -1,6 +1,9 @@
 //! Kontrak `autore dev` yang bisa diperiksa tanpa Docker: penolakan terjadi
 //! sebelum docker dipanggil, dengan saran flag yang jelas.
 
+// Skrip tiruan (`#!/bin/sh`, `systemctl`, `id`) hanya ada di POSIX.
+#![cfg(unix)]
+
 use std::fs;
 use std::process::{Command, Stdio};
 use tempfile::TempDir;

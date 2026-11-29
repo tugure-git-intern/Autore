@@ -4,6 +4,9 @@
 //! These need a local Docker daemon (+ network on the first Trivy DB fetch),
 //! so they are ignored by default:  cargo test -- --ignored
 
+// Skrip tiruan (`#!/bin/sh`, `systemctl`, `id`) hanya ada di POSIX.
+#![cfg(unix)]
+
 use std::fs;
 use std::process::Command;
 use tempfile::TempDir;

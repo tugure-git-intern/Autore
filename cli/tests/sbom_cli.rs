@@ -68,6 +68,7 @@ fn sbom_menyusun_daftar_paket_ringkas_dan_terurut() {
     assert!(laporan["source"]
         .as_str()
         .unwrap()
+        .replace('\\', "/")
         .ends_with(&format!("{APP}/dist/sbom.cdx.json")));
 
     let paket = laporan["packages"].as_array().unwrap();

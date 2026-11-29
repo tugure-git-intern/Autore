@@ -417,22 +417,36 @@ pub const CONTOH_GO_MOD: &str = include_str!("../../sandbox/dummy-app-go/go.mod"
 pub const CONTOH_MAIN_GO: &str = include_str!("../../sandbox/dummy-app-go/main.go");
 pub const CONTOH_MAIN_TEST_GO: &str = include_str!("../../sandbox/dummy-app-go/main_test.go");
 
+const GITIGNORE_PYTHON: &str = "__pycache__/\n*.py[cod]\n.venv/\n";
+const GITIGNORE_NODE_JS: &str = "node_modules/\nnpm-debug.log*\nyarn-debug.log*\nyarn-error.log*\n";
+const GITIGNORE_JAVA: &str = "*.class\ntarget/\nbuild/\n";
+const GITIGNORE_GO: &str = "/autore\n*.test\n";
+
 /// Berkas contoh per stack. Semua stack punya contoh yang langsung jalan (endpoint
 /// `/` + `/health` di port bawaan stack); tanpa itu, `--kode contoh` menulis folder
 /// kosong dan tahap deploy selalu ditolak.
 fn berkas_contoh(stack: TechStack) -> &'static [(&'static str, &'static str)] {
     match stack {
-        TechStack::Python => &[("app.py", CONTOH_APP_PY), ("test_app.py", CONTOH_TEST_PY)],
+        TechStack::Python => &[
+            ("app.py", CONTOH_APP_PY),
+            ("test_app.py", CONTOH_TEST_PY),
+            (".gitignore", GITIGNORE_PYTHON),
+        ],
         TechStack::NodeJs => &[
             ("package.json", CONTOH_PACKAGE_JSON),
             ("app.js", CONTOH_APP_JS),
             ("test.js", CONTOH_TEST_JS),
+            (".gitignore", GITIGNORE_NODE_JS),
         ],
-        TechStack::Java => &[("Main.java", CONTOH_MAIN_JAVA)],
+        TechStack::Java => &[
+            ("Main.java", CONTOH_MAIN_JAVA),
+            (".gitignore", GITIGNORE_JAVA),
+        ],
         TechStack::Go => &[
             ("go.mod", CONTOH_GO_MOD),
             ("main.go", CONTOH_MAIN_GO),
             ("main_test.go", CONTOH_MAIN_TEST_GO),
+            (".gitignore", GITIGNORE_GO),
         ],
     }
 }
@@ -443,11 +457,17 @@ pub fn tulis_kode_contoh(dir: &Path, stack: TechStack) -> std::io::Result<Vec<&'
     let mut dibuat = Vec::new();
     for (nama, isi) in berkas_contoh(stack) {
         let tujuan = dir.join(nama);
-        if tujuan.exists() {
-            continue;
-        }
         fs::create_dir_all(dir)?;
-        fs::write(&tujuan, isi)?;
+        let mut file = match fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&tujuan)
+        {
+            Ok(file) => file,
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(error),
+        };
+        std::io::Write::write_all(&mut file, isi.as_bytes())?;
         dibuat.push(*nama);
     }
     Ok(dibuat)
@@ -601,7 +621,11 @@ mod tests {
         let tmp = TempDir::new().unwrap();
         let dir = tmp.path();
         let dibuat = tulis_kode_contoh(dir, TechStack::Python).unwrap();
-        assert_eq!(dibuat, vec!["app.py", "test_app.py"]);
+        assert_eq!(dibuat, vec!["app.py", "test_app.py", ".gitignore"]);
+        assert_eq!(
+            fs::read_to_string(dir.join(".gitignore")).unwrap(),
+            GITIGNORE_PYTHON
+        );
         assert!(fs::read_to_string(dir.join("app.py"))
             .unwrap()
             .contains("8000"));
@@ -620,8 +644,75 @@ mod tests {
         let tmp = TempDir::new().unwrap();
         let belum = tmp.path().join("belum-ada");
         let dibuat = tulis_kode_contoh(&belum, TechStack::Python).unwrap();
-        assert_eq!(dibuat.len(), 2);
+        assert_eq!(dibuat.len(), 3);
         assert!(belum.join("app.py").exists());
+    }
+
+    #[test]
+    fn gitignore_contoh_mencakup_artefak_per_stack() {
+        let cases: [(TechStack, &[&str]); 4] = [
+            (TechStack::Python, &["__pycache__/", "*.py[cod]", ".venv/"]),
+            (TechStack::NodeJs, &["node_modules/", "npm-debug.log*"]),
+            (TechStack::Java, &["*.class", "target/", "build/"]),
+            (TechStack::Go, &["/autore", "*.test"]),
+        ];
+
+        for (stack, expected_rules) in cases {
+            let tmp = TempDir::new().unwrap();
+            let created = tulis_kode_contoh(tmp.path(), stack).unwrap();
+            assert!(created.contains(&".gitignore"), "missing for {stack:?}");
+            let ignore = fs::read_to_string(tmp.path().join(".gitignore")).unwrap();
+            for rule in expected_rules {
+                assert!(
+                    ignore.lines().any(|line| line == *rule),
+                    "{stack:?}: {rule}"
+                );
+            }
+            assert!(
+                tulis_kode_contoh(tmp.path(), stack).unwrap().is_empty(),
+                "second generation must be idempotent for {stack:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn kode_contoh_menjaga_gitignore_yang_sudah_ada() {
+        let tmp = TempDir::new().unwrap();
+        fs::write(tmp.path().join(".gitignore"), "user-owned\n").unwrap();
+
+        let created = tulis_kode_contoh(tmp.path(), TechStack::Python).unwrap();
+
+        assert!(!created.contains(&".gitignore"));
+        assert_eq!(
+            fs::read_to_string(tmp.path().join(".gitignore")).unwrap(),
+            "user-owned\n"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn kode_contoh_tidak_mengikuti_symlink_gitignore_putus() {
+        use std::os::unix::fs::symlink;
+
+        let tmp = TempDir::new().unwrap();
+        let project = tmp.path().join("project");
+        let outside = tmp.path().join("outside");
+        fs::create_dir_all(&project).unwrap();
+        fs::create_dir_all(&outside).unwrap();
+        let target = outside.join("gitignore-target");
+        symlink(&target, project.join(".gitignore")).unwrap();
+
+        let created = tulis_kode_contoh(&project, TechStack::Python).unwrap();
+
+        assert!(!created.contains(&".gitignore"));
+        assert!(
+            !target.exists(),
+            "generation must not follow dangling symlink"
+        );
+        assert!(fs::symlink_metadata(project.join(".gitignore"))
+            .unwrap()
+            .file_type()
+            .is_symlink());
     }
 
     #[test]
@@ -644,7 +735,7 @@ mod tests {
         let tmp = TempDir::new().unwrap();
         let dibuat = tulis_kode_contoh(tmp.path(), TechStack::Java).unwrap();
 
-        assert_eq!(dibuat, vec!["Main.java"]);
+        assert_eq!(dibuat, vec!["Main.java", ".gitignore"]);
         let isi = fs::read_to_string(tmp.path().join("Main.java")).unwrap();
         assert!(
             isi.contains("public static void main"),
@@ -668,7 +759,10 @@ mod tests {
         let tmp = TempDir::new().unwrap();
         let dibuat = tulis_kode_contoh(tmp.path(), TechStack::Go).unwrap();
 
-        assert_eq!(dibuat, vec!["go.mod", "main.go", "main_test.go"]);
+        assert_eq!(
+            dibuat,
+            vec!["go.mod", "main.go", "main_test.go", ".gitignore"]
+        );
         // Ada go.mod -> Dockerfile memakai cabang `go test ./...` + `go build .`.
         assert!(fs::read_to_string(tmp.path().join("go.mod"))
             .unwrap()
@@ -695,7 +789,10 @@ mod tests {
 
         let dibuat = tulis_kode_contoh(dir, TechStack::NodeJs).unwrap();
 
-        assert_eq!(dibuat, vec!["package.json", "app.js", "test.js"]);
+        assert_eq!(
+            dibuat,
+            vec!["package.json", "app.js", "test.js", ".gitignore"]
+        );
         let pkg: serde_json::Value =
             serde_json::from_str(&fs::read_to_string(dir.join("package.json")).unwrap()).unwrap();
         // Dockerfile hasil generate memanggil `npm start` kalau scripts.start ada dan

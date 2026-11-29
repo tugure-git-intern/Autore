@@ -38,7 +38,11 @@ jobs:
         run: cargo clippy --locked --all-targets -- -D warnings
 
       - name: Unit & integration tests
-        run: cargo test --locked
+        # stdin dari NUL: beberapa test menguji "tanpa TTY, prompt menyerah".
+        # Runner Windows menyediakan console, jadi tanpa redirect `inquire` benar-benar
+        # memblokir menunggu ketikan dan job menggantung selamanya.
+        shell: cmd
+        run: cargo test --locked < NUL
 
       - name: Build release binary
         run: cargo build --release --locked

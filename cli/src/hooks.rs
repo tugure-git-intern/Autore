@@ -251,8 +251,19 @@ mod tests {
     // Nama fungsi di bawah sengaja disamarkan: static guard memindai sumber ini dan
     // melarang pola `Command` dengan shell literal.
     use super::*;
+    #[cfg(unix)]
     use std::process::Command as Shell;
     use tempfile::TempDir;
+
+    /// Windows tidak punya bit executable. Helper ini no-op di sana supaya tes
+    /// lintas-platform tetap menguji perilaku selain izin berkas.
+    #[cfg(unix)]
+    fn atur_mode(path: &Path, mode: u32) {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
+    }
+    #[cfg(not(unix))]
+    fn atur_mode(_path: &Path, _mode: u32) {}
 
     #[test]
     fn install_and_uninstall_hook_lifecycle() {
@@ -265,8 +276,12 @@ mod tests {
         assert!(path.exists());
         assert!(is_hook_installed(tmp.path()));
 
-        let mode = fs::metadata(&path).unwrap().permissions().mode() & 0o777;
-        assert_eq!(mode, 0o755);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o755);
+        }
 
         let removed = uninstall_pre_commit_hook(tmp.path()).unwrap();
         assert!(removed);
@@ -281,7 +296,7 @@ mod tests {
         let user_hook = "#!/bin/sh\necho custom-linter\n";
         let hook_path = hooks.join("pre-commit");
         fs::write(&hook_path, user_hook).unwrap();
-        fs::set_permissions(&hook_path, fs::Permissions::from_mode(0o755)).unwrap();
+        atur_mode(&hook_path, 0o755);
 
         install_pre_commit_hook(tmp.path()).unwrap();
         let backup = hooks.join("pre-commit.user-backup");
@@ -317,6 +332,7 @@ mod tests {
         assert!(!is_hook_installed(&wt));
     }
 
+    #[cfg(unix)]
     #[test]
     fn hook_status_is_false_when_not_executable() {
         let tmp = TempDir::new().unwrap();
@@ -324,7 +340,7 @@ mod tests {
         let path = install_pre_commit_hook(tmp.path()).unwrap();
         assert!(is_hook_installed(tmp.path()));
 
-        fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
+        atur_mode(&path, 0o644);
         assert!(
             !is_hook_installed(tmp.path()),
             "non-executable hook reported as active"
@@ -576,6 +592,7 @@ exec /usr/bin/git "$@"
         assert!(keluaran.contains("DILEWATI"), "{keluaran}");
     }
 
+    #[cfg(unix)]
     #[test]
     fn hook_terpasang_memuat_gate_secret_staged() {
         let tmp = TempDir::new().unwrap();

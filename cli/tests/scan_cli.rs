@@ -4,6 +4,9 @@
 //! These need a local Docker daemon (+ network on the first Trivy DB fetch),
 //! so they are ignored by default:  cargo test -- --ignored
 
+// Skrip tiruan (`#!/bin/sh`, `systemctl`, `id`) hanya ada di POSIX.
+#![cfg(unix)]
+
 use std::fs;
 use std::process::Command;
 use tempfile::TempDir;
@@ -48,6 +51,7 @@ fn scan_runs_gitleaks_and_trivy_even_without_repo_scripts() {
     );
 }
 
+#[cfg(unix)]
 #[test]
 #[ignore = "requires docker"]
 fn scan_never_executes_repo_controlled_security_script() {

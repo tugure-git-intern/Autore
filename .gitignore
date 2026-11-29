@@ -51,4 +51,10 @@ dist/
 # Isolated local worktrees
 .worktrees/
 
+# Docs site output (dibangun ulang, tidak di-commit)
+docs/site/build/
+docs/site/.cache/
+# Arsip wheel offline: 28 MB, bisa dibuat ulang dari requirements.lock.txt
+docs/site/wheelhouse/
+
 web/dashboard-run.log

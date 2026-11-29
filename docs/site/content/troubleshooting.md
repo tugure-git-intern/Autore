@@ -1,0 +1,81 @@
+# Troubleshooting
+
+Order that always works: `autore doctor` first, then look at which gate is red.
+Patching the Jenkinsfile usually makes it worse — that file is generated.
+
+## `doctor` is red
+
+| Red item | Fix |
+|---|---|
+| Docker | daemon must be running: `systemctl status docker`. Scanners run in containers, so no daemon means gates fail. |
+| Java | install the required JDK; the local Jenkins agent needs Java. |
+| Jenkins | check `~/.config/autore/jenkins.conf`, then run `autore deploy` to change the stored credentials. |
+| Runner | the Autore binary is not on `PATH` or is not executable. |
+
+## Gate 2 — Gitleaks caught something
+
+What it catches is usually not a real key but a file that should never have been
+committed. Remove it from history, not just from the latest commit — a value that
+was ever pushed is considered leaked and must be rotated at the source.
+
+`AUTORE_HOOK_SKIP=1 git commit` is for local emergencies only. The Gitleaks gate in
+Jenkins still runs and will still reject.
+
+## Gate 3 / 7 — Trivy found CVEs
+
+Bump the dependency or the base image. Narrowing severity with
+`--severity CRITICAL` only narrows the official gate; if an exception is genuinely
+needed, that is an admin decision and must be recorded — not a flag glued onto one
+app's pipeline.
+
+## Gate 4 — Clippy / SonarQube
+
+Clippy: run `cargo clippy --fix` locally first. SonarQube: look at findings marked
+`BLOCKER`/`CRITICAL`; the gate threshold is not negotiated per app.
+
+## Gate 5 / 5.5 — web & E2E
+
+`vitest`, `tsc`, and `build` must be green locally before pushing. E2E failing
+because of its environment (missing browser, wrong base URL) is not a reason to
+skip the gate — fix the setup.
+
+## Gate 9 — Nexus push / digest mismatch
+
+The image built but is not in the registry, or the digest read back differs from
+the recorded one. Common causes: expired Nexus credentials, the tag overwritten by
+another process, or a truncated push. Do not retry blindly — a different digest
+means a different artifact, and gate 10 refuses to use anything unverified.
+
+## Gate 10 — deploy failed
+
+Almost always the health check. Check in order:
+
+```bash
+curl -i http://127.0.0.1:<app-port>/health     # must be {"status":"ok"} 200
+docker ps --filter name=<app>                  # container alive?
+docker logs <container> --tail 50              # is the app listening on the right port?
+```
+
+If `/health` does not exist at all, the pipeline already warned at
+`init`/`connect` time: see [Health checks](concepts/health.md).
+
+## The first build is slow
+
+Expected. Base images are not cached in the registry yet and 10 gates run in
+sequence. Later builds are much faster.
+
+## The dashboard does not open
+
+```bash
+autore status
+autore logs --lines 100
+```
+
+Dashboard port is 9120, API is 9121. If `start` succeeds but the page is empty,
+check the API first — the dashboard reads from `/api/status`.
+
+## Still stuck
+
+Collect three things before asking an admin: the output of `autore doctor`, the
+number of the red gate, and the last 50 log lines of that build. Without all three
+the diagnosis will be guesswork.

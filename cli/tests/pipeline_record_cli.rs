@@ -219,8 +219,10 @@ fn log_panjang_dipangkas_bukan_error() {
     cmd.args([
         "pipeline", "record", "--reset", "--status", "running", "--stage", "build",
     ]);
+    // 600 baris tetap melewati batas 500; tiap baris dipendekkan supaya seluruh argv
+    // di bawah batas command line Windows (~32 KB, CreateProcess).
     for i in 0..600 {
-        cmd.args(["--log", &format!("baris {i} {}", "x".repeat(90))]);
+        cmd.args(["--log", &format!("baris {i} {}", "x".repeat(20))]);
     }
     let out = cmd.output().unwrap();
     assert_eq!(

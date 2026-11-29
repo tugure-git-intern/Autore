@@ -1,0 +1,129 @@
+site_name: Autore
+site_description: Platform DevSecOps CI/CD standar kantor — CLI Rust, Hono API, dashboard Next.js.
+site_author: PT Tugu Reasuransi Indonesia
+site_url: http://100.80.3.14/
+
+docs_dir: content
+site_dir: build
+
+theme:
+  name: material
+  language: en
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: deep orange
+      accent: deep orange
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: deep orange
+      accent: deep orange
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+  features:
+    # navigation.instant sengaja TIDAK dipakai: tidak kompatibel dengan
+    # language switcher contextual milik mkdocs-static-i18n.
+    - navigation.tracking
+    - navigation.sections
+    - navigation.top
+    - navigation.indexes
+    - content.code.copy
+    - content.code.annotate
+    - search.suggest
+    - search.highlight
+  icon:
+    logo: material/shield-check
+
+extra_css:
+  - stylesheets/autore.css
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - def_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.superfences
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.tasklist:
+      custom_checkbox: true
+  - pymdownx.snippets:
+      # Runbook tetap satu sumber di docs/RUNBOOK-*.md; halaman site cuma menyisipkan.
+      # base_path relatif ke mkdocs.yml ini (docs/site) -> naik dua level = root repo.
+      base_path: ["../.."]
+      check_paths: true
+
+plugins:
+  - search
+  - i18n:
+      docs_structure: suffix
+      fallback_to_default: true
+      reconfigure_material: true
+      reconfigure_search: true
+      languages:
+        - locale: en
+          name: English
+          default: true
+          build: true
+        - locale: id
+          name: Bahasa Indonesia
+          build: true
+          nav_translations:
+            Overview: Ikhtisar
+            Quickstart: Mulai Cepat
+            Concepts: Konsep
+            How-to: Panduan
+            Reference: Referensi
+            Runbooks: Runbook
+            Troubleshooting: Pemecahan Masalah
+            Architecture: Arsitektur
+            Pipeline stages: Tahap pipeline
+            Environments: Environment
+            Roles & permissions: Peran & izin
+            Release ledger: Ledger rilis
+            Connect an existing repo: Menyambungkan repo yang ada
+            Create a new app: Membuat aplikasi baru
+            Health checks: Health check
+            Promote to production: Promosi ke production
+            Rollback a release: Rollback rilis
+            Lock a branch: Mengunci branch
+            Watchdog: Watchdog
+            CLI commands: Perintah CLI
+            API endpoints: Endpoint API
+            Configuration files: File konfigurasi
+            Promote: Promosi
+            Rollback: Rollback
+
+# Halaman arsip internal sengaja tidak dipublish:
+#   docs/plans/, docs/superpowers/, docs/prd-*.md, docs/plan-fase-2-*.md
+# Beberapa sudah basi dan bukan panduan pemakaian.
+#
+# Nav hanya memuat halaman yang SUDAH ada. Tambahkan entri saat halamannya
+# ditulis — jangan menaruh target kosong, mkdocs akan memperingatkan.
+nav:
+  - Overview: index.md
+  - Quickstart: get-started.md
+  - Concepts:
+      - Architecture: concepts/architecture.md
+      - Pipeline stages: concepts/pipeline.md
+      - Health checks: concepts/health.md
+  - How-to:
+      - Connect an existing repo: howto/connect.md
+  - Reference:
+      - CLI commands: reference/cli.md
+  - Runbooks:
+      - Promote: runbooks/RUNBOOK-PROMOTE.md
+      - Rollback: runbooks/RUNBOOK-ROLLBACK.md
+      - Watchdog: runbooks/RUNBOOK-WATCHDOG.md
+  - Troubleshooting: troubleshooting.md

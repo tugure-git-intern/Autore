@@ -62,7 +62,12 @@ struct ConsoleScreenBufferInfo {
 unsafe extern "system" {
     fn GetStdHandle(jenis: u32) -> Handle;
     fn SetStdHandle(jenis: u32, handle: Handle) -> i32;
-    fn CreatePipe(baca: *mut Handle, tulis: *mut Handle, sa: *mut SecurityAttributes, ukuran: u32) -> i32;
+    fn CreatePipe(
+        baca: *mut Handle,
+        tulis: *mut Handle,
+        sa: *mut SecurityAttributes,
+        ukuran: u32,
+    ) -> i32;
     fn SetHandleInformation(handle: Handle, mask: u32, tanda: u32) -> i32;
     fn CloseHandle(handle: Handle) -> i32;
     fn GetConsoleMode(handle: Handle, mode: *mut u32) -> i32;
@@ -84,7 +89,11 @@ pub(crate) fn stdout_terminal() -> bool {
 /// plus UTF-8 dan VT supaya `✔ ✘ ↑ ↓` dan escape crossterm tampil benar.
 /// `None` = console tidak mendukung VT → pemanggil jatuh ke menu teks.
 pub(super) fn buka_layar() -> Option<File> {
-    let layar = File::options().read(true).write(true).open("CONOUT$").ok()?;
+    let layar = File::options()
+        .read(true)
+        .write(true)
+        .open("CONOUT$")
+        .ok()?;
     let handle = layar.as_raw_handle() as Handle;
     let mut mode = 0u32;
     unsafe {

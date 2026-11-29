@@ -535,6 +535,14 @@ fn tanpa_prefix_verbatim(path: &Path) -> PathBuf {
     }
 }
 
+/// Path yang dikirim ke Docker Compose: kanonik dan tanpa prefix verbatim. Di Windows
+/// `%TEMP%` memberi nama 8.3 (`RUNNER~1`), sementara label `working_dir` Compose dan
+/// `path_kunci` memakai bentuk panjang — bedanya membuat pembersihan sesi lama meleset.
+fn path_compose(path: &Path) -> OsString {
+    let kanonik = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+    tanpa_prefix_verbatim(&kanonik).into_os_string()
+}
+
 fn compose_watch_args(
     project_id: &str,
     project_dir: &Path,
@@ -546,9 +554,9 @@ fn compose_watch_args(
         OsString::from("-p"),
         OsString::from(project_id),
         OsString::from("-f"),
-        tanpa_prefix_verbatim(compose_file).into_os_string(),
+        path_compose(compose_file),
         OsString::from("--project-directory"),
-        tanpa_prefix_verbatim(project_dir).into_os_string(),
+        path_compose(project_dir),
     ]
     .into_iter()
     .chain(command.iter().map(OsString::from))
@@ -873,7 +881,7 @@ mod tests {
             ["version", "files", "port:8301", "compose"]
         );
         assert_eq!(workdir.as_deref(), Some(project.path()));
-        let project_dir = project.path().canonicalize().unwrap();
+        let project_dir = path_compose(project.path());
         assert!(
             up_args.windows(2).any(|pair| {
                 pair[0] == "--project-directory" && pair[1] == project_dir.as_os_str()
@@ -1032,7 +1040,7 @@ mod tests {
         let down = &calls[1];
         assert_eq!(up[3], "-f");
         assert_eq!(up[5], "--project-directory");
-        assert_eq!(up[6], project.path().as_os_str());
+        assert_eq!(up[6], path_compose(project.path()));
         assert_eq!(up[7], "up");
         assert_eq!(up[8..], ["--build", "--watch", "--remove-orphans"]);
         assert_eq!(down[0], "compose");
@@ -1041,7 +1049,7 @@ mod tests {
         assert_eq!(down[3], "-f");
         assert_eq!(down[4], up[4], "cleanup must use same Compose file");
         assert_eq!(down[5], "--project-directory");
-        assert_eq!(down[6], project.path().as_os_str());
+        assert_eq!(down[6], path_compose(project.path()));
         assert_eq!(down[7], "down");
         assert_eq!(down[8..], ["--remove-orphans"]);
         assert!(!down
@@ -1292,10 +1300,7 @@ mod tests {
             .tempdir()
             .unwrap();
         let yaml = compose_watch_yaml(dir.path(), TechStack::Python, true, 8301, 8000).unwrap();
-        let context = dir
-            .path()
-            .canonicalize()
-            .unwrap()
+        let context = path_compose(dir.path())
             .to_string_lossy()
             .into_owned()
             .replace('\\', "/");

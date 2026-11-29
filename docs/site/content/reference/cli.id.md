@@ -1,0 +1,100 @@
+# Perintah CLI
+
+Binary: `autore`. Semua subcommand punya `--help`.
+
+## Setup & diagnosa
+
+| Perintah | Guna |
+|---|---|
+| `autore doctor` | periksa Runner, Docker, Java, Jenkins |
+| `autore update` | naikkan ke rilis stabil terbaru dari GitHub Releases |
+| `autore hook` | pasang/copot git pre-commit hook |
+
+## Membuat & menyambungkan project
+
+```bash
+autore init      --app-name NAME --stack STACK --app-port PORT [--force]
+autore dev       [--app-name NAME] [--stack STACK] [--app-port PORT] [--port PORT]
+autore quickstart --app-name NAME --stack STACK [--kode contoh|kosong] [--org ORG]
+autore connect   --repo OWNER/REPO [--branch BR] [--resume]
+```
+
+Semua perintah di atas menerima `--deploy-port`, `--kunci ringan|penuh`, dan
+`--wajib-review N`. `init` menambah `--output-dir` dan `--force`.
+
+| Perintah | Menyentuh apa |
+|---|---|
+| `init` | hanya file lokal: `Dockerfile`, `Jenkinsfile`, `.dockerignore` |
+| `dev` | lokal + container di laptop; GitHub & Jenkins tetap manual |
+| `quickstart` | file, repo GitHub, push, Jenkins, build pertama |
+| `connect` | clone repo yang sudah ada, lalu sama seperti `quickstart` |
+
+## Keamanan
+
+```bash
+autore scan                    # Static Guard + Gitleaks + Trivy (Docker)
+autore scan --severity HIGH,CRITICAL
+autore scan --no-docker        # NON-AUTHORITATIVE, untuk pre-commit lokal
+autore scan-image --image REF  # UID non-root + Trivy image + SBOM CycloneDX
+autore sbom --app APP_ID       # dependensi dari SBOM hasil build
+```
+
+`scan --no-docker` dan `scan-image --mode-lunak` sengaja ditandai
+non-authoritative: tidak boleh dipakai sebagai bukti gate di CI.
+
+## Deploy & rilis
+
+```bash
+autore deploy --path DIR [--repo URL] [--author-name NAME --author-email EMAIL]
+autore release ...
+```
+
+`deploy` mendaftarkan project ke Jenkins dan langsung memicu build. `--author-name`
+mengisi identitas commit saat aksi datang dari sesi dashboard (audit trail);
+tanpa itu dipakai bot `Autore CLI`.
+
+## Status & data (dipakai dashboard)
+
+| Perintah | Keluaran |
+|---|---|
+| `autore status [--json]` | status sistem & pipeline terakhir |
+| `autore active [--json]` | pipeline yang sedang jalan/menunggu |
+| `autore runs [--json] [--hari N] [--limit N]` | histori build 7 hari terakhir |
+| `autore sbom --app ID [--json]` | dependensi app |
+| `autore kemampuan` | kemampuan mesin sebagai data |
+| `autore env` | siapkan `environments.json` (staging + production) |
+
+Flag `--json` mencetak satu objek sesuai kontrak `/api/*` — dipakai dashboard,
+bukan untuk dibaca manusia.
+
+## Layanan dashboard
+
+```bash
+autore start | stop | restart
+autore logs [--lines N] [--no-follow]
+```
+
+`start` menyalakan `autore-web-api` dan `autore-web-dashboard` (systemd).
+`logs` mengikuti `journalctl -f` kecuali `--no-follow`.
+
+## Administrasi
+
+```bash
+autore kunci-repo   --repo OWNER/REPO [--branch BR] [--kunci ringan|penuh]
+autore hapus-app    --app APP [--konfirmasi APP]
+autore delete-project
+autore pipeline record ...
+```
+
+`hapus-app` menghapus container, job Jenkins, image registry, environments, dan
+folder app — konfirmasi menuntut nama app diketik ulang. `kunci-repo` tidak clone
+dan tidak menyentuh Jenkins.
+
+## Kode keluar
+
+| Kode | Arti |
+|---|---|
+| `0` | sukses |
+| `1` | gagal, termasuk "scanner tidak benar-benar berjalan" |
+
+Pipeline memperlakukan apa pun selain `0` sebagai gate merah.

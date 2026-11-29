@@ -242,6 +242,12 @@ pub(crate) fn pesan_web_dir_tidak_ketemu() -> String {
 }
 
 fn pesan_hentikan(pid_file: &Path) -> String {
+    if cfg!(windows) {
+        return format!(
+            "Proses dijalankan di latar. Hentikan dengan: taskkill /F /PID (isi {})",
+            pid_file.display()
+        );
+    }
     format!(
         "Proses dijalankan tanpa systemd. Hentikan dengan: kill $(cat {})",
         pid_file.display()
@@ -1103,10 +1109,12 @@ mod tests {
             teks.contains("[OK] npm run start:dashboard: dijalankan di latar (PID 4242)."),
             "{teks}"
         );
-        assert!(
-            teks.contains("kill $(cat /tmp/autore-tes/dashboard.pid)"),
-            "{teks}"
-        );
+        let harapan_hentikan = if cfg!(windows) {
+            "taskkill /F /PID (isi /tmp/autore-tes\\dashboard.pid)".to_string()
+        } else {
+            "kill $(cat /tmp/autore-tes/dashboard.pid)".to_string()
+        };
+        assert!(teks.contains(&harapan_hentikan), "{teks}");
 
         let catatan = sis.latar.borrow();
         assert_eq!(catatan.len(), 2, "api dan dashboard dijalankan");

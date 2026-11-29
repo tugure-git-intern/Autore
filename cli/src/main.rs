@@ -416,20 +416,24 @@ fn nama_app_bawaan(cwd: &std::path::Path) -> String {
 fn ui_ask_text(label: &str, default: &str) -> Option<String> {
     if tui_hidup() {
         tui::ask_text(label, default)
-    } else {
+    } else if bisa_tanya() {
         Text::new(label).with_default(default).prompt().ok()
+    } else {
+        None
     }
 }
 
 fn ui_ask_secret(label: &str) -> Option<String> {
     if tui_hidup() {
         tui::ask_secret(label)
-    } else {
+    } else if bisa_tanya() {
         Password::new(label)
             .without_confirmation()
             .with_display_mode(PasswordDisplayMode::Masked)
             .prompt()
             .ok()
+    } else {
+        None
     }
 }
 
@@ -437,6 +441,8 @@ fn ui_ask_secret(label: &str) -> Option<String> {
 pub(crate) fn ui_ask_choose(label: &str, options: &[String]) -> Option<usize> {
     if tui_hidup() {
         tui::ask_choice(label, options)
+    } else if !bisa_tanya() {
+        None
     } else {
         let picked = Select::new(label, options.to_vec()).prompt().ok()?;
         options.iter().position(|o| *o == picked)
@@ -446,14 +452,19 @@ pub(crate) fn ui_ask_choose(label: &str, options: &[String]) -> Option<usize> {
 fn ui_ask_confirm(label: &str, default_ya: bool) -> Option<bool> {
     if tui_hidup() {
         tui::ask_yes_no(label, default_ya)
-    } else {
+    } else if bisa_tanya() {
         Confirm::new(label).with_default(default_ya).prompt().ok()
+    } else {
+        None
     }
 }
 
 /// Angka (port) lewat kotak teks TUI; salah ketik -> tanya ulang.
 fn ui_ask_u16(label: &str, default: u16) -> Option<u16> {
     if !tui_hidup() {
+        if !bisa_tanya() {
+            return None;
+        }
         return CustomType::<u16>::new(label)
             .with_default(default)
             .prompt()

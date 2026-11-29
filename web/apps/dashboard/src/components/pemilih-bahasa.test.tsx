@@ -52,6 +52,22 @@ describe("PemilihBahasa", () => {
     expect(screen.getByRole("radiogroup")).toBeVisible();
   });
 
+  it("English flag uses US flag art and removes preview outline", () => {
+    renderPemilih("en");
+
+    const english = screen.getByRole("radio", { name: /English/ });
+    expect(english.querySelector("[data-testid='bendera-en']")).toHaveAttribute(
+      "aria-label",
+      "Flag of the United States",
+    );
+    expect(english.querySelector("[data-testid='bendera-en'] rect[fill='#B22234']")).not.toBeNull();
+    expect(english.querySelector("[data-testid='bendera-en'] circle[fill='#FFFFFF']")).not.toBeNull();
+    const flagContainer = english.querySelector("[data-testid='wadah-bendera']");
+    expect(flagContainer).not.toBeNull();
+    expect(flagContainer).not.toHaveClass("border");
+    expect(flagContainer).not.toHaveClass("border-white/25");
+  });
+
   it("bahasa aktif ditandai aria-checked, bukan warna saja", () => {
     renderPemilih("en");
     expect(screen.getByRole("radio", { name: /English/ })).toHaveAttribute("aria-checked", "true");

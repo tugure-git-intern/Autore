@@ -392,10 +392,16 @@ mod tests {
         }
     }
 
-    /// Direktori state tiruan yang bersih: satu nama per tes, isinya dihapus dulu.
+    /// Direktori state tiruan yang bersih dan unik per pemanggilan, supaya tes yang
+    /// jalan paralel tidak saling menghapus (di Windows hapus+buat serentak gagal).
     fn dir_tes(nama: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("autore-admin-{}-{nama}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static URUT: AtomicU64 = AtomicU64::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "autore-admin-{}-{}-{nama}",
+            std::process::id(),
+            URUT.fetch_add(1, Ordering::Relaxed)
+        ));
         std::fs::create_dir_all(&dir).expect("direktori tes");
         dir
     }

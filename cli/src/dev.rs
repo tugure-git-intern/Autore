@@ -1040,7 +1040,7 @@ mod tests {
         let down = &calls[1];
         assert_eq!(up[3], "-f");
         assert_eq!(up[5], "--project-directory");
-        assert_eq!(up[6], project.path().as_os_str());
+        assert_eq!(up[6], path_compose(project.path()));
         assert_eq!(up[7], "up");
         assert_eq!(up[8..], ["--build", "--watch", "--remove-orphans"]);
         assert_eq!(down[0], "compose");
@@ -1049,7 +1049,7 @@ mod tests {
         assert_eq!(down[3], "-f");
         assert_eq!(down[4], up[4], "cleanup must use same Compose file");
         assert_eq!(down[5], "--project-directory");
-        assert_eq!(down[6], project.path().as_os_str());
+        assert_eq!(down[6], path_compose(project.path()));
         assert_eq!(down[7], "down");
         assert_eq!(down[8..], ["--remove-orphans"]);
         assert!(!down

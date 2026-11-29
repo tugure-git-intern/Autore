@@ -1110,15 +1110,9 @@ mod tests {
             "{teks}"
         );
         let harapan_hentikan = if cfg!(windows) {
-            format!(
-                "taskkill /F /PID (isi {})",
-                Path::new("/tmp/autore-tes/dashboard.pid").display()
-            )
+            "taskkill /F /PID (isi /tmp/autore-tes\\dashboard.pid)".to_string()
         } else {
-            format!(
-                "kill $(cat {})",
-                Path::new("/tmp/autore-tes/dashboard.pid").display()
-            )
+            "kill $(cat /tmp/autore-tes/dashboard.pid)".to_string()
         };
         assert!(teks.contains(&harapan_hentikan), "{teks}");
 

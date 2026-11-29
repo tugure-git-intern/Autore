@@ -668,7 +668,15 @@ test.describe("pemilih bahasa", () => {
     await expect(navUtama).toHaveAttribute("aria-label", "Navigasi utama");
 
     await page.getByRole("button", { name: "Menu lainnya" }).click();
-    await expect(page.getByRole("menuitem")).toHaveText(["Penampilan", "Bahasa"]);
+    await expect(page.getByRole("menuitem")).toHaveText([
+      "Penampilan",
+      "Bahasa",
+      "Dokumentasi",
+    ]);
+    // Tautan dokumentasi keluar tab ini; URL ikut bahasa aktif.
+    const dokumentasi = page.getByRole("menuitem", { name: "Dokumentasi" });
+    await expect(dokumentasi).toHaveAttribute("href", /\/id\/$/);
+    await expect(dokumentasi).toHaveAttribute("target", "_blank");
     await page.getByRole("menuitem", { name: "Bahasa" }).click();
 
     // Locator modal jangan dipakukan ke judulnya: begitu bahasa berganti, judulnya

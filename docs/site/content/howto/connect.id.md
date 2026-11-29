@@ -14,6 +14,12 @@ Lima langkah, berurutan, dan berhenti di kegagalan pertama:
 4. daftarkan project ke Jenkins
 5. picu build pertama
 
+!!! warning "Belum ada `/health`? Tambahkan sebelum build pertama"
+    `connect` tetap mendaftarkan repo, tapi pipeline berhenti di tahap deploy
+    (gate 10) sampai aplikasi menjawab `GET /health` dengan JSON `{"status":"ok"}`
+    di port internalnya. Salin dulu contoh sesuai stack —
+    [Health check](../concepts/health.md#tambahkan-ke-repo-yang-sudah-ada).
+
 ## Perintah
 
 ```bash

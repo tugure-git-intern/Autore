@@ -15,7 +15,7 @@ Binary: `autore`. Every subcommand has `--help`.
 ```bash
 autore init      --app-name NAME --stack STACK --app-port PORT [--force]
 autore dev       [--app-name NAME] [--stack STACK] [--app-port PORT] [--port PORT]
-autore quickstart --app-name NAME --stack STACK [--kode contoh|kosong] [--org ORG]
+autore quick-start --app-name NAME --stack STACK [--kode contoh|kosong] [--org ORG]
 autore connect   --repo OWNER/REPO [--branch BR] [--resume]
 ```
 
@@ -26,8 +26,8 @@ All of the above accept `--deploy-port`, `--kunci ringan|penuh`, and
 |---|---|
 | `init` | local files only: `Dockerfile`, `Jenkinsfile`, `.dockerignore` |
 | `dev` | local + container on your laptop; GitHub & Jenkins stay manual |
-| `quickstart` | files, GitHub repo, push, Jenkins, first build |
-| `connect` | clones an existing repo, then the same as `quickstart` |
+| `quick-start` | files, GitHub repo, push, Jenkins, first build |
+| `connect` | clones an existing repo, then the same as `quick-start` |
 
 ## Security
 

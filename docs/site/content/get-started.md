@@ -40,16 +40,16 @@ For a folder that already contains code:
 
 ```bash
 cd ~/my-project
-autore quickstart --stack python --app-port 8000
+autore quick-start --stack python --app-port 8000
 ```
 
 For an empty folder that should be filled with sample code:
 
 ```bash
-autore quickstart --app-name demo-api --stack python --kode contoh
+autore quick-start --app-name demo-api --stack python --kode contoh
 ```
 
-`quickstart` does five things in order: writes the standard `Dockerfile` +
+`quick-start` does five things in order: writes the standard `Dockerfile` +
 `Jenkinsfile`, creates the GitHub repo, pushes, registers the project in Jenkins,
 then triggers the first build.
 

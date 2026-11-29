@@ -12,11 +12,12 @@ dilewati".
 | Method | `GET` |
 | Body | JSON `{"status":"ok"}` |
 | Status | `200` |
+| Content-Type | `application/json` |
 | Port | port internal stack (`--app-port`), bukan port host |
 
-```bash
-curl -i http://127.0.0.1:8000/health
-```
+Respons `200` dengan body lain akan ditolak: body harus tepat
+`{"status":"ok"}`. Aplikasi harus listen di `0.0.0.0`, bukan hanya
+`127.0.0.1`, agar probe bisa mengaksesnya lewat jaringan container.
 
 ## Kapan diperiksa
 
@@ -29,9 +30,162 @@ Dua tempat, dan keduanya harus lolos:
    Setelah `AUTORE_WATCHDOG_AMBANG` kegagalan beruntun (default 3), rilis
    di-rollback otomatis ke deployment sehat terakhir.
 
+## Tambahkan ke repo yang sudah ada
+
+Pilih contoh sesuai stack, lalu letakkan di file yang menjalankan HTTP server.
+Port internal default: Python `8000`, Node.js `3000`, Java `8080`, Go `8080`.
+Kalau aplikasi listen di port lain, berikan nilai yang sama lewat `--app-port`
+ke `init`, `connect`, atau `quick-start`.
+
+=== "Python — FastAPI"
+
+    ```python
+    from fastapi import FastAPI
+
+    app = FastAPI()
+
+    @app.get("/health")
+    def health():
+        return {"status": "ok"}
+    ```
+
+    Jalankan dengan `uvicorn main:app --host 0.0.0.0 --port 8000`.
+
+=== "Python — stdlib"
+
+    ```python
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path == "/health":
+                body = b'{"status":"ok"}'
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+            else:
+                self.send_error(404)
+
+    HTTPServer(("0.0.0.0", 8000), Handler).serve_forever()
+    ```
+
+=== "Node.js — Express"
+
+    ```js
+    app.get("/health", (_req, res) => {
+      res.status(200).json({ status: "ok" });
+    });
+    ```
+
+=== "Node.js — node:http"
+
+    ```js
+    const http = require("node:http");
+
+    http
+      .createServer((req, res) => {
+        if (req.method === "GET" && req.url === "/health") {
+          const body = JSON.stringify({ status: "ok" });
+          res.writeHead(200, {
+            "Content-Type": "application/json",
+            "Content-Length": Buffer.byteLength(body),
+          });
+          res.end(body);
+          return;
+        }
+        res.writeHead(404).end();
+      })
+      .listen(3000, "0.0.0.0");
+    ```
+
+=== "Java — Spring Boot"
+
+    ```java
+    import java.util.Map;
+    import org.springframework.web.bind.annotation.GetMapping;
+    import org.springframework.web.bind.annotation.RestController;
+
+    @RestController
+    public class HealthController {
+
+        @GetMapping("/health")
+        public Map<String, String> health() {
+            return Map.of("status", "ok");
+        }
+    }
+    ```
+
+=== "Java — JDK saja"
+
+    ```java
+    import com.sun.net.httpserver.HttpServer;
+    import java.net.InetSocketAddress;
+    import java.nio.charset.StandardCharsets;
+
+    public class Main {
+        public static void main(String[] args) throws Exception {
+            HttpServer server = HttpServer.create(new InetSocketAddress("0.0.0.0", 8080), 0);
+            server.createContext("/health", x -> {
+                if (!"GET".equals(x.getRequestMethod())) {
+                    x.sendResponseHeaders(405, -1);
+                    x.close();
+                    return;
+                }
+                byte[] body = "{\"status\":\"ok\"}".getBytes(StandardCharsets.UTF_8);
+                x.getResponseHeaders().add("Content-Type", "application/json");
+                x.sendResponseHeaders(200, body.length);
+                x.getResponseBody().write(body);
+                x.close();
+            });
+            server.start();
+        }
+    }
+    ```
+
+=== "Go — net/http"
+
+    ```go
+    package main
+
+    import "net/http"
+
+    func main() {
+        http.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
+            if r.Method != http.MethodGet {
+                http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+                return
+            }
+            w.Header().Set("Content-Type", "application/json")
+            w.Write([]byte(`{"status":"ok"}`))
+        })
+        http.ListenAndServe(":8080", nil)
+    }
+    ```
+
+!!! note "Spring Boot Actuator"
+    `/actuator/health` menjawab `{"status":"UP"}` pada path berbeda, jadi tidak
+    memenuhi kontrak. Tambahkan mapping `/health` di atas.
+
+### Verifikasi manual
+
+```bash
+curl -i http://127.0.0.1:8000/health   # Python
+curl -i http://127.0.0.1:3000/health   # Node.js
+curl -i http://127.0.0.1:8080/health   # Java / Go
+```
+
+Hasil yang diharapkan: `HTTP/1.1 200`, `Content-Type: application/json`, dan body
+tepat:
+
+```json
+{"status":"ok"}
+```
+
 ## Kalau belum punya
 
-`autore init`, `dev`, `quickstart`, sampai `connect` mendeteksi ini dan mencetak:
+`autore init`, `dev`, `quick-start`, dan `connect` mendeteksi ini dan mencetak:
 
 ```text
 PERINGATAN_HEALTH: Repo ini belum punya endpoint /health. Deploy akan gagal di
@@ -48,14 +202,5 @@ tetap boleh didaftarkan, hanya belum bisa deploy.
     memeriksanya — kalau tidak, container yang sebenarnya rusak akan terus
     dianggap sehat dan trafik tetap dialihkan ke sana.
 
-## Contoh minimal
-
-```python
-# Python (FastAPI)
-@app.get("/health")
-def health():
-    return {"status": "ok"}
-```
-
-`autore init --kode contoh` menghasilkan versi yang sudah memenuhi kontrak ini
-untuk stack yang dipilih.
+`autore quick-start --kode contoh` menghasilkan aplikasi contoh lengkap yang
+sudah memenuhi kontrak ini untuk stack yang dipilih.

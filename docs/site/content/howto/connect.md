@@ -14,6 +14,12 @@ Five steps, in order, stopping at the first failure:
 4. register the project in Jenkins
 5. trigger the first build
 
+!!! warning "No `/health` yet? Add it before the first build"
+    `connect` still registers the repo, but the pipeline stops at the deploy stage
+    (gate 10) until the app answers `GET /health` with JSON `{"status":"ok"}` on
+    its internal port. Copy the snippet for your stack first —
+    [Health checks](../concepts/health.md#add-it-to-an-existing-repo).
+
 ## Command
 
 ```bash

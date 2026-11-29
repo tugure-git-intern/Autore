@@ -40,16 +40,16 @@ Untuk folder yang sudah berisi kode:
 
 ```bash
 cd ~/project-saya
-autore quickstart --stack python --app-port 8000
+autore quick-start --stack python --app-port 8000
 ```
 
 Untuk folder kosong yang ingin diisi kode contoh:
 
 ```bash
-autore quickstart --app-name demo-api --stack python --kode contoh
+autore quick-start --app-name demo-api --stack python --kode contoh
 ```
 
-`quickstart` melakukan lima hal berurutan: menulis `Dockerfile` + `Jenkinsfile`
+`quick-start` melakukan lima hal berurutan: menulis `Dockerfile` + `Jenkinsfile`
 standar, membuat repo GitHub, push, mendaftarkan project ke Jenkins, lalu
 memicu build pertama.
 

@@ -15,7 +15,7 @@ Binary: `autore`. Semua subcommand punya `--help`.
 ```bash
 autore init      --app-name NAME --stack STACK --app-port PORT [--force]
 autore dev       [--app-name NAME] [--stack STACK] [--app-port PORT] [--port PORT]
-autore quickstart --app-name NAME --stack STACK [--kode contoh|kosong] [--org ORG]
+autore quick-start --app-name NAME --stack STACK [--kode contoh|kosong] [--org ORG]
 autore connect   --repo OWNER/REPO [--branch BR] [--resume]
 ```
 
@@ -26,8 +26,8 @@ Semua perintah di atas menerima `--deploy-port`, `--kunci ringan|penuh`, dan
 |---|---|
 | `init` | hanya file lokal: `Dockerfile`, `Jenkinsfile`, `.dockerignore` |
 | `dev` | lokal + container di laptop; GitHub & Jenkins tetap manual |
-| `quickstart` | file, repo GitHub, push, Jenkins, build pertama |
-| `connect` | clone repo yang sudah ada, lalu sama seperti `quickstart` |
+| `quick-start` | file, repo GitHub, push, Jenkins, build pertama |
+| `connect` | clone repo yang sudah ada, lalu sama seperti `quick-start` |
 
 ## Keamanan
 

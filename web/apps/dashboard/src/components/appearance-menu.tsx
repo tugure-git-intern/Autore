@@ -1,6 +1,6 @@
 "use client";
 
-import { Languages, MoreVertical, Palette, X } from "lucide-react";
+import { BookOpen, Languages, MoreVertical, Palette, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { useTheme } from "next-themes";
 import { useBahasa } from "./bahasa-provider";
@@ -8,6 +8,9 @@ import { PemilihBahasa } from "./pemilih-bahasa";
 import type { KunciTerjemah } from "@/lib/i18n";
 
 const KUNCI_KONTRAS = "autore-high-contrast";
+
+/** Situs dokumentasi (nginx di VPS kantor): Inggris di root, Indonesia di `/id/`. */
+const URL_DOKUMENTASI = "http://100.80.3.14/";
 
 type Mode = "light" | "dark" | "system";
 
@@ -86,12 +89,13 @@ function Pratinjau({ mode }: { mode: Mode }) {
 /**
  * Menu kebab di topbar: host dua pengaturan yang tidak punya tempat lain di
  * halaman — "Penampilan" (modal tiga kartu tema + sakelar Kontras Tinggi) dan
- * "Bahasa" (modal dua kartu Indonesia/Inggris). Satu tombol pemicu untuk
- * keduanya; dua batang kebab di topbar akan berebut ruang dengan tombol Sync.
+ * "Bahasa" (modal dua kartu Indonesia/Inggris) — plus tautan "Dokumentasi" ke
+ * situs MkDocs. Satu tombol pemicu untuk semuanya; kebab tambahan di topbar
+ * akan berebut ruang dengan tombol Sync.
  */
 export function AppearanceMenu() {
   const { theme, setTheme } = useTheme();
-  const { t } = useBahasa();
+  const { bahasa, t } = useBahasa();
 
   const simpanTema = (nilai: Mode) => {
     setTheme(nilai);
@@ -209,6 +213,18 @@ export function AppearanceMenu() {
             <Languages className="h-4 w-4" aria-hidden="true" />
             {t("menu.bahasa")}
           </button>
+          {/* Dokumentasi di bawah Bahasa: pintu keluar ke situs docs, bukan preferensi. */}
+          <a
+            href={bahasa === "id" ? `${URL_DOKUMENTASI}id/` : URL_DOKUMENTASI}
+            target="_blank"
+            rel="noopener noreferrer"
+            role="menuitem"
+            onClick={() => setMenuTerbuka(false)}
+            className="flex min-h-11 w-full items-center gap-2 rounded px-2 text-sm text-gray-700 hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 dark:text-white dark:hover:bg-[#353b43]"
+          >
+            <BookOpen className="h-4 w-4" aria-hidden="true" />
+            {t("menu.dokumentasi")}
+          </a>
         </div>
       ) : null}
 

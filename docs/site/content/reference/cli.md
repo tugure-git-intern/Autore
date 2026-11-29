@@ -1,0 +1,100 @@
+# CLI commands
+
+Binary: `autore`. Every subcommand has `--help`.
+
+## Setup & diagnostics
+
+| Command | Purpose |
+|---|---|
+| `autore doctor` | check Runner, Docker, Java, Jenkins |
+| `autore update` | upgrade to the latest stable GitHub release |
+| `autore hook` | install/remove the git pre-commit hook |
+
+## Creating & connecting projects
+
+```bash
+autore init      --app-name NAME --stack STACK --app-port PORT [--force]
+autore dev       [--app-name NAME] [--stack STACK] [--app-port PORT] [--port PORT]
+autore quickstart --app-name NAME --stack STACK [--kode contoh|kosong] [--org ORG]
+autore connect   --repo OWNER/REPO [--branch BR] [--resume]
+```
+
+All of the above accept `--deploy-port`, `--kunci ringan|penuh`, and
+`--wajib-review N`. `init` adds `--output-dir` and `--force`.
+
+| Command | What it touches |
+|---|---|
+| `init` | local files only: `Dockerfile`, `Jenkinsfile`, `.dockerignore` |
+| `dev` | local + container on your laptop; GitHub & Jenkins stay manual |
+| `quickstart` | files, GitHub repo, push, Jenkins, first build |
+| `connect` | clones an existing repo, then the same as `quickstart` |
+
+## Security
+
+```bash
+autore scan                    # Static Guard + Gitleaks + Trivy (Docker)
+autore scan --severity HIGH,CRITICAL
+autore scan --no-docker        # NON-AUTHORITATIVE, local pre-commit only
+autore scan-image --image REF  # non-root UID + Trivy image + CycloneDX SBOM
+autore sbom --app APP_ID       # dependencies from the built SBOM
+```
+
+`scan --no-docker` and `scan-image --mode-lunak` are deliberately marked
+non-authoritative: never acceptable as CI gate evidence.
+
+## Deploy & release
+
+```bash
+autore deploy --path DIR [--repo URL] [--author-name NAME --author-email EMAIL]
+autore release ...
+```
+
+`deploy` registers the project in Jenkins and immediately triggers a build.
+`--author-name` fills the commit identity when the action comes from a dashboard
+session (audit trail); without it the `Autore CLI` bot identity is used.
+
+## Status & data (used by the dashboard)
+
+| Command | Output |
+|---|---|
+| `autore status [--json]` | system status & last pipeline |
+| `autore active [--json]` | pipelines currently running or queued |
+| `autore runs [--json] [--hari N] [--limit N]` | build history, last 7 days |
+| `autore sbom --app ID [--json]` | app dependencies |
+| `autore kemampuan` | machine capabilities as data |
+| `autore env` | prepare `environments.json` (staging + production) |
+
+`--json` prints one object matching the `/api/*` contract — consumed by the
+dashboard, not meant for human reading.
+
+## Dashboard services
+
+```bash
+autore start | stop | restart
+autore logs [--lines N] [--no-follow]
+```
+
+`start` brings up `autore-web-api` and `autore-web-dashboard` (systemd). `logs`
+follows `journalctl -f` unless `--no-follow` is given.
+
+## Administration
+
+```bash
+autore kunci-repo   --repo OWNER/REPO [--branch BR] [--kunci ringan|penuh]
+autore hapus-app    --app APP [--konfirmasi APP]
+autore delete-project
+autore pipeline record ...
+```
+
+`hapus-app` removes the container, Jenkins job, registry image, environments, and
+app folder — confirmation requires retyping the app name. `kunci-repo` does not
+clone and does not touch Jenkins.
+
+## Exit codes
+
+| Code | Meaning |
+|---|---|
+| `0` | success |
+| `1` | failure, including "a scanner did not actually run" |
+
+The pipeline treats anything other than `0` as a red gate.

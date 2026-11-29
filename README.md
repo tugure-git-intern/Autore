@@ -85,7 +85,7 @@ flowchart LR
 ### Architectural Invariants
 
 1. **Dashboard delegates operations**: The web dashboard does not invoke Docker, Git, or Jenkins directly. Host and pipeline operations translate into CLI subcommands; authenticated release decisions and their ledger writes are owned by the Hono API.
-2. **Loopback API Isolation**: The Hono API listens exclusively on `127.0.0.1:9121`. Only the Next.js frontend is network-facing on the Tailscale address (`<tailscale-ip>:9120`); external access is authenticated through GitHub OAuth before reaching the API layer. `npm run dev:dashboard` binds `0.0.0.0:9120` for local framework access and must not be exposed in production.
+2. **Dashboard Access**: The Hono API listens exclusively on `127.0.0.1:9121`. The dashboard listens on `0.0.0.0:9120` so it can serve both office-LAN and Tailscale users; host firewall/proxy policy controls which networks can reach it. Dashboard actions still require GitHub OAuth and API authorization.
 3. **File-backed State**: Workspace registry, dashboard status, and release ledger live on disk; services hold no unique operational state in process memory.
 4. **Fail-Closed Execution**: Security scanners and gates never fail silently. Missing tools, network timeouts, or non-zero scanner exit codes halt the pipeline immediately.
 
@@ -386,19 +386,19 @@ Autore/
 > The current sandbox configuration is designed for controlled evaluation environments:
 > 1. **C-1: Docker Group Membership**: The runner user belongs to the local `docker` group (equivalent to root privileges). Do not store production secrets or execute pull requests from untrusted external contributors. Production environments must transition to ephemeral rootless container runners as outlined in [`docs/PRODUCTION-ISOLATION-DESIGN.md`](docs/PRODUCTION-ISOLATION-DESIGN.md).
 > 2. **C-2: Authoritative Pipeline**: Build steps must always be enforced through the admin-controlled Jenkins Trusted Shared Library (`vars/autorePipeline.groovy`). Application repositories are treated as untrusted inputs.
-> 3. **H-6: Network Perimeter**: No internal service binds to `0.0.0.0`. The dashboard (`:9120`) binds the Tailscale address only; the API (`:9121`), Docker registry (`:5000`), Jenkins (`:8080`), Nexus (`:8082`), and SonarQube (`:9000`) bind loopback. See [Network Surface](#network-surface).
+> 3. **H-6: Network Perimeter**: The dashboard (`:9120`) binds `0.0.0.0` on purpose so operators reach it from the office LAN and the tailnet; exposure control is the host firewall/proxy. The API (`:9121`), Docker registry (`:5000`), Jenkins (`:8080`), Nexus (`:8082`), and SonarQube (`:9000`) bind loopback. See [Network Surface](#network-surface).
 
 ---
 
 ## Network Surface
 
-Every Autore service is reachable from exactly one address. Anything that binds `0.0.0.0` is a
-defect: it exposes the service to every interface on the host (LAN, container bridges) instead of
-the operator's tailnet.
+The dashboard is the only deliberate all-interface listener: it binds `0.0.0.0:9120` so the same
+process serves the office LAN and the tailnet. Every other service is loopback-only; a new service
+that binds `0.0.0.0` is a defect unless this table and its firewall rule say so.
 
 | Service | Address | Command |
 |---|---|---|
-| Web dashboard (Next.js) | `<tailscale-ip>:9120` | `npm run start:dashboard` |
+| Web dashboard (Next.js) | `0.0.0.0:9120` (LAN + tailnet) | `npm run start:dashboard` |
 | Web API (Hono) | `127.0.0.1:9121` | `npm run start:api` |
 | Docker registry | `127.0.0.1:5000` | `sandbox/` stack |
 | Jenkins | `127.0.0.1:8080` | `sandbox/` stack |
@@ -413,6 +413,7 @@ reports the dashboard as unreachable.
 Verification after any change to the binding:
 
 ```bash
-ss -lntp | grep 9120              # must show <tailscale-ip>:9120, never 0.0.0.0:9120
-curl -s -o /dev/null -w '%{http_code}\n' http://<tailscale-ip>:9120/
+ss -lntp | grep 9120              # must show 0.0.0.0:9120 (deliberate) or the chosen single address
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:9120/     # from the host
+curl -s -o /dev/null -w '%{http_code}\n' http://<tailscale-ip>:9120/ # from another tailnet node
 ```

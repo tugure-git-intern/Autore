@@ -1,0 +1,64 @@
+# Menyambungkan repo yang ada
+
+Untuk repo GitHub yang sudah berisi kode dan sudah punya riwayat commit. Kalau
+repo-nya belum ada sama sekali, pakai [Mulai Cepat](../get-started.md).
+
+## Yang dilakukan `connect`
+
+Lima langkah, berurutan, dan berhenti di kegagalan pertama:
+
+1. `clone` repo ke direktori induk pilihan
+2. tambahkan `Dockerfile` + `Jenkinsfile` **hanya kalau belum ada** (file yang
+   sudah ada tidak ditimpa)
+3. `push` commit pipeline
+4. daftarkan project ke Jenkins
+5. picu build pertama
+
+## Perintah
+
+```bash
+autore connect --repo tugure-reasuransi/nama-repo
+```
+
+Bentuk `--repo` yang diterima: `<owner>/<repo>`, `github.com/<owner>/<repo>`, atau
+URL penuh.
+
+### Flag penting
+
+| Flag | Arti | Default |
+|---|---|---|
+| `--repo` | repo sumber | wajib |
+| `--path` | direktori induk tempat clone | direktori sekarang |
+| `--app-name` | nama aplikasi di server | nama repo |
+| `--stack` | `python`, `nodejs`, `java`, `go` | ditebak dari isi repo |
+| `--app-port` | port aplikasi di dalam container | port standar stack |
+| `--deploy-port` | port host | port bebas pertama |
+| `--branch` | branch yang dipakai pipeline | branch default repo |
+| `--kunci` | `ringan` atau `penuh` | dari `~/.config/autore/kebijakan.conf` |
+| `--wajib-review` | review wajib di mode `penuh` (0–6) | dari kebijakan, 1 |
+| `--resume` | lanjutkan checkout yang sudah dipush dan cocok repo/branch | mati |
+
+## Kalau clone-nya sudah ada di laptop
+
+`connect` membuat checkout sendiri. Kalau direktori tujuan sudah ada dan isinya
+cocok, `--resume` melanjutkan dari push alih-alih mengulang dari clone — berguna
+saat langkah 4 atau 5 gagal dan Anda tidak mau mengulang semuanya.
+
+## Kalau repo sudah punya Dockerfile sendiri
+
+File Anda dipertahankan. Konsekuensinya: pipeline menjalankan gate terhadap image
+hasil Dockerfile **Anda**, jadi pastikan:
+
+- proses berjalan sebagai non-root (gate post-build memeriksa UID)
+- aplikasi listen di `--app-port` yang Anda berikan
+- ada `/health` yang menjawab `{"status":"ok"}` — lihat
+  [Health check](../concepts/health.md)
+
+## Kalau repo-nya cuma mau dikunci
+
+Tidak perlu `connect`. Pakai `autore kunci-repo` — tidak clone, tidak menyentuh
+Jenkins:
+
+```bash
+autore kunci-repo --repo tugure-reasuransi/nama-repo --kunci penuh --wajib-review 1
+```

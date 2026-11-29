@@ -69,10 +69,10 @@ These controls already exist. A report that they are missing is out of date:
   the fixed version in the build log.
 - The OS patch layer is rebuilt on every pipeline run (`ARG AUTORE_APT_REFRESH` plus `--pull`), so a
   cached layer cannot hide a stale package.
-- No production service binds `0.0.0.0`: the API binds `127.0.0.1:9121` and `next start` binds the
-  host's Tailscale IPv4 on `:9120`. The `dev:dashboard` script binds `0.0.0.0:9120` for local
-  framework access only and is not a production entrypoint; the network surface is documented in
-  `README.md` and `ARCHITECTURE.md`.
+- The API binds `127.0.0.1:9121`. The dashboard is the one intentional all-interface listener:
+  `next start` binds `0.0.0.0:9120` so operators reach it from the office LAN and the tailnet; which
+  of those two networks can actually reach it is decided by the host firewall/proxy, not by the
+  dashboard. The network surface is documented in `README.md` and `ARCHITECTURE.md`.
 - Release decisions are enforced server-side, not by hiding buttons: the API reads the caller's
   current role from the allowlist, enforces approve/reject (`qa`), promote and production rollback
   (`admin`), and the four-eyes rule on promotion, then appends the decision to the file-backed

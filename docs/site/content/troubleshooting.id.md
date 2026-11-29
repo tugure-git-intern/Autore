@@ -1,0 +1,82 @@
+# Pemecahan Masalah
+
+Urutan yang selalu berhasil: `autore doctor` dulu, baru lihat gate mana yang
+merah. Menambal Jenkinsfile biasanya memperburuk — file itu digenerate.
+
+## `doctor` merah
+
+| Yang merah | Perbaikan |
+|---|---|
+| Docker | daemon harus hidup: `systemctl status docker`. Scanner berjalan di container, jadi tanpa daemon gate gagal. |
+| Java | pasang JDK yang diminta; Jenkins agent lokal butuh Java. |
+| Jenkins | cek `~/.config/autore/jenkins.conf`, lalu `autore deploy` untuk mengubah kredensial tersimpan. |
+| Runner | binary Autore tidak di `PATH` atau tidak bisa dieksekusi. |
+
+## Gate 2 — Gitleaks menangkap sesuatu
+
+Yang ditangkap biasanya bukan kunci asli tapi file yang seharusnya tidak masuk
+repo. Hapus dari riwayat, jangan hanya dari commit terakhir — nilai yang pernah
+dipush dianggap bocor dan harus dirotasi di sumbernya.
+
+`AUTORE_HOOK_SKIP=1 git commit` hanya untuk darurat lokal. Gate Gitleaks di
+Jenkins tetap berjalan dan tetap akan menolak.
+
+## Gate 3 / 7 — Trivy menemukan CVE
+
+Naikkan versi dependency atau image dasar. Memblokir severity lewat
+`--severity CRITICAL` hanya mempersempit gate resmi; kalau memang perlu
+pengecualian, itu keputusan admin dan harus tercatat — bukan flag yang ditempel
+di pipeline satu app.
+
+## Gate 4 — Clippy / SonarQube
+
+Clippy: `cargo clippy --fix` lokal dulu. SonarQube: lihat temuan yang ditandai
+`BLOCKER`/`CRITICAL`; ambang gate tidak dinegosiasikan per app.
+
+## Gate 5 / 5.5 — web & E2E
+
+`vitest`, `tsc`, dan `build` harus hijau lokal sebelum push. E2E gagal karena
+environment-nya (browser tidak ada, base URL salah) bukan alasan melewati gate —
+perbaiki setup-nya.
+
+## Gate 9 — push ke Nexus / digest tidak cocok
+
+Image sudah dibuild tapi tidak ditemukan di registry, atau digest yang terbaca
+berbeda dari yang dicatat. Penyebab umum: kredensial Nexus kedaluwarsa, tag
+ditimpa proses lain, atau push terpotong. Jangan retry membabi buta — digest
+berbeda berarti artefak berbeda, dan gate 10 menolak memakai yang tidak
+terverifikasi.
+
+## Gate 10 — deploy gagal
+
+Hampir selalu health check. Cek berurutan:
+
+```bash
+curl -i http://127.0.0.1:<app-port>/health     # harus {"status":"ok"} 200
+docker ps --filter name=<app>                  # container hidup?
+docker logs <container> --tail 50              # aplikasi listen di port yang benar?
+```
+
+Kalau `/health` tidak ada sama sekali, pipeline sudah memperingatkan sejak
+`init`/`connect`: lihat [Health check](concepts/health.md).
+
+## Build pertama lambat
+
+Wajar. Image dasar belum ada di cache registry, dan 10 gate berjalan berurutan.
+Build berikutnya jauh lebih cepat.
+
+## Dashboard tidak terbuka
+
+```bash
+autore status
+autore logs --lines 100
+```
+
+Port dashboard 9120, API 9121. Kalau `start` sukses tapi halaman kosong, cek API
+dulu — dashboard membaca dari `/api/status`.
+
+## Masih macet
+
+Kumpulkan tiga hal sebelum bertanya ke admin: keluaran `autore doctor`, nomor
+gate yang merah, dan 50 baris log terakhir dari build itu. Tanpa ketiganya,
+diagnosis akan menebak.

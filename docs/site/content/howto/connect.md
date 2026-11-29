@@ -1,0 +1,62 @@
+# Connect an existing repo
+
+For a GitHub repo that already contains code and has commit history. If the repo
+does not exist at all, use [Quickstart](../get-started.md).
+
+## What `connect` does
+
+Five steps, in order, stopping at the first failure:
+
+1. `clone` the repo into the chosen parent directory
+2. add `Dockerfile` + `Jenkinsfile` **only if missing** (existing files are never
+   overwritten)
+3. `push` the pipeline commit
+4. register the project in Jenkins
+5. trigger the first build
+
+## Command
+
+```bash
+autore connect --repo tugure-reasuransi/some-repo
+```
+
+Accepted `--repo` forms: `<owner>/<repo>`, `github.com/<owner>/<repo>`, or a full URL.
+
+### Important flags
+
+| Flag | Meaning | Default |
+|---|---|---|
+| `--repo` | source repo | required |
+| `--path` | parent directory to clone into | current directory |
+| `--app-name` | application name on the server | repo name |
+| `--stack` | `python`, `nodejs`, `java`, `go` | guessed from repo contents |
+| `--app-port` | application port inside the container | the stack's standard port |
+| `--deploy-port` | host port | first free port |
+| `--branch` | branch the pipeline runs on | the repo's default branch |
+| `--kunci` | `ringan` or `penuh` | from `~/.config/autore/kebijakan.conf` |
+| `--wajib-review` | required reviews in `penuh` (0–6) | from policy, 1 |
+| `--resume` | continue a pushed checkout matching repo/branch | off |
+
+## If the clone already exists
+
+`connect` makes its own checkout. If the target directory already exists and its
+contents match, `--resume` continues from the push instead of starting over at the
+clone — useful when step 4 or 5 failed and you do not want to redo everything.
+
+## If the repo already has its own Dockerfile
+
+Your file is kept. The consequence: the pipeline gates the image your Dockerfile
+produces, so make sure that
+
+- the process runs as non-root (the post-build gate checks the UID)
+- the application listens on the `--app-port` you passed
+- there is a `/health` answering `{"status":"ok"}` — see
+  [Health checks](../concepts/health.md)
+
+## If you only want to lock the repo
+
+No `connect` needed. Use `autore kunci-repo` — no clone, no Jenkins:
+
+```bash
+autore kunci-repo --repo tugure-reasuransi/some-repo --kunci penuh --wajib-review 1
+```

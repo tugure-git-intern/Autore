@@ -40,6 +40,7 @@ const ID = {
   "menu.aplikasi": "Menu aplikasi",
   "menu.penampilan": "Penampilan",
   "menu.bahasa": "Bahasa",
+  "menu.dokumentasi": "Dokumentasi",
 
   "tampilan.judul": "Pilih Tema Tampilan",
   "tampilan.terang": "Terang",
@@ -476,6 +477,7 @@ const EN: Record<KunciTerjemah, string> = {
   "menu.aplikasi": "App menu",
   "menu.penampilan": "Appearance",
   "menu.bahasa": "Language",
+  "menu.dokumentasi": "Documentation",
 
   "tampilan.judul": "Choose Display Theme",
   "tampilan.terang": "Light",

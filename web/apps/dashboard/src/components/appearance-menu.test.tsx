@@ -139,7 +139,10 @@ describe("AppearanceMenu", () => {
     fireEvent.click(screen.getByRole("button", { name: "Menu lainnya" }));
 
     const item = screen.getAllByRole("menuitem");
-    expect(item.map((i) => i.textContent?.trim())).toEqual(["Penampilan", "Bahasa"]);
+    expect(item.map((i) => i.textContent?.trim())).toEqual(["Penampilan", "Bahasa", "Dokumentasi"]);
+    const docs = screen.getByRole("menuitem", { name: /Dokumentasi/ });
+    expect(docs).toHaveAttribute("href", "http://100.80.3.14/id/");
+    expect(docs).toHaveAttribute("target", "_blank");
 
     fireEvent.click(screen.getByRole("menuitem", { name: /Bahasa/ }));
     // Menu kebab menutup diri; modal bahasa memakai chrome modal yang sama.

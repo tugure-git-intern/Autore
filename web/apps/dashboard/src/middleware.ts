@@ -1,12 +1,11 @@
 import NextAuth from "next-auth";
 import { NextResponse } from "next/server";
-import daftarBerkas from "../../../allowed-users.json";
 import { authConfig } from "./auth.config";
 import { authSecret } from "./lib/auth-secret";
-import { allowlistMap, isAllowed } from "./lib/allowlist";
+import { allowlistSekarang } from "./lib/allowlist-live";
+import { isAllowed } from "./lib/allowlist";
 import { roleDariAllowlist } from "./lib/roles";
 
-const daftar = allowlistMap(daftarBerkas, process.env.AUTORE_ALLOWED_USERS);
 const TANPA_SESI = new Set(["/login", "/403"]);
 
 const { auth } = NextAuth({ ...authConfig, secret: authSecret(), trustHost: true });
@@ -28,6 +27,8 @@ export default auth((req) => {
     return NextResponse.redirect(tujuan);
   }
 
+  // Dibaca tiap request: user yang baru ditambahkan admin langsung berlaku.
+  const daftar = allowlistSekarang();
   if (!isAllowed(login, daftar)) {
     return NextResponse.redirect(new URL("/403", req.nextUrl.origin));
   }
@@ -42,6 +43,9 @@ export default auth((req) => {
 });
 
 export const config = {
+  // Node runtime diperlukan agar middleware bisa membaca allowlist terbaru
+  // dari disk setelah admin menambahkan/mencabut pengguna.
+  runtime: "nodejs",
   // Berkas statis dari public/ harus lolos tanpa sesi: middleware ini mengalihkan
   // apa pun yang tidak dikecualikan ke /login, jadi logo sidebar dijawab 307 dan
   // tampil rusak di halaman login.

@@ -867,6 +867,7 @@ enum Commands {
 
     /// Jalankan project di laptop ini: buat Dockerfile kalau belum ada, build, lalu
     /// jalankan container. Repo GitHub & Jenkins tetap manual.
+    /// Compose Watch aktif kecuali gunakan --no-watch.
     Dev {
         /// Nama aplikasi (default: nama folder)
         #[arg(long)]
@@ -887,6 +888,10 @@ enum Commands {
         /// Nama project Docker Compose (default: autore-dev-<app>-<pid>)
         #[arg(long)]
         project_name: Option<String>,
+
+        /// Jalankan tanpa Compose Watch (build + up biasa); berguna di Compose < 2.23.0
+        #[arg(long)]
+        no_watch: bool,
     },
 
     /// Jalankan Security Gate: Static Guard + Gitleaks + Trivy (via Docker).
@@ -1563,12 +1568,14 @@ fn execute_command(
             app_port,
             port,
             project_name,
+            no_watch,
         } => dev::jalankan(dev::DevArgs {
             app_name,
             stack,
             app_port,
             port,
             project_name,
+            no_watch,
         }),
 
         Commands::Scan {

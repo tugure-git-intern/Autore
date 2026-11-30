@@ -25,6 +25,7 @@ pub(crate) struct DevArgs {
     pub(crate) app_port: Option<u16>,
     pub(crate) port: Option<u16>,
     pub(crate) project_name: Option<String>,
+    pub(crate) no_watch: bool,
 }
 
 pub(crate) fn jalankan(args: DevArgs) -> i32 {
@@ -76,6 +77,7 @@ pub(crate) fn jalankan(args: DevArgs) -> i32 {
             requested_port: args.port,
             app_name: nama.clone(),
             project_name: args.project_name,
+            no_watch: args.no_watch,
         },
         || compose_watch_version().map(|_| ()),
         || {
@@ -325,6 +327,7 @@ impl Drop for TempComposeFile {
 fn compose_watch_yaml(
     dir: &Path,
     stack: TechStack,
+    watch: bool,
     sync_enabled: bool,
     host_port: u16,
     app_port: u16,
@@ -341,10 +344,12 @@ fn compose_watch_yaml(
       context: {context}
     ports:
       - "{host_port}:{app_port}"
-    develop:
-      watch:
 "#
     );
+    if !watch {
+        return Ok(yaml);
+    }
+    yaml.push_str("    develop:\n      watch:\n");
     let base_ignores = [
         ".git/",
         ".env",
@@ -569,6 +574,7 @@ struct ComposeWatchOptions {
     requested_port: Option<u16>,
     app_name: String,
     project_name: Option<String>,
+    no_watch: bool,
 }
 
 const PROJECT_PREFIX: &str = "autore-dev-";
@@ -717,8 +723,11 @@ fn run_compose_watch_with(
         requested_port,
         app_name,
         project_name,
+        no_watch,
     } = options;
-    check_version()?;
+    if !no_watch {
+        check_version()?;
+    }
     sapu_sisa();
     let generated_files = ensure_files()?;
     let host_port = match requested_port {
@@ -733,7 +742,14 @@ fn run_compose_watch_with(
     };
     let sync_enabled = generated_watch_enabled(project_dir);
     let project_id = nama_project(&app_name, project_name.as_deref())?;
-    let yaml = compose_watch_yaml(project_dir, stack, sync_enabled, host_port, app_port)?;
+    let yaml = compose_watch_yaml(
+        project_dir,
+        stack,
+        !no_watch,
+        sync_enabled,
+        host_port,
+        app_port,
+    )?;
     let mut compose_file = TempComposeFile::create(project_dir, &yaml)?;
     println!("{} http://localhost:{host_port}", "➜".green().bold());
     println!("  Ctrl+C untuk berhenti");
@@ -742,12 +758,12 @@ fn run_compose_watch_with(
         println!("  • dibuat: {}", file.display());
     }
 
-    let up_args = compose_watch_args(
-        &project_id,
-        project_dir,
-        compose_file.path(),
-        &["up", "--build", "--watch", "--remove-orphans"],
-    );
+    let up: &[&str] = if no_watch {
+        &["up", "--build", "--remove-orphans"]
+    } else {
+        &["up", "--build", "--watch", "--remove-orphans"]
+    };
+    let up_args = compose_watch_args(&project_id, project_dir, compose_file.path(), up);
     match run(&up_args, project_dir, compose_file.path())? {
         ComposeRunResult::Exited(code) => {
             compose_file.cleanup()?;
@@ -845,6 +861,7 @@ mod tests {
                 requested_port: Some(8301),
                 app_name: "watch-project".to_string(),
                 project_name: None,
+                no_watch: false,
             },
             || {
                 version_events.borrow_mut().push("version".to_string());
@@ -927,6 +944,7 @@ mod tests {
                 requested_port: Some(8301),
                 app_name: "watch-project".to_string(),
                 project_name: None,
+                no_watch: false,
             },
             || Err("Compose too old".to_string()),
             || {},
@@ -960,6 +978,7 @@ mod tests {
                 requested_port: Some(8301),
                 app_name: "watch-project".to_string(),
                 project_name: None,
+                no_watch: false,
             },
             || Ok(()),
             || {},
@@ -988,6 +1007,7 @@ mod tests {
                 requested_port: Some(8301),
                 app_name: "watch-project".to_string(),
                 project_name: None,
+                no_watch: false,
             },
             || Ok(()),
             || {},
@@ -1017,6 +1037,7 @@ mod tests {
                 requested_port: Some(8301),
                 app_name: "watch-project".to_string(),
                 project_name: None,
+                no_watch: false,
             },
             || Ok(()),
             || {},
@@ -1271,7 +1292,7 @@ mod tests {
     fn compose_watch_yaml_emits_unique_sync_ignores() {
         for stack in [TechStack::Python, TechStack::NodeJs] {
             let dir = tempfile::tempdir().unwrap();
-            let yaml = compose_watch_yaml(dir.path(), stack, true, 8300, 8000).unwrap();
+            let yaml = compose_watch_yaml(dir.path(), stack, true, true, 8300, 8000).unwrap();
             let mut seen = std::collections::BTreeSet::new();
             let mut in_ignores = false;
             for line in yaml.lines() {
@@ -1299,7 +1320,8 @@ mod tests {
             .prefix("my app ")
             .tempdir()
             .unwrap();
-        let yaml = compose_watch_yaml(dir.path(), TechStack::Python, true, 8301, 8000).unwrap();
+        let yaml =
+            compose_watch_yaml(dir.path(), TechStack::Python, true, true, 8301, 8000).unwrap();
         let context = path_compose(dir.path())
             .to_string_lossy()
             .into_owned()
@@ -1358,7 +1380,7 @@ mod tests {
     fn compose_watch_yaml_rebuilds_custom_java_go_and_node_dependencies() {
         for stack in [TechStack::Java, TechStack::Go] {
             let dir = tempfile::tempdir().unwrap();
-            let yaml = compose_watch_yaml(dir.path(), stack, false, 8300, 8080).unwrap();
+            let yaml = compose_watch_yaml(dir.path(), stack, true, false, 8300, 8080).unwrap();
             assert!(yaml.contains("action: rebuild"), "{yaml}");
             assert!(
                 !yaml.contains("action: sync"),
@@ -1394,7 +1416,8 @@ mod tests {
             }
         }
         let dir = tempfile::tempdir().unwrap();
-        let custom = compose_watch_yaml(dir.path(), TechStack::Python, false, 8300, 8000).unwrap();
+        let custom =
+            compose_watch_yaml(dir.path(), TechStack::Python, true, false, 8300, 8000).unwrap();
         assert!(custom.contains("action: rebuild"), "{custom}");
         assert!(
             !custom.contains("action: sync"),
@@ -1406,7 +1429,8 @@ mod tests {
         );
 
         let dir = tempfile::tempdir().unwrap();
-        let node = compose_watch_yaml(dir.path(), TechStack::NodeJs, true, 8300, 3000).unwrap();
+        let node =
+            compose_watch_yaml(dir.path(), TechStack::NodeJs, true, true, 8300, 3000).unwrap();
         assert!(node.contains("path: '.'"), "{node}");
         assert!(node.contains("action: sync+restart"), "{node}");
         let sync_at = node.find("action: sync+restart").unwrap();
@@ -1510,6 +1534,7 @@ mod tests {
                 requested_port: Some(8301),
                 app_name: "tes-dari-nol".to_string(),
                 project_name: None,
+                no_watch: false,
             },
             || Ok(()),
             || {},
@@ -1615,5 +1640,58 @@ mod tests {
             std::fs::read_to_string(tmp.path().join("Dockerfile")).unwrap(),
             "FROM scratch\n"
         );
+    }
+
+    #[test]
+    fn compose_watch_args_no_watch_omits_watch_flag() {
+        let project = tempfile::tempdir().unwrap();
+        let file = project.path().join("compose.yaml");
+        let args = compose_watch_args(
+            "p",
+            project.path(),
+            &file,
+            &["up", "--build", "--remove-orphans"],
+        );
+        assert_eq!(args[7], "up");
+        assert_eq!(args[8..], ["--build", "--remove-orphans"]);
+    }
+
+    #[test]
+    fn compose_watch_yaml_no_watch_has_no_develop_block() {
+        let project = tempfile::tempdir().unwrap();
+        let yaml =
+            compose_watch_yaml(project.path(), TechStack::Python, false, true, 8300, 8000).unwrap();
+        assert!(!yaml.contains("develop:"), "{yaml}");
+        assert!(yaml.contains("\"8300:8000\""), "{yaml}");
+    }
+
+    #[test]
+    fn run_compose_watch_with_no_watch_skips_version_gate() {
+        let project = tempfile::tempdir().unwrap();
+        let mut up_args = Vec::new();
+        let code = run_compose_watch_with(
+            project.path(),
+            ComposeWatchOptions {
+                stack: TechStack::Python,
+                app_port: 8000,
+                requested_port: Some(8301),
+                app_name: "watch-project".to_string(),
+                project_name: None,
+                no_watch: true,
+            },
+            || panic!("version gate harus dilewati"),
+            || {},
+            || Ok(Vec::new()),
+            |_| true,
+            |args, _, _| {
+                up_args = args.to_vec();
+                Ok(ComposeRunResult::Exited(0))
+            },
+        )
+        .unwrap();
+
+        assert_eq!(code, 0);
+        assert_eq!(up_args[7], "up");
+        assert_eq!(up_args[8..], ["--build", "--remove-orphans"]);
     }
 }

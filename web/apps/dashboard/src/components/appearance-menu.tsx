@@ -10,7 +10,7 @@ import type { KunciTerjemah } from "@/lib/i18n";
 const KUNCI_KONTRAS = "autore-high-contrast";
 
 /** Situs dokumentasi (nginx di VPS kantor): Inggris di root, Indonesia di `/id/`. */
-const URL_DOKUMENTASI = "http://100.80.3.14/";
+const URL_DOKUMENTASI = "http://192.168.0.89/";
 
 type Mode = "light" | "dark" | "system";
 

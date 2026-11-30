@@ -5,55 +5,9 @@ import { useEffect, useId, useRef } from "react";
 import { useBahasa } from "./bahasa-provider";
 import type { Bahasa, KunciTerjemah } from "@/lib/i18n";
 
-/**
- * Bendera digambar sebagai SVG inline, bukan emoji: emoji bendera tidak dirender
- * di Windows (muncul jadi huruf "ID"/"GB"), dan berkas gambar akan jadi aset
- * yang harus diunggah. Dua bendera = 20 baris, ukurannya ikut kotaknya.
- */
-function BenderaIndonesia() {
-  return (
-    <svg
-      data-testid="bendera-id"
-      viewBox="0 0 3 2"
-      role="img"
-      aria-label="Bendera Indonesia"
-      className="h-full w-full"
-    >
-      <rect width="3" height="1" fill="#CE1126" />
-      <rect y="1" width="3" height="1" fill="#FFFFFF" />
-    </svg>
-  );
-}
-
-function BenderaAmerikaSerikat() {
-  const putih = "#FFFFFF";
-  return (
-    <svg
-      data-testid="bendera-en"
-      viewBox="0 0 38 20"
-      role="img"
-      aria-label="Flag of the United States"
-      className="h-full w-full"
-    >
-      <rect width="38" height="20" fill={putih} />
-      {Array.from({ length: 7 }, (_, index) => (
-        <rect key={index} y={index * (20 / 13) * 2} width="38" height={20 / 13} fill="#B22234" />
-      ))}
-      <rect width="15.2" height="10.77" fill="#3C3B6E" />
-      {Array.from({ length: 9 }, (_, index) => (
-        <circle
-          key={index}
-          cx={1.27 + (index % 3) * 5.07}
-          cy={1.08 + Math.floor(index / 3) * 3.23}
-          r="0.55"
-          fill={putih}
-        />
-      ))}
-    </svg>
-  );
-}
-
 /** Pilihan tetap: urutannya Indonesia lalu Inggris, sesuai bahasa bawaan. */
+// Bendera memakai aset SVG resmi Wikimedia Commons (domain publik) di public/flags,
+// bukan digambar sendiri — versi buatan sendiri terlihat meleset dari bendera asli.
 const PILIHAN: { nilai: Bahasa; nama: KunciTerjemah; sub: KunciTerjemah }[] = [
   { nilai: "id", nama: "bahasa.indonesia", sub: "bahasa.subIndonesia" },
   { nilai: "en", nama: "bahasa.inggris", sub: "bahasa.subInggris" },
@@ -127,9 +81,14 @@ export function PemilihBahasa({ terbuka, onTutup }: { terbuka: boolean; onTutup:
               <span
                 data-testid="wadah-bendera"
                 aria-hidden="true"
-                className="block h-16 w-full overflow-hidden rounded-md"
+                className="block aspect-[3/2] w-full overflow-hidden rounded-md"
               >
-                {nilai === "id" ? <BenderaIndonesia /> : <BenderaAmerikaSerikat />}
+                <img
+                  data-testid={nilai === "id" ? "bendera-id" : "bendera-en"}
+                  src={nilai === "id" ? "/flags/id.svg" : "/flags/us.svg"}
+                  alt={nilai === "id" ? "Bendera Indonesia" : "Flag of the United States"}
+                  className="h-full w-full object-cover"
+                />
               </span>
               <span className="flex items-center gap-2">
                 <span

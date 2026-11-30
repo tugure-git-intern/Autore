@@ -131,8 +131,12 @@ fn ringkasan_keluar_membedakan_sukses_gagal_ctrl_c_dan_mode() {
     assert!(!tanpa_watch.contains("autore dev --no-watch"), "{tanpa_watch}");
     let berhenti = ringkasan_keluar(TechStack::NodeJs, "autore-dev-a-1", 0, false).unwrap();
     assert!(berhenti.contains("autore-dev-a-1"));
-    assert!(berhenti.contains("docker ps"));
-    assert!(ringkasan_keluar(TechStack::Java, "p", 1, false).unwrap().contains("./mvnw test"));
+    assert!(berhenti.contains("docker ps -a --filter label=com.docker.compose.project={project_id}"));
+    assert!(berhenti.contains("docker rm -f <nama-container-dari-daftar-itu>"));
+    assert!(!berhenti.contains(" down"));
+    let java = ringkasan_keluar(TechStack::Java, "p", 1, false).unwrap();
+    assert!(java.contains("mvn test (pom.xml)"));
+    assert!(java.contains("./gradlew test (gradlew)"));
     assert!(ringkasan_keluar(TechStack::Go, "p", 1, false).unwrap().contains("go test ./..."));
 }
 ```
@@ -149,13 +153,13 @@ fn ringkasan_keluar(stack: TechStack, project_id: &str, code: i32, no_watch: boo
     if code == 130 { return None; }
     if code == 0 {
         return Some(format!(
-            "autore dev: docker compose selesai (kode 0); container bisa masih jalan (detach).\n  • cek: docker ps\n  • stop: docker compose -p {project_id} down --remove-orphans (atau hentikan dari Docker Desktop)"
+            "autore dev: docker compose selesai (kode 0); container mungkin masih ada atau berjalan (detach).\n  • cek: docker ps -a --filter label=com.docker.compose.project={project_id}\n  • stop: docker rm -f <nama-container-dari-daftar-itu> (atau hentikan dari Docker Desktop)"
         ));
     }
     let tes = match stack {
         TechStack::Python => "python -m unittest discover -v",
         TechStack::NodeJs => "npm test",
-        TechStack::Java => "./mvnw test",
+        TechStack::Java => "mvn test (pom.xml) atau ./gradlew test (gradlew)",
         TechStack::Go => "go test ./...",
     };
     let saran_watch = if no_watch { "" } else { "\n  • tanpa watch: autore dev --no-watch" };

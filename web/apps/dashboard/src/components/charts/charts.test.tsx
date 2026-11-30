@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { Boxes } from "lucide-react";
+import { AppWindow, Clock3, GitBranch, Server, ShieldCheck } from "lucide-react";
 
 let mockTheme = "light";
 vi.mock("next-themes", () => ({
@@ -146,7 +146,11 @@ describe("Card, ChartCard, dan StatCard Dark Mode", () => {
         <ChartCard title="Judul Grafik" subtitle="Subjudul">
           <div>Grafik</div>
         </ChartCard>
-        <StatCard label="Total" value="10" icon={Boxes} />
+        <StatCard label="Stat total terdaftar" value="12" icon={AppWindow} tone="blue" />
+        <StatCard label="Stat container" value="8" icon={Server} tone="green" />
+        <StatCard label="Stat lead time" value="1m 34s" icon={Clock3} tone="violet" />
+        <StatCard label="Stat pipeline" value="Passed" icon={GitBranch} tone="amber" />
+        <StatCard label="Stat repository health" value="100%" icon={ShieldCheck} tone="amber" />
       </div>,
     );
 

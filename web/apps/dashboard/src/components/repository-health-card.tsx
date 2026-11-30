@@ -1,4 +1,4 @@
-import { Medal } from "lucide-react";
+import { ShieldCheck } from "lucide-react";
 import type { RepositoryHealth } from "@/lib/contracts";
 import { AnimatedNumber } from "./ui/animated-number";
 import { useBahasa } from "./bahasa-provider";
@@ -19,7 +19,7 @@ export function RepositoryHealthCard({ health }: { health: RepositoryHealth }) {
           aria-hidden="true"
           className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-300"
         >
-          <Medal className="h-4 w-4" aria-hidden="true" />
+          <ShieldCheck className="h-4 w-4" aria-hidden="true" />
         </span>
         <p className="text-sm text-muted dark:text-white">{t("beranda.kesehatanRepo")}</p>
       </div>

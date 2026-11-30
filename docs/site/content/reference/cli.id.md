@@ -14,10 +14,14 @@ Binary: `autore`. Semua subcommand punya `--help`.
 
 ```bash
 autore init      --app-name NAME --stack STACK --app-port PORT [--force]
-autore dev       [--app-name NAME] [--stack STACK] [--app-port PORT] [--port PORT]
+autore dev       [--app-name NAME] [--stack STACK] [--app-port PORT] [--port PORT] [--no-watch]
 autore quick-start --app-name NAME --stack STACK [--kode contoh|kosong] [--org ORG]
 autore connect   --repo OWNER/REPO [--branch BR] [--resume]
 ```
+
+`--no-watch` melewati Compose Watch dan pemeriksaan versi 2.23.0: build + `up` biasa,
+tanpa hot reload. Compose berhenti non-zero → Autore mencetak kode keluar dan perintah tes
+lokal; Autore tidak menjalankan `down`, jadi cek `docker ps` dulu sebelum menganggap app mati.
 
 Semua perintah di atas menerima `--deploy-port`, `--kunci ringan|penuh`, dan
 `--wajib-review N`. `init` menambah `--output-dir` dan `--force`.

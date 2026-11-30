@@ -179,6 +179,16 @@ fn dev_prints_url_and_ctrl_c_instructions_and_keeps_paths_as_one_arg() {
         String::from_utf8_lossy(&out.stdout),
         String::from_utf8_lossy(&out.stderr)
     );
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("kode 23"), "{stderr}");
+    assert!(
+        stderr.contains("python -m unittest discover -v"),
+        "summary must name local test command: {stderr}"
+    );
+    assert!(
+        !stderr.contains("down"),
+        "summary must not claim auto-down: {stderr}"
+    );
     assert!(stdout.contains("http://localhost:8301"), "{stdout}");
     assert!(stdout.contains("Ctrl+C"), "{stdout}");
     let calls = fs::read_to_string(log).unwrap();
@@ -379,6 +389,79 @@ fn dev_project_name_dipilih_manual_dan_yang_tidak_sah_ditolak_sebelum_docker() {
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert_eq!(out.status.code(), Some(1), "stderr: {stderr}");
     assert!(stderr.contains("--project-name"), "{stderr}");
+}
+
+#[cfg(unix)]
+#[test]
+fn dev_no_watch_skips_version_probe_and_watch_arg() {
+    let tmp = TempDir::new().unwrap();
+    let home = tmp.path().join("home");
+    let project = tmp.path().join("project");
+    let bin = tmp.path().join("bin");
+    fs::create_dir_all(&home).unwrap();
+    fs::create_dir_all(&project).unwrap();
+    fs::create_dir_all(&bin).unwrap();
+    fs::write(project.join("app.py"), "print(1)\n").unwrap();
+    let log = tmp.path().join("docker.log");
+    let argv_log = tmp.path().join("compose.argv");
+    let yaml_log = tmp.path().join("compose.yaml");
+    let docker = bin.join("docker");
+    fs::write(
+        &docker,
+        format!(
+            "#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{}'\nif [ \"$1 $2 $3\" = 'compose version --short' ]; then echo 2.22.9; exit 0; fi\nif [ \"$1\" = compose ]; then printf '%s\\n' \"$@\" > '{}'; cat \"$5\" > '{}'; exit 7; fi\nexit 99\n",
+            log.display(),
+            argv_log.display(),
+            yaml_log.display()
+        ),
+    )
+    .unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    fs::set_permissions(&docker, fs::Permissions::from_mode(0o755)).unwrap();
+
+    let out = autore()
+        .env("HOME", &home)
+        .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
+        .args([
+            "dev",
+            "--no-watch",
+            "--stack",
+            "python",
+            "--port",
+            "8391",
+            "--project-name",
+            "tanpa-watch",
+        ])
+        .current_dir(&project)
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(7), "stderr: {stderr}");
+    let calls = fs::read_to_string(&log).unwrap();
+    assert!(
+        !calls.contains("version --short"),
+        "no-watch tidak boleh memeriksa versi Compose: {calls}"
+    );
+    let argv: Vec<String> = fs::read_to_string(&argv_log)
+        .unwrap()
+        .lines()
+        .map(str::to_owned)
+        .collect();
+    assert!(
+        argv.iter().any(|arg| arg == "up"),
+        "argv harus memuat up: {argv:?}"
+    );
+    assert!(
+        !argv.iter().any(|arg| arg == "--watch"),
+        "argv tidak boleh memuat --watch: {argv:?}"
+    );
+    let yaml = fs::read_to_string(&yaml_log).unwrap();
+    assert!(
+        !yaml.contains("develop:"),
+        "YAML no-watch tanpa blok develop: {yaml}"
+    );
 }
 
 #[test]

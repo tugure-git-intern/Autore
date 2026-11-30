@@ -1,7 +1,7 @@
 # Situs dokumentasi Autore
 
 Situs statis (MkDocs Material) yang disajikan nginx di VPS kantor:
-**http://100.80.3.14/** — versi Indonesia di `/id/`.
+**http://192.168.0.89/** — versi Indonesia di `/id/`.
 
 ## Struktur
 

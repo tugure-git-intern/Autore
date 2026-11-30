@@ -425,12 +425,12 @@ test.describe("kartu Kesehatan Repo", () => {
     expect(judul.x + judul.width).toBeLessThanOrEqual(1280);
   });
 
-  test("ikon medali, dan nol repo tampil 0% bukan NaN", async ({ page }) => {
+  test("ikon ShieldCheck, dan nol repo tampil 0% bukan NaN", async ({ page }) => {
     await paksaStatus(page, { score_percent: 0, total_repos: 0, gold: 0, silver: 0, bronze: 0 });
     await page.goto("/");
 
     const statistik = page.locator('section[aria-label="Statistik"]');
-    await expect(statistik.locator("svg.lucide-medal")).toHaveCount(1);
+    await expect(statistik.locator("svg.lucide-shield-check")).toHaveCount(1);
     await expect(statistik.getByText("0 repo · 0 gold · 0 silver · 0 bronze")).toBeVisible();
     await expect(statistik.getByText("NaN")).toHaveCount(0);
   });

@@ -47,8 +47,14 @@ describe("PemilihBahasa", () => {
     const indonesia = screen.getByRole("radio", { name: /Indonesia/ });
     const inggris = screen.getByRole("radio", { name: /Inggris/ });
 
-    expect(indonesia.querySelector("[data-testid='bendera-id']")).not.toBeNull();
-    expect(inggris.querySelector("[data-testid='bendera-en']")).not.toBeNull();
+    expect(indonesia.querySelector("[data-testid='bendera-id']")).toHaveAttribute(
+      "src",
+      "/flags/id.svg",
+    );
+    expect(inggris.querySelector("[data-testid='bendera-en']")).toHaveAttribute(
+      "src",
+      "/flags/us.svg",
+    );
     expect(screen.getByRole("radiogroup")).toBeVisible();
   });
 
@@ -56,12 +62,9 @@ describe("PemilihBahasa", () => {
     renderPemilih("en");
 
     const english = screen.getByRole("radio", { name: /English/ });
-    expect(english.querySelector("[data-testid='bendera-en']")).toHaveAttribute(
-      "aria-label",
-      "Flag of the United States",
-    );
-    expect(english.querySelector("[data-testid='bendera-en'] rect[fill='#B22234']")).not.toBeNull();
-    expect(english.querySelector("[data-testid='bendera-en'] circle[fill='#FFFFFF']")).not.toBeNull();
+    const bendera = english.querySelector("[data-testid='bendera-en']");
+    expect(bendera).toHaveAttribute("alt", "Flag of the United States");
+    expect(bendera).toHaveAttribute("src", "/flags/us.svg");
     const flagContainer = english.querySelector("[data-testid='wadah-bendera']");
     expect(flagContainer).not.toBeNull();
     expect(flagContainer).not.toHaveClass("border");

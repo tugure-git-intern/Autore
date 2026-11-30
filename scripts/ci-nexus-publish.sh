@@ -140,8 +140,10 @@ log "Digest terverifikasi secara kriptografis: ${VERIFIED_REF}"
 # ---------------------------------------------------------------------------
 if [[ -d "${DIST_DIR}" ]]; then
   if [[ -f "${WORKSPACE}/cli/Cargo.toml" && -x "${WORKSPACE}/scripts/publish-release.sh" ]]; then
+    # Gagal publish = rilis GitHub tanpa SHA256SUMS/binary platform lain; installer
+    # dan `autore update` di platform itu mati. Jangan ditelan jadi build hijau.
     log "Mempublikasikan binary Linux & Windows terbaru ke GitHub Releases..."
-    "${WORKSPACE}/scripts/publish-release.sh" "${DIST_DIR}" || true
+    "${WORKSPACE}/scripts/publish-release.sh" "${DIST_DIR}"
   fi
 
   log "Mengunggah release artifacts dari ${DIST_DIR} ke Nexus Raw Repository..."

@@ -47,6 +47,11 @@ jobs:
       - name: Build release binary
         run: cargo build --release --locked
 
+      - name: Test PowerShell installer and checksum rejection
+        shell: pwsh
+        working-directory: .
+        run: python scripts/test-install-ps1.py
+
       - name: Smoke test the built executable
         run: |
           .\target\release\autore.exe --version

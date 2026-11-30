@@ -7,9 +7,9 @@ prasyarat terpasang.
 
 | Kebutuhan | Keterangan |
 |---|---|
-| OS | Linux x86_64 — installer hanya mendukung ini |
-| Docker Engine | v24 atau lebih baru, daemon harus hidup |
-| Java | untuk Jenkins agent lokal (`autore doctor` memeriksa) |
+| OS | Linux x86_64 **atau** Windows 10/11 x86_64 — setiap rilis menyediakan binary keduanya |
+| Docker Engine | v24 atau lebih baru, daemon harus hidup. Di Windows: Docker Desktop (backend WSL2) atau Docker CLI yang dapat dijangkau |
+| Java | untuk Jenkins agent lokal (`autore doctor` memeriksa); di Windows, JDK harus ada di `PATH` |
 | Git | repo harus punya `origin` yang menunjuk GitHub |
 | Akses | token GitHub + kredensial Jenkins kantor |
 
@@ -18,12 +18,47 @@ akan gagal di langkah kredensial, bukan di langkah ini.
 
 ## 1. Pasang CLI
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/tugure-git-intern/Autore/main/install.sh | bash
+=== "Linux"
+
+    ```bash
+    curl -fsSL https://raw.githubusercontent.com/tugure-git-intern/Autore/main/install.sh | bash
+    ```
+
+=== "Windows (PowerShell)"
+
+    ```powershell
+    irm https://raw.githubusercontent.com/tugure-git-intern/Autore/main/install.ps1 | iex
+    ```
+
+    Installer menaruh `autore.exe` di `%USERPROFILE%\.autore\bin` dan menambahkan
+    folder itu ke `PATH` **pengguna**. Buka jendela PowerShell baru setelahnya —
+    jendela yang sedang terbuka masih memakai `PATH` lama.
+
+Kedua installer mengunduh binary rilis beserta `SHA256SUMS` dan menolak instalasi
+jika hash tidak cocok. Untuk memakai versi rilis tertentu lewat installer Windows,
+set variabel versi **sebelum** menjalankannya:
+
+```powershell
+$env:AUTORE_VERSION = "v0.6.10"
+irm https://raw.githubusercontent.com/tugure-git-intern/Autore/main/install.ps1 | iex
 ```
 
-Installer mengunduh binary static musl, mencocokkan `SHA256SUMS`, lalu menaruhnya
-di `PATH`.
+`install.sh` Linux selalu memakai rilis terbaru; untuk versi tertentu, unduh
+`autore-linux-x86_64-musl` dari halaman rilis lalu `chmod +x` dan taruh di `PATH`.
+
+Verifikasi manual di Windows (bandingkan hash dengan `SHA256SUMS` pada halaman
+rilis):
+
+```powershell
+autore --version
+Get-FileHash "$env:USERPROFILE\.autore\bin\autore.exe" -Algorithm SHA256
+```
+
+!!! warning "Jika Windows memblokir unduhan"
+    Binary rilis belum ditandatangani. **Jangan** mematikan Smart App Control,
+    WDAC, atau AppLocker. Minta bantuan admin, atau build dari source
+    (`cargo build --release --manifest-path cli\Cargo.toml`).
+
 
 ## 2. Periksa mesin
 

@@ -153,6 +153,8 @@ curl -fsSL https://raw.githubusercontent.com/tugure-git-intern/Autore/main/insta
 ```powershell
 irm https://raw.githubusercontent.com/tugure-git-intern/Autore/main/install.ps1 | iex
 ```
+Both installers verify `SHA256SUMS` and refuse a mismatch. On Windows the binary lands in
+`%USERPROFILE%\.autore\bin` (added to the user `PATH`; open a new PowerShell window afterwards).
 
 #### Manual Build from Source
 

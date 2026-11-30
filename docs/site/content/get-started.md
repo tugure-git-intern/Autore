@@ -7,9 +7,9 @@ prerequisites are in place.
 
 | Requirement | Notes |
 |---|---|
-| OS | Linux x86_64 — the installer only supports this |
-| Docker Engine | v24 or newer, daemon must be running |
-| Java | for the local Jenkins agent (`autore doctor` checks it) |
+| OS | Linux x86_64 **or** Windows 10/11 x86_64 — both binaries ship in every release |
+| Docker Engine | v24 or newer, daemon must be running. On Windows: Docker Desktop (WSL2 backend) or any reachable Docker CLI |
+| Java | for the local Jenkins agent (`autore doctor` checks it); on Windows a JDK on `PATH` |
 | Git | the repo needs an `origin` pointing at GitHub |
 | Access | GitHub token + office Jenkins credentials |
 
@@ -18,12 +18,47 @@ the credential step, not this one.
 
 ## 1. Install the CLI
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/tugure-git-intern/Autore/main/install.sh | bash
+=== "Linux"
+
+    ```bash
+    curl -fsSL https://raw.githubusercontent.com/tugure-git-intern/Autore/main/install.sh | bash
+    ```
+
+=== "Windows (PowerShell)"
+
+    ```powershell
+    irm https://raw.githubusercontent.com/tugure-git-intern/Autore/main/install.ps1 | iex
+    ```
+
+    The installer puts `autore.exe` in `%USERPROFILE%\.autore\bin` and adds that
+    folder to your **user** `PATH`. Open a new PowerShell window afterwards — the
+    current one keeps the old `PATH`.
+
+Both installers download the release binary and its `SHA256SUMS`, and refuse to
+install when the hash does not match. To use a specific release with the Windows
+installer, set the version **before** running it:
+
+```powershell
+$env:AUTORE_VERSION = "v0.6.10"
+irm https://raw.githubusercontent.com/tugure-git-intern/Autore/main/install.ps1 | iex
 ```
 
-The installer downloads the static musl binary, verifies it against
-`SHA256SUMS`, and puts it on `PATH`.
+Linux `install.sh` always installs the latest release; for a specific version,
+download `autore-linux-x86_64-musl` from the release page, then `chmod +x` it and
+put it on your `PATH`.
+
+Verify by hand on Windows (compare against `SHA256SUMS` on the release page):
+
+```powershell
+autore --version
+Get-FileHash "$env:USERPROFILE\.autore\bin\autore.exe" -Algorithm SHA256
+```
+
+!!! warning "If Windows blocks the download"
+    Release binaries are not code-signed yet. Do **not** turn off Smart App
+    Control, WDAC or AppLocker for this — ask an admin, or build from source
+    (`cargo build --release --manifest-path cli\Cargo.toml`).
+
 
 ## 2. Check the machine
 

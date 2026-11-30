@@ -1,6 +1,6 @@
 "use client";
 
-import { Boxes, Container, Timer, Workflow } from "lucide-react";
+import { AppWindow, Clock3, GitBranch, Server } from "lucide-react";
 import type { StatusValue } from "@/lib/contracts";
 import { dash } from "@/lib/format";
 import { parseLeadTime, type PipelineWaktu } from "@/lib/format";
@@ -105,28 +105,28 @@ export function DashboardOverview() {
         <StatCard
           label={t("beranda.totalTerdaftar")}
           value={<AnimatedNumber value={data.stats.total_apps} />}
-          icon={Boxes}
+          icon={AppWindow}
           tone="blue"
           hint={t("beranda.totalTerdaftarSub")}
         />
         <StatCard
           label={t("beranda.containerBerjalan")}
           value={<AnimatedNumber value={data.stats.running_containers} />}
-          icon={Container}
+          icon={Server}
           tone="green"
           hint={t("beranda.containerBerjalanSub")}
         />
         <StatCard
           label="Lead Time"
           value={<AnimatedLeadTime pipeline={data.latest_pipeline} />}
-          icon={Timer}
+          icon={Clock3}
           tone="violet"
           hint={t("beranda.waktuProses")}
         />
         <StatCard
           label={t("beranda.statusPipeline")}
           value={t(pipelineLabels[data.latest_pipeline.status] ?? pipelineLabels.unknown)}
-          icon={Workflow}
+          icon={GitBranch}
           tone="amber"
           hint={t("beranda.buildTerakhir")}
         />

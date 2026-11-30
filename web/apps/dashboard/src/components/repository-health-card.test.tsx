@@ -21,14 +21,13 @@ describe("RepositoryHealthCard", () => {
     expect(screen.getByText("10 repo · 0 gold · 0 silver · 10 bronze")).toBeVisible();
   });
 
-  it("menaruh ikon medali di kanan judul", () => {
+  it("menaruh ikon kesehatan repo satu baris dengan judul", () => {
     const { container } = render(<RepositoryHealthCard health={health()} />);
 
-    const medali = container.querySelector("svg.lucide-medal");
-    expect(medali).not.toBeNull();
-    expect(medali).toHaveAttribute("aria-hidden", "true");
-    // Satu baris dengan judul: judul kiri, ikon kanan.
-    expect(screen.getByText("Kesehatan Repo").closest("div")?.contains(medali!)).toBe(true);
+    const healthIcon = container.querySelector("svg.lucide-shield-check");
+    expect(healthIcon).not.toBeNull();
+    expect(healthIcon).toHaveAttribute("aria-hidden", "true");
+    expect(screen.getByText("Kesehatan Repo").closest("div")?.contains(healthIcon!)).toBe(true);
   });
 
   it("menampilkan nol persen tanpa NaN saat belum ada repo", () => {

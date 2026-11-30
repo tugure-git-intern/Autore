@@ -800,13 +800,13 @@ fn ringkasan_keluar(
     }
     if code == 0 {
         return Some(format!(
-            "autore dev: docker compose selesai (kode 0); container mungkin masih ada atau berjalan (detach).\n  • cek: docker ps\n  • stop: docker compose -p {project_id} down --remove-orphans (atau hentikan dari Docker Desktop)"
+            "autore dev: docker compose selesai (kode 0); container mungkin masih ada atau berjalan (detach).\n  • cek: docker ps -a --filter label=com.docker.compose.project={project_id}\n  • stop: docker rm -f <nama-container-dari-daftar-itu> (atau hentikan dari Docker Desktop)"
         ));
     }
     let tes = match stack {
         TechStack::Python => "python -m unittest discover -v",
         TechStack::NodeJs => "npm test",
-        TechStack::Java => "./mvnw test",
+        TechStack::Java => "mvn test (pom.xml) atau ./gradlew test (gradlew)",
         TechStack::Go => "go test ./...",
     };
     let saran_watch = if no_watch {
@@ -1043,9 +1043,16 @@ mod tests {
         let berhenti = ringkasan_keluar(TechStack::NodeJs, "autore-dev-a-1", 0, false).unwrap();
         assert!(berhenti.contains("autore-dev-a-1"));
         assert!(berhenti.contains("docker ps"));
-        assert!(ringkasan_keluar(TechStack::Java, "p", 1, false)
-            .unwrap()
-            .contains("./mvnw test"));
+        assert!(
+            berhenti
+                .contains("docker ps -a --filter label=com.docker.compose.project=autore-dev-a-1"),
+            "{berhenti}"
+        );
+        assert!(berhenti.contains("docker rm -f"), "{berhenti}");
+        assert!(!berhenti.contains(" down"), "{berhenti}");
+        let java = ringkasan_keluar(TechStack::Java, "p", 1, false).unwrap();
+        assert!(java.contains("mvn test"), "{java}");
+        assert!(java.contains("./gradlew test"), "{java}");
         assert!(ringkasan_keluar(TechStack::Go, "p", 1, false)
             .unwrap()
             .contains("go test ./..."));

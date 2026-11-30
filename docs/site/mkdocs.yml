@@ -1,7 +1,7 @@
 site_name: Autore
 site_description: Platform DevSecOps CI/CD standar kantor — CLI Rust, Hono API, dashboard Next.js.
 site_author: PT Tugu Reasuransi Indonesia
-site_url: http://100.80.3.14/
+site_url: http://192.168.0.89/
 
 docs_dir: content
 site_dir: build

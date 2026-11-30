@@ -767,6 +767,9 @@ fn run_compose_watch_with(
     match run(&up_args, project_dir, compose_file.path())? {
         ComposeRunResult::Exited(code) => {
             compose_file.cleanup()?;
+            if let Some(pesan) = ringkasan_keluar(stack, &project_id, code, no_watch) {
+                eprintln!("{pesan}");
+            }
             Ok(code)
         }
         ComposeRunResult::Interrupted => {
@@ -784,6 +787,36 @@ fn run_compose_watch_with(
             Ok(130)
         }
     }
+}
+
+fn ringkasan_keluar(
+    stack: TechStack,
+    project_id: &str,
+    code: i32,
+    no_watch: bool,
+) -> Option<String> {
+    if code == 130 {
+        return None;
+    }
+    if code == 0 {
+        return Some(format!(
+            "autore dev: docker compose selesai (kode 0); container mungkin masih ada atau berjalan (detach).\n  • cek: docker ps\n  • stop: docker compose -p {project_id} down --remove-orphans (atau hentikan dari Docker Desktop)"
+        ));
+    }
+    let tes = match stack {
+        TechStack::Python => "python -m unittest discover -v",
+        TechStack::NodeJs => "npm test",
+        TechStack::Java => "./mvnw test",
+        TechStack::Go => "go test ./...",
+    };
+    let saran_watch = if no_watch {
+        ""
+    } else {
+        "\n  • tanpa watch: autore dev --no-watch"
+    };
+    Some(format!(
+        "autore dev: docker compose berhenti dengan kode {code}; baca keluaran Compose di atas untuk penyebabnya.\n  • bila build berhenti di tahap tes: perbarui tes repo agar sesuai perilaku app\n  • tes lokal: {tes}{saran_watch}"
+    ))
 }
 
 fn run_compose_watch_child(
@@ -996,9 +1029,33 @@ mod tests {
     }
 
     #[test]
+    fn ringkasan_keluar_membedakan_sukses_gagal_ctrl_c_dan_mode() {
+        assert!(ringkasan_keluar(TechStack::Python, "autore-dev-a-1", 130, false).is_none());
+        let gagal = ringkasan_keluar(TechStack::Python, "autore-dev-a-1", 1, false).unwrap();
+        assert!(gagal.contains("kode 1"));
+        assert!(gagal.contains("python -m unittest discover -v"));
+        assert!(gagal.contains("--no-watch"));
+        let tanpa_watch = ringkasan_keluar(TechStack::Python, "p", 1, true).unwrap();
+        assert!(
+            !tanpa_watch.contains("autore dev --no-watch"),
+            "{tanpa_watch}"
+        );
+        let berhenti = ringkasan_keluar(TechStack::NodeJs, "autore-dev-a-1", 0, false).unwrap();
+        assert!(berhenti.contains("autore-dev-a-1"));
+        assert!(berhenti.contains("docker ps"));
+        assert!(ringkasan_keluar(TechStack::Java, "p", 1, false)
+            .unwrap()
+            .contains("./mvnw test"));
+        assert!(ringkasan_keluar(TechStack::Go, "p", 1, false)
+            .unwrap()
+            .contains("go test ./..."));
+    }
+
+    #[test]
     fn compose_watch_startup_failure_removes_temporary_config() {
         let project = tempfile::tempdir().unwrap();
         let temporary_file = std::cell::RefCell::new(None);
+        let calls = std::cell::RefCell::new(Vec::new());
         let code = run_compose_watch_with(
             project.path(),
             ComposeWatchOptions {
@@ -1013,8 +1070,9 @@ mod tests {
             || {},
             || Ok(Vec::new()),
             |_| true,
-            |_, _, file| {
+            |args, _, file| {
                 assert!(file.is_file());
+                calls.borrow_mut().push(args.to_vec());
                 *temporary_file.borrow_mut() = Some(file.to_path_buf());
                 Ok(ComposeRunResult::Exited(17))
             },
@@ -1022,6 +1080,8 @@ mod tests {
         .unwrap();
 
         assert_eq!(code, 17);
+        assert_eq!(calls.borrow().len(), 1, "Exited tidak boleh memanggil down");
+        assert_eq!(calls.borrow()[0][7], "up");
         assert!(!temporary_file.borrow().as_ref().unwrap().exists());
     }
 

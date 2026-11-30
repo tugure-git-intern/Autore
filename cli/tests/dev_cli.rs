@@ -179,6 +179,16 @@ fn dev_prints_url_and_ctrl_c_instructions_and_keeps_paths_as_one_arg() {
         String::from_utf8_lossy(&out.stdout),
         String::from_utf8_lossy(&out.stderr)
     );
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("kode 23"), "{stderr}");
+    assert!(
+        stderr.contains("python -m unittest discover -v"),
+        "summary must name local test command: {stderr}"
+    );
+    assert!(
+        !stderr.contains("down"),
+        "summary must not claim auto-down: {stderr}"
+    );
     assert!(stdout.contains("http://localhost:8301"), "{stdout}");
     assert!(stdout.contains("Ctrl+C"), "{stdout}");
     let calls = fs::read_to_string(log).unwrap();

@@ -101,6 +101,8 @@ plugins:
             Rollback a release: Rollback rilis
             Lock a branch: Mengunci branch
             Watchdog: Watchdog
+            User access and audit: Akses pengguna dan audit
+            Credential and secret rotation: Rotasi credential dan secret
             CLI commands: Perintah CLI
             API endpoints: Endpoint API
             Configuration files: File konfigurasi
@@ -130,4 +132,6 @@ nav:
       - Promote: runbooks/RUNBOOK-PROMOTE.md
       - Rollback: runbooks/RUNBOOK-ROLLBACK.md
       - Watchdog: runbooks/RUNBOOK-WATCHDOG.md
+      - User access and audit: runbooks/RUNBOOK-ACCESS.md
+      - Credential and secret rotation: runbooks/RUNBOOK-CREDENTIALS.md
   - Troubleshooting: troubleshooting.md

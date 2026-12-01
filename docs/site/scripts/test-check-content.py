@@ -13,6 +13,8 @@ SITE = Path(__file__).resolve().parents[1]
 REQUIRED_PAGES = (
     "howto/daily-workflow",
     "concepts/release-evidence",
+    "runbooks/RUNBOOK-ACCESS",
+    "runbooks/RUNBOOK-CREDENTIALS",
 )
 
 MKDOCS_OK = """site_name: Fixture
@@ -47,7 +49,7 @@ class CheckContentTest(unittest.TestCase):
         write(self.site, "mkdocs.yml", MKDOCS_OK)
         write(self.site, "content/index.md",
               "# Home\n\n[Pipeline](concepts/pipeline.md) "
-              "[anchor](concepts/pipeline.md#tahap) "
+              "[anchor](concepts/pipeline.md#pipeline) "
               "[self](#home) [ext](https://example.com/x) "
               "[mail](mailto:a@b.c)\n"
               "[route](/concepts/pipeline/) [id route](/id/concepts/pipeline/)\n")

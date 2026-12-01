@@ -10,6 +10,7 @@ docs/site/
 ├── mkdocs.yml          # tema, plugin i18n, nav
 ├── requirements.txt    # versi paket yang dipin
 ├── deploy.sh           # build + kirim ke VPS
+├── scripts/            # check-content.py (gate isi) + test-check-content.py
 ├── content/            # halaman; tiap halaman punya pasangan .md dan .id.md
 └── build/              # hasil build, TIDAK di-commit (.gitignore)
 ```
@@ -35,9 +36,17 @@ warning, dan warning diperlakukan sebagai bug di sini.
 
 ## Build & deploy
 
+`scripts/check-content.py` (stdlib, tanpa dependency) wajib lulus sebelum build
+dan deploy; `deploy.sh` menjalankannya otomatis. Checker memeriksa pasangan
+`.md`/`.id.md`, target link relatif, route root-relative (`/foo/` dan `/id/foo/`),
+target snippet `--8<--`, dan keberadaan file nav. URL `http(s)://`, `mailto:`,
+dan anchor dalam halaman yang sama diabaikan. Testnya:
+`python3 docs/site/scripts/test-check-content.py` (fixture `TemporaryDirectory`,
+bukan sumber repo).
+
 ```bash
-./deploy.sh --build   # build lokal saja
-./deploy.sh           # build lalu kirim ke vps:/var/www/autore-docs
+./deploy.sh --build   # check-content + build lokal saja
+./deploy.sh           # check-content + build lalu kirim ke vps:/var/www/autore-docs
 ```
 
 Venv: `~/.venvs/mkdocs-autore` (bisa diubah lewat `AUTORE_DOCS_VENV`).

@@ -29,6 +29,8 @@ pipeline means something different by "passing". Autore removes that:
 - **First time here** → [Quickstart](get-started.md) — one application to a green
   pipeline, about 10 minutes.
 - **Repo already exists** → [Connect an existing repo](howto/connect.md).
+- **Working on an app today?** → [Daily workflow](howto/daily-workflow.md) — access, local checks, staging gates, QA handoff.
+- **Need release proof?** → [Release evidence](concepts/release-evidence.md) — ledger, digest, approval, deployment, and audit sources.
 - **Something is broken** → [Troubleshooting](troubleshooting.md) or
   [Runbooks](runbooks/RUNBOOK-PROMOTE.md).
 - **Need the command list** → [CLI commands](reference/cli.md).
@@ -47,7 +49,4 @@ pipeline means something different by "passing". Autore removes that:
 | API | Hono, port 9121 |
 | Auth | GitHub OAuth + allowlist, roles `dev` < `qa` < `admin` |
 
-!!! note "This documentation is internal"
-    It covers how to use and how to fix, not design proposals. Internal archive
-    documents (`docs/plans/`, `docs/superpowers/`) are deliberately not published
-    here — several no longer match the code.
+Internal source archive documents are excluded from the published site. The canonical operational runbook sources `docs/RUNBOOK-*.md` are not archives: published pages include them as snippets where referenced. Other archives are not published.

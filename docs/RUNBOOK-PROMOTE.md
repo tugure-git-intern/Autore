@@ -2,6 +2,8 @@
 
 Satu halaman. Dipakai saat rilis sudah sehat dan disetujui di staging, lalu harus naik ke production.
 
+> **Draft — prosedur production live belum diverifikasi.** Jangan jalankan promosi live berdasarkan runbook ini sampai pemilik infrastruktur meninjau dan menyetujui prosedur, target, jendela perubahan, serta jalur pemulihan.
+
 ## Apa arti promosi di Autore
 
 Promosi = **memasang image yang sedang aktif di staging ke port production**, memakai **digest** yang sudah tercatat di ledger — bukan rebuild, bukan tag, bukan build baru. Image yang sama dibuktikan sehat dulu di staging; kalau digest berbeda dari deployment staging aktif, promosi ditolak.
@@ -9,6 +11,8 @@ Promosi = **memasang image yang sedang aktif di staging ke port production**, me
 Setiap promosi dicatat sebagai event `deploy_result` environment `production` di `~/autore-workspace/release-state.json`. Release yang dipromosikan menjadi `aktif`; release `aktif` sebelumnya otomatis turun (satu release aktif per app).
 
 ## Prasyarat
+
+> **Draft — prosedur live belum diverifikasi.** Sumber ini bukan prosedur live yang terbukti. Jangan jalankan promosi sampai pemilik infrastruktur meninjau prosedur, menetapkan persetujuan operasional, dan mengonfirmasi target serta jalur pemulihan.
 
 Semua harus benar sebelum tombol promosi ditekan:
 
@@ -34,6 +38,8 @@ Role dibaca server dari `web/allowed-users.json` tiap request, bukan dari token 
 Gerbang empat mata berlaku dua lapis: API menolak promosi oleh penyetuju, dan Jenkins job memeriksa ulang aturan yang sama lewat `autore release verify-approval` atas ledger yang sama. Jadi memicu job langsung ke Jenkins tidak melewati aturan.
 
 ## Jalur 1 — UI (production)
+
+Gunakan label UI Inggris berikut: **Promote to Production**.
 
 1. Login dashboard sebagai `admin`.
 2. Buka `/pipeline?app=<app>`.
@@ -87,6 +93,8 @@ Health adalah kontrak: `/health` harus menjawab JSON `status: "ok"`; app lama ta
 
 ## Verifikasi setelah promosi
 
+Verifikasi berikut menjelaskan pemeriksaan yang tersedia; prosedur live tetap Draft sampai divalidasi dan disetujui pemilik infrastruktur.
+
 ```bash
 curl -s "http://127.0.0.1:9121/api/releases?app=<app>" | jq '.data.releases[0], .data.environments'
 docker inspect -f '{{index .Config.Image}}' <app>-production
@@ -108,7 +116,7 @@ Lulus kalau:
 3. Job sukses tapi dashboard belum berubah → cek event `deploy_result` production terakhir; job tanpa `PROMOTE_ACTOR` atau tanpa `RESULT_JSON` tidak mencatat apa pun.
 4. Health akhir merah → script sudah memulihkan container lama; perbaiki penyebabnya (registry 429, port bentrok, container crash) lalu promosikan ulang. Jangan mengulang berkali-kali.
 5. Production sakit setelah promosi dinyatakan sukses → ikuti [`RUNBOOK-ROLLBACK.md`](RUNBOOK-ROLLBACK.md); watchdog production juga bisa memicu rollback otomatis ([`RUNBOOK-WATCHDOG.md`](RUNBOOK-WATCHDOG.md)).
-6. Ledger perlu dikoreksi → backup dulu dan sentuh hanya field yang salah; satu event rusak membuat `/api/releases` gagal dibaca (502).
+6. Ledger perlu dikoreksi → ini bukan prosedur live yang disetujui. Hentikan semua penulis ke ledger terlebih dahulu dan koordinasikan jendela perubahan; kerjakan serta validasi salinan offline/fixture terlebih dahulu, termasuk integritas format dan pembacaan seluruh event, sebelum menyentuh file live. Satu event rusak membuat `/api/releases` gagal dibaca (502). Jangan mengedit ledger live jika penulis tidak dapat dikuieskan atau fixture belum tervalidasi; minta pemilik infrastruktur menyetujui prosedur. Tidak ada perintah edit manual yang diberikan.
 
 ## Larangan
 

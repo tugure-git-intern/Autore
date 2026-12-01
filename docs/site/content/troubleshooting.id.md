@@ -9,7 +9,7 @@ merah. Menambal Jenkinsfile biasanya memperburuk — file itu digenerate.
 |---|---|
 | Docker | daemon harus hidup: `systemctl status docker`. Scanner berjalan di container, jadi tanpa daemon gate gagal. |
 | Java | pasang JDK yang diminta; Jenkins agent lokal butuh Java. |
-| Jenkins | cek `~/.config/autore/jenkins.conf`, lalu `autore deploy` untuk mengubah kredensial tersimpan. |
+| Jenkins | `autore deploy` bukan perintah rotasi credential: secara default perintah ini memakai ulang credential tersimpan, bisa commit perubahan proyek, melakukan push ke `main` (dengan percobaan force-push jika push biasa gagal), lalu memicu Jenkins. Jangan jalankan untuk diagnosis atau hanya untuk mengubah credential. Ikuti [runbook credential](runbooks/RUNBOOK-CREDENTIALS.id.md) bersama admin infrastruktur; `--reconfigure` tetap meneruskan alur deploy. |
 | Runner | binary Autore tidak di `PATH` atau tidak bisa dieksekusi. |
 
 ## Gate 2 — Gitleaks menangkap sesuatu
@@ -76,6 +76,8 @@ Port dashboard 9120, API 9121. Kalau `start` sukses tapi halaman kosong, cek API
 dulu — dashboard membaca dari `/api/status`.
 
 ## Masih macet
+
+Untuk insiden production, berhenti sebelum restart, retry push, atau mengubah gate. Catat ID build, stage, commit, release, dan waktu; gunakan [Penanganan insiden](runbooks/RUNBOOK-INCIDENT.id.md) untuk triage read-only dan eskalasi. Pekerjaan upgrade mengikuti [Upgrade Autore](runbooks/RUNBOOK-UPGRADE.id.md).
 
 Kumpulkan tiga hal sebelum bertanya ke admin: keluaran `autore doctor`, nomor
 gate yang merah, dan 50 baris log terakhir dari build itu. Tanpa ketiganya,

@@ -9,7 +9,7 @@ Patching the Jenkinsfile usually makes it worse — that file is generated.
 |---|---|
 | Docker | daemon must be running: `systemctl status docker`. Scanners run in containers, so no daemon means gates fail. |
 | Java | install the required JDK; the local Jenkins agent needs Java. |
-| Jenkins | check `~/.config/autore/jenkins.conf`, then run `autore deploy` to change the stored credentials. |
+| Jenkins | `autore deploy` is not a credential-rotation command: it reuses saved credentials by default, may commit project changes, pushes `main` (with a force-push retry if the normal push fails), then triggers Jenkins. Do not run it as a diagnostic or solely to change credentials. Follow the [credential runbook](runbooks/RUNBOOK-CREDENTIALS.md) with an infrastructure admin; `--reconfigure` still continues into the deploy flow. |
 | Runner | the Autore binary is not on `PATH` or is not executable. |
 
 ## Gate 2 — Gitleaks caught something
@@ -75,6 +75,8 @@ Dashboard port is 9120, API is 9121. If `start` succeeds but the page is empty,
 check the API first — the dashboard reads from `/api/status`.
 
 ## Still stuck
+
+For a production incident, stop before restarting, retrying a push, or changing a gate. Record the build ID, stage, commit, release and time; use [Incident response](runbooks/RUNBOOK-INCIDENT.md) for read-only triage and escalation. Upgrade work belongs in [Upgrade Autore](runbooks/RUNBOOK-UPGRADE.md).
 
 Collect three things before asking an admin: the output of `autore doctor`, the
 number of the red gate, and the last 50 log lines of that build. Without all three

@@ -10,6 +10,7 @@ docs/site/
 ├── mkdocs.yml          # tema, plugin i18n, nav
 ├── requirements.txt    # versi paket yang dipin
 ├── deploy.sh           # build + kirim ke VPS
+├── scripts/            # check-content.py (gate isi) + test-check-content.py
 ├── content/            # halaman; tiap halaman punya pasangan .md dan .id.md
 └── build/              # hasil build, TIDAK di-commit (.gitignore)
 ```
@@ -18,7 +19,7 @@ docs/site/
 
 1. Tulis `content/judul.md` (Inggris) **dan** `content/judul.id.md` (Indonesia).
 2. Tambahkan entri ke `nav:` di `mkdocs.yml`.
-3. Build: `./deploy.sh --build`.
+3. Build: `bash ./deploy.sh --build`.
 
 Nav hanya boleh memuat halaman yang sudah ada — target kosong menghasilkan
 warning, dan warning diperlakukan sebagai bug di sini.
@@ -28,17 +29,27 @@ warning, dan warning diperlakukan sebagai bug di sini.
 - **Dua bahasa harus benar-benar dua bahasa.** File `.md` berisi bahasa Inggris,
   `.id.md` berisi Indonesia. Kalau isinya sama, pencarian jadi ambigu: hasil
   pencarian versi Indonesia bisa melempar pembaca ke halaman Inggris.
-- **Runbook tidak diduplikasi.** Halaman runbook cuma menyisipkan
-  `docs/RUNBOOK-*.md` lewat `pymdownx.snippets`, jadi sumbernya tetap satu.
-- **Arsip internal tidak dipublish.** `docs/plans/`, `docs/superpowers/`,
-  `docs/prd-*.md`, `docs/plan-fase-2-*.md` sengaja di luar `nav`.
+- **Runbooks are not duplicated across languages.** Indonesian pages include the canonical `docs/RUNBOOK-*.md` sources as snippets. English pages are translated equivalents; keep them aligned with those sources and label any page that remains summary-only or unverified.
+- **Runbook sources are not excluded archives.** Canonical `docs/RUNBOOK-*.md` sources are included as snippets on the published pages that reference them. Other internal archive documents are excluded from the published site entirely; the published nav never links them.
 
 ## Build & deploy
 
+`scripts/check-content.py` (stdlib, tanpa dependency) wajib lulus sebelum build
+dan deploy; `deploy.sh` menjalankannya otomatis. Checker memeriksa pasangan
+`.md`/`.id.md`, target link relatif, route root-relative (`/foo/` dan `/id/foo/`),
+target snippet `--8<--`, dan keberadaan file nav. URL `http(s)://`, `mailto:`,
+dan anchor dalam halaman yang sama diabaikan. Testnya:
+`python3 docs/site/scripts/test-check-content.py` (fixture `TemporaryDirectory`,
+bukan sumber repo).
+
 ```bash
-./deploy.sh --build   # build lokal saja
-./deploy.sh           # build lalu kirim ke vps:/var/www/autore-docs
+bash ./deploy.sh --build   # checker + strict build lokal saja
+# Publikasi mengirim hasil build ke VPS kantor; jalankan hanya setelah izin eksplisit.
+bash ./deploy.sh
 ```
+
+`deploy.sh` tidak executable di git, jadi panggil lewat `bash`. Jangan jalankan
+baris publikasi untuk validasi lokal atau tanpa persetujuan pemilik layanan.
 
 Venv: `~/.venvs/mkdocs-autore` (bisa diubah lewat `AUTORE_DOCS_VENV`).
 VPS dan target bisa diubah lewat `AUTORE_DOCS_VPS` / `AUTORE_DOCS_TARGET`.

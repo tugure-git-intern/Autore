@@ -29,6 +29,8 @@ pipeline punya definisi "lolos" yang berbeda. Autore menyamakan itu:
 - **Baru pertama kali** → [Mulai Cepat](get-started.md) — satu aplikasi sampai
   pipeline pertama hijau, sekitar 10 menit.
 - **Sudah punya repo** → [Menyambungkan repo yang ada](howto/connect.md).
+- **Sedang mengerjakan aplikasi?** → [Alur kerja harian](howto/daily-workflow.md) — akses, pemeriksaan lokal, gate staging, serah-terima QA.
+- **Butuh bukti rilis?** → [Bukti rilis](concepts/release-evidence.md) — ledger, digest, persetujuan, deployment, dan sumber audit.
 - **Sedang ada masalah** → [Pemecahan Masalah](troubleshooting.md) atau
   [Runbook](runbooks/RUNBOOK-PROMOTE.md).
 - **Butuh daftar perintah** → [Perintah CLI](reference/cli.md).
@@ -47,7 +49,4 @@ pipeline punya definisi "lolos" yang berbeda. Autore menyamakan itu:
 | API | Hono, port 9121 |
 | Auth | GitHub OAuth + allowlist, peran `dev` < `qa` < `admin` |
 
-!!! note "Dokumentasi ini untuk tim internal"
-    Isinya cara pakai dan cara memperbaiki, bukan proposal desain. Dokumen
-    arsip internal (`docs/plans/`, `docs/superpowers/`) sengaja tidak
-    dipublikasikan di sini karena sebagian sudah tidak sesuai kode.
+Dokumen arsip sumber internal dikecualikan dari situs terbit. Sumber runbook operasional kanonik `docs/RUNBOOK-*.md` bukan arsip: halaman terbit menyisipkannya lewat snippet pada bagian yang merujuknya. Arsip lain tidak dipublikasikan.

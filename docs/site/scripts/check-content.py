@@ -8,15 +8,16 @@ import re
 import sys
 import unicodedata
 from pathlib import Path
-from urllib.parse import unquote
+from urllib.parse import unquote, urlsplit
 
-LINK_RE = re.compile(r"!?\[[^\]]*\]\(\s*([^)\s]+)[^)]*\)")
+# Target tautan diambil utuh lalu dipecah di Python: satu regex dengan dua
+# kuantifier bersebelahan (`[^)\s]+` diikuti `[^)]*`) membuat waktu proses
+# kuadratik pada baris panjang — SonarQube menandainya sebagai super-linear.
+LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)]*)\)")
 SNIPPET_RE = re.compile(r"--8<--\s*[\"']([^\"']+)[\"']")
-SKIP_SCHEMES = ("http://", "https://", "mailto:", "tel:")
-NAV_TARGET_RE = re.compile(r"^\s*-\s+(?:[^:\n]+:\s*)?([\"']?[^\s\"']+\.md[\"']?)\s*$")
+SKIP_SCHEMES = frozenset({"http", "https", "mailto", "tel"})
 BASE_PATH_RE = re.compile(r"^\s*base_path:\s*\[(.*?)\]")
-HEADING_RE = re.compile(r"^(#{1,6})\s+(.*?)\s*$")
-ATTR_ID_RE = re.compile(r"\s*\{#([^}\s]+)\}\s*$")
+ATTR_ID_RE = re.compile(r"\{#([^}\s]+)\}$")
 HTML_ID_RE = re.compile(r"<a[^>]+(?:id|name)=[\"']([^\"']+)[\"']")
 INLINE_LINK_RE = re.compile(r"!?\[([^\]]*)\]\([^)]*\)")
 TAG_RE = re.compile(r"<[^>]+>")
@@ -28,6 +29,37 @@ def slugify(text):
     """Generate Python-Markdown-style anchor slug for ordinary headings."""
     ascii_text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode("ascii")
     return SPACE_RE.sub("-", NON_SLUG_RE.sub("", ascii_text).strip().lower())
+
+
+def nav_target(line):
+    """Ambil target `.md` dari satu baris `nav:`; None kalau bukan entri nav.
+
+    Dulu ini satu regex dengan beberapa kuantifier yang saling menimpa
+    (`\\s+` lalu `[^:\\n]+`) sehingga rawan backtracking; memecahnya per langkah
+    membuat waktunya linear dan lebih mudah dibaca.
+    """
+    entry = line.strip()
+    if not entry.startswith("-"):
+        return None
+    entry = entry[1:].strip()
+    if ":" in entry:
+        entry = entry.rsplit(":", 1)[1].strip()
+    entry = entry.strip("\"'")
+    return entry if entry.endswith(".md") else None
+
+
+def heading_text(line):
+    """Teks judul ATX (`## Judul`) tanpa `#` dan spasi tepi; None kalau bukan judul.
+
+    Sengaja tanpa regex: pola `\\s+(.*?)\\s*$` yang lama rawan backtracking.
+    """
+    hashes = len(line) - len(line.lstrip("#"))
+    if not 1 <= hashes <= 6:
+        return None
+    rest = line[hashes:]
+    if not rest or rest[0] not in " \t":
+        return None
+    return rest.strip()
 
 
 class Checker:
@@ -80,10 +112,9 @@ class Checker:
                 continue
             if not in_nav:
                 continue
-            match = NAV_TARGET_RE.match(line)
-            if not match:
+            target = nav_target(line)
+            if target is None:
                 continue
-            target = match.group(1).strip("\"'")
             if not (self.content / target).is_file():
                 self.report(self.site / "mkdocs.yml", lineno,
                             f"target nav tidak ada: {target}")
@@ -159,10 +190,9 @@ class Checker:
             if in_fence:
                 continue
             ids.update(HTML_ID_RE.findall(line))
-            heading = HEADING_RE.match(line)
-            if not heading:
+            text = heading_text(line)
+            if text is None:
                 continue
-            text = heading.group(2)
             attr = ATTR_ID_RE.search(text)
             if attr:
                 ids.add(attr.group(1))
@@ -178,7 +208,7 @@ class Checker:
         return ids
 
     def check_link(self, page, lineno, target):
-        if target.startswith(SKIP_SCHEMES):
+        if urlsplit(target).scheme in SKIP_SCHEMES:
             return
         candidate, fragment = self._content_target(page, target)
         path = target.partition("#")[0].split("?", 1)[0]
@@ -200,7 +230,12 @@ class Checker:
             if in_fence:
                 continue
             for match in LINK_RE.finditer(line):
-                self.check_link(page, lineno, match.group(1))
+                # Isi kurung: `target` lalu opsional judul ("Judul"). Ambil
+                # token pertama; penguraian di Python menghindari regex yang
+                # rawan backtracking.
+                target = match.group(1).split()
+                if target:
+                    self.check_link(page, lineno, target[0])
 
     def run(self):
         if not self.content.is_dir():

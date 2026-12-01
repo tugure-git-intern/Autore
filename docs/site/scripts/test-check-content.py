@@ -15,6 +15,8 @@ REQUIRED_PAGES = (
     "concepts/release-evidence",
     "runbooks/RUNBOOK-ACCESS",
     "runbooks/RUNBOOK-CREDENTIALS",
+    "runbooks/RUNBOOK-INCIDENT",
+    "runbooks/RUNBOOK-UPGRADE",
 )
 
 MKDOCS_OK = """site_name: Fixture

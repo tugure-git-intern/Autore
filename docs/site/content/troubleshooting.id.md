@@ -77,6 +77,8 @@ dulu — dashboard membaca dari `/api/status`.
 
 ## Masih macet
 
+Untuk insiden production, berhenti sebelum restart, retry push, atau mengubah gate. Catat ID build, stage, commit, release, dan waktu; gunakan [Penanganan insiden](runbooks/RUNBOOK-INCIDENT.id.md) untuk triage read-only dan eskalasi. Pekerjaan upgrade mengikuti [Upgrade Autore](runbooks/RUNBOOK-UPGRADE.id.md).
+
 Kumpulkan tiga hal sebelum bertanya ke admin: keluaran `autore doctor`, nomor
 gate yang merah, dan 50 baris log terakhir dari build itu. Tanpa ketiganya,
 diagnosis akan menebak.

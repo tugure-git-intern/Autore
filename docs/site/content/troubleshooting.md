@@ -76,6 +76,8 @@ check the API first — the dashboard reads from `/api/status`.
 
 ## Still stuck
 
+For a production incident, stop before restarting, retrying a push, or changing a gate. Record the build ID, stage, commit, release and time; use [Incident response](runbooks/RUNBOOK-INCIDENT.md) for read-only triage and escalation. Upgrade work belongs in [Upgrade Autore](runbooks/RUNBOOK-UPGRADE.md).
+
 Collect three things before asking an admin: the output of `autore doctor`, the
 number of the red gate, and the last 50 log lines of that build. Without all three
 the diagnosis will be guesswork.

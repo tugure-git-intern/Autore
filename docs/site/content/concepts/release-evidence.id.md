@@ -9,7 +9,7 @@ di bawah, bukan dari ingatan atau tangkapan layar chat.
 | Bukti | Sumber utama | Juga terlihat di |
 |---|---|---|
 | Hasil gate (semua gate pipeline, termasuk 5.5) | Konsol build Jenkins untuk job aplikasi | Status kartu rilis di dashboard |
-| ID rilis `<app>:<commit>:<build>` | Ledger rilis `release-state.json` | Kartu rilis di dashboard |
+| ID rilis `<app>:<commit>:<build>` | Ledger rilis `release-state.json` | Kartu rilis di dashboard hanya menampilkan commit SHA 7 karakter dan nomor build — baca ID lengkap dari ledger |
 | Digest image (`sha256:…`) | Field `digest` pada event ledger rilis | Kartu rilis di dashboard, registry Nexus |
 | Persetujuan (`approved`) beserta login penyetuju | Event `approved` di ledger rilis (`actor`, `ts`) | Kartu rilis di dashboard (`disetujui {nama}`) |
 | Penolakan (`rejected`) beserta alasan | Event `rejected` di ledger rilis (`error` = alasan) | Kartu rilis di dashboard (`Alasan penolakan: {alasan}`) |
@@ -70,7 +70,8 @@ Jangan menganggap append-only berarti tidak bisa diubah:
 
 Urutan pemeriksaan bukti untuk satu rilis:
 
-1. Buka kartu rilis di dashboard: catat ID rilis, pembuat, penyetuju, dan digest.
+1. Buka kartu rilis di dashboard: catat commit SHA pendek, nomor build, pembuat,
+   penyetuju, dan digest, lalu baca ID rilis lengkap dari ledger.
 2. Di Jenkins, buka build yang cocok dan pastikan setiap gate wajib berjalan dan
    lulus — kartu hijau saja bukan bukti scanner berjalan.
 3. Pastikan digest pada kartu sama dengan image deployment staging aktif (bukti

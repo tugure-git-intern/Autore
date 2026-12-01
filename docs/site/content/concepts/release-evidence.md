@@ -9,7 +9,7 @@ the sources below instead of relying on memory or screenshots of chats.
 | Evidence | Primary source | Also visible in |
 |---|---|---|
 | Gate results (all pipeline gates, including 5.5) | Jenkins build console for the app job | Dashboard release card status |
-| Release ID `<app>:<commit>:<build>` | Release ledger `release-state.json` | Dashboard release card |
+| Release ID `<app>:<commit>:<build>` | Release ledger `release-state.json` | Dashboard release card shows only the 7-character commit SHA and build number — read the full ID from the ledger |
 | Image digest (`sha256:…`) | Release ledger event `digest` field | Dashboard release card, Nexus registry |
 | Approval (`approved`) with approver login | Release ledger `approved` event (`actor`, `ts`) | Dashboard release card (`approved by {nama}`) |
 | Rejection (`rejected`) with reason | Release ledger `rejected` event (`error` = reason) | Dashboard release card (`Rejection reason: {alasan}`) |
@@ -69,8 +69,8 @@ unmodifiable:
 
 A typical evidence check for one release, in order:
 
-1. Open the release card in the dashboard: note the release ID, creator,
-   approver, and digest.
+1. Open the release card in the dashboard: note the short commit SHA, build number,
+   creator, approver, and digest, then read the full release ID from the ledger.
 2. In Jenkins, open the matching build and confirm each required gate ran and
    passed — a green card alone is not proof a scanner executed.
 3. Confirm the digest on the card equals the active staging deployment's image

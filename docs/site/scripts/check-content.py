@@ -6,19 +6,34 @@ Stdlib saja. Keluar 1 dan mencetak semua pelanggaran (path:nomor baris).
 """
 import re
 import sys
+import unicodedata
 from pathlib import Path
+from urllib.parse import unquote
 
 LINK_RE = re.compile(r"!?\[[^\]]*\]\(\s*([^)\s]+)[^)]*\)")
 SNIPPET_RE = re.compile(r"--8<--\s*[\"']([^\"']+)[\"']")
 SKIP_SCHEMES = ("http://", "https://", "mailto:", "tel:")
-NAV_TARGET_RE = re.compile(r"^\s*-\s+[^:\n]+:\s*(\S+\.md)\s*$")
+NAV_TARGET_RE = re.compile(r"^\s*-\s+(?:[^:\n]+:\s*)?([\"']?[^\s\"']+\.md[\"']?)\s*$")
 BASE_PATH_RE = re.compile(r"^\s*base_path:\s*\[(.*?)\]")
+HEADING_RE = re.compile(r"^(#{1,6})\s+(.*?)\s*$")
+ATTR_ID_RE = re.compile(r"\s*\{#([^}\s]+)\}\s*$")
+HTML_ID_RE = re.compile(r"<a[^>]+(?:id|name)=[\"']([^\"']+)[\"']")
+INLINE_LINK_RE = re.compile(r"!?\[([^\]]*)\]\([^)]*\)")
+TAG_RE = re.compile(r"<[^>]+>")
+NON_SLUG_RE = re.compile(r"[^\w\s-]")
+SPACE_RE = re.compile(r"[-\s]+")
+
+
+def slugify(text):
+    """Generate Python-Markdown-style anchor slug for ordinary headings."""
+    ascii_text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode("ascii")
+    return SPACE_RE.sub("-", NON_SLUG_RE.sub("", ascii_text).strip().lower())
 
 
 class Checker:
     def __init__(self, site):
         self.site = site.resolve()
-        self.content = self.site / "content"
+        self.content = (self.site / "content").resolve()
         self.violations = []
         self.snippet_bases = [self.site]
         self._read_config()
@@ -66,46 +81,122 @@ class Checker:
             if not in_nav:
                 continue
             match = NAV_TARGET_RE.match(line)
-            if match and not (self.content / match.group(1)).is_file():
+            if not match:
+                continue
+            target = match.group(1).strip("\"'")
+            if not (self.content / target).is_file():
                 self.report(self.site / "mkdocs.yml", lineno,
-                            f"target nav tidak ada: {match.group(1)}")
+                            f"target nav tidak ada: {target}")
 
-    def check_snippet(self, page, lineno, target):
-        if not any((base / target).is_file() for base in self.snippet_bases):
-            self.report(page, lineno, f"target snippet tidak ada: {target}")
+    def _snippet_path(self, target):
+        for base in self.snippet_bases:
+            path = (base / target).resolve()
+            if path.is_file():
+                return path
+        return None
 
-    def check_link(self, page, lineno, target):
-        if target.startswith(SKIP_SCHEMES) or target.startswith("#"):
-            return
-        path = target.split("#", 1)[0].split("?", 1)[0]
+    def _lines(self, page, owner, stack=(), at=None):
+        """Expand quoted snippets before checking page links and anchors."""
+        lines = []
+        for lineno, line in enumerate(page.read_text(encoding="utf-8").splitlines(), 1):
+            match = SNIPPET_RE.search(line)
+            if not match:
+                lines.append((at or lineno, line))
+                continue
+            snippet = self._snippet_path(match.group(1))
+            if snippet is None:
+                self.report(owner, at or lineno,
+                            f"target snippet tidak ada: {match.group(1)}")
+            elif snippet not in stack:
+                lines.extend(self._lines(snippet, owner, stack + (page,), at or lineno))
+        return lines
+
+    def _content_target(self, page, target):
+        path, _, fragment = target.partition("#")
+        path = unquote(path.split("?", 1)[0])
+        fragment = unquote(fragment)
         if not path:
-            return
-        if path.startswith("/"):
+            candidate = page
+        elif path.startswith("/"):
             route = path.lstrip("/")
             locale = ""
             if route.startswith("id/"):
                 locale, route = ".id", route[3:]
-            if not route:
-                route = "index"
-            if not route.endswith(".md"):
-                route = route.rstrip("/") + ".md"
-            if locale and not route.endswith(".id.md"):
-                route = route[: -len(".md")] + ".id.md"
-            candidate = self.content / route
-            if not candidate.is_file():
-                self.report(page, lineno, f"route tidak ada: {path}")
-        elif not (page.parent / path).resolve().is_file():
-            self.report(page, lineno, f"target link tidak ada: {path}")
+            route = route.strip("/")
+            if route.endswith(".md"):
+                candidates = [self.content / route]
+            elif route:
+                candidates = [self.content / f"{route}.md",
+                              self.content / route / "index.md"]
+            else:
+                candidates = [self.content / "index.md"]
+            if locale:
+                candidates = [
+                    c if c.name.endswith(".id.md")
+                    else c.with_name(c.name[:-3] + ".id.md")
+                    for c in candidates
+                ]
+            candidates = [c.resolve() for c in candidates]
+            candidate = next((c for c in candidates if c.is_file()), candidates[0])
+        else:
+            candidate = (page.parent / path).resolve()
+        if not candidate.is_relative_to(self.content):
+            return None, fragment
+        if page.name.endswith(".id.md") and not candidate.name.endswith(".id.md"):
+            pair = candidate.with_name(candidate.stem + ".id.md")
+            if pair.is_file():
+                candidate = pair
+        return candidate, fragment
 
-    def check_page(self, page):
+    def heading_ids(self, page):
+        ids = set()
+        counts = {}
         in_fence = False
-        for lineno, line in enumerate(
-                page.read_text(encoding="utf-8").splitlines(), 1):
+        for _, line in self._lines(page, page):
             if line.lstrip().startswith(("```", "~~~")):
                 in_fence = not in_fence
                 continue
-            for match in SNIPPET_RE.finditer(line):
-                self.check_snippet(page, lineno, match.group(1))
+            if in_fence:
+                continue
+            ids.update(HTML_ID_RE.findall(line))
+            heading = HEADING_RE.match(line)
+            if not heading:
+                continue
+            text = heading.group(2)
+            attr = ATTR_ID_RE.search(text)
+            if attr:
+                ids.add(attr.group(1))
+                continue
+            text = INLINE_LINK_RE.sub(r"\1", text)
+            text = TAG_RE.sub("", text).strip()
+            base = slugify(text)
+            if not base:
+                continue
+            count = counts.get(base, 0)
+            ids.add(base if count == 0 else f"{base}_{count}")
+            counts[base] = count + 1
+        return ids
+
+    def check_link(self, page, lineno, target):
+        if target.startswith(SKIP_SCHEMES):
+            return
+        candidate, fragment = self._content_target(page, target)
+        path = target.partition("#")[0].split("?", 1)[0]
+        if candidate is None:
+            self.report(page, lineno, f"target link di luar content situs: {path or target}")
+            return
+        if not candidate.is_file():
+            self.report(page, lineno, f"target link tidak ada: {path or target}")
+            return
+        if fragment and fragment not in self.heading_ids(candidate):
+            self.report(page, lineno, f"anchor tidak ada: {fragment}")
+
+    def check_page(self, page):
+        in_fence = False
+        for lineno, line in self._lines(page, page):
+            if line.lstrip().startswith(("```", "~~~")):
+                in_fence = not in_fence
+                continue
             if in_fence:
                 continue
             for match in LINK_RE.finditer(line):

@@ -113,6 +113,34 @@ class CheckContentTest(unittest.TestCase):
             "concepts/pipeline.md", "concepts/missing.md"))
         self.assert_violation("concepts/missing.md")
 
+    def test_nav_shorthand_missing_page(self):
+        write(self.site, "mkdocs.yml", MKDOCS_OK + "  - missing.md\n")
+        self.assert_violation("missing.md")
+
+    def test_nav_quoted_shorthand_missing_page(self):
+        write(self.site, "mkdocs.yml", MKDOCS_OK + "  - \"missing.md\"\n")
+        self.assert_violation("missing.md")
+
+    def test_missing_heading_anchor(self):
+        write(self.site, "content/index.md", "# Home\n\n[broken](concepts/pipeline.md#tahap)\n")
+        self.assert_violation("tahap")
+
+    def test_missing_same_page_anchor(self):
+        write(self.site, "content/index.md", "# Home\n\n[broken](#nowhere)\n")
+        self.assert_violation("nowhere")
+
+    def test_relative_link_outside_content(self):
+        write(self.root, "docs/site/outside.md", "# Outside\n")
+        write(self.site, "content/index.md", "# Home\n\n[escaped](../outside.md)\n")
+        self.assert_violation("di luar content")
+
+    def test_directory_route_to_index_page(self):
+        write(self.site, "content/section/index.md", "# Section\n")
+        write(self.site, "content/section/index.id.md", "# Bagian\n")
+        write(self.site, "content/index.md", "# Home\n\n[dir](/section/)\n")
+        self.assert_clean()
+
+
 
 class RequiredPagesTest(unittest.TestCase):
     """Manifest situs nyata: setiap halaman rencana ada bilingual dan di-nav."""

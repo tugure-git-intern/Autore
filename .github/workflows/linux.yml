@@ -1,0 +1,57 @@
+# .github/workflows/linux.yml — Uji build Linux (platform target sebenarnya).
+# windows.yml membuktikan binary Windows berjalan di mesin Windows asli; job ini
+# menutup sisi sebaliknya: Linux adalah tempat Autore dipakai (permission file,
+# symlink, path /usr/local/bin, socket Docker). Tanpa job ini sebuah PR bisa
+# hijau padahal jalur Linux belum pernah dikompilasi.
+# Bukan pengganti CI Jenkins; ini gate tambahan per-PR.
+name: Linux
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-build:
+    name: Test & build (ubuntu-latest)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: cli
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - name: Rust cargo cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "cli -> target"
+
+      # Pipeline Jenkins tidak punya gate fmt, jadi drift format hanya terlihat
+      # di sini. Jalankan `cargo fmt --all` sebelum commit, bukan menunggu merah.
+      - name: Format check
+        run: cargo fmt --all --check
+
+      - name: Clippy
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Unit & integration tests
+        # stdin dari /dev/null: beberapa test menguji "tanpa TTY, prompt menyerah".
+        # Runner menyediakan stdin, jadi tanpa redirect `inquire` benar-benar
+        # memblokir menunggu ketikan dan job menggantung.
+        run: cargo test --locked < /dev/null
+
+      - name: Build release binary
+        run: cargo build --release --locked
+
+      - name: Smoke test the built executable
+        run: |
+          ./target/release/autore --version

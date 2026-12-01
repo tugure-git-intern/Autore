@@ -82,6 +82,22 @@ class CheckContentTest(unittest.TestCase):
     def test_complete_fixture_passes(self):
         self.assert_clean()
 
+    def test_link_with_title_still_resolved(self):
+        # Tautan bergaya `[teks](target "Judul")`: target tetap diperiksa,
+        # judul diabaikan (dulu satu regex, sekarang dipecah di Python).
+        write(self.site, "content/index.md",
+              "# Home\n\n[ok](concepts/pipeline.md \"Judul\") "
+              "[broken](hilang.md \"Judul\")\n")
+        self.assert_violation("target link tidak ada: hilang.md")
+
+    def test_heading_trailing_spaces_and_explicit_anchor(self):
+        # Spasi ekor sebelum `{#anchor}` tidak boleh membuat id hilang.
+        write(self.site, "content/concepts/pipeline.md",
+              "# Pipeline\n\n## Bagian   {#bagian}\n")
+        write(self.site, "content/index.md",
+              "# Home\n\n[ke bagian](concepts/pipeline.md#bagian)\n")
+        self.assert_clean()
+
     def test_missing_indonesian_pair(self):
         (self.site / "content/concepts/pipeline.id.md").unlink()
         self.assert_violation("pipeline.id.md")

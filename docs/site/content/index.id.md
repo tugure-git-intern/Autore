@@ -49,7 +49,4 @@ pipeline punya definisi "lolos" yang berbeda. Autore menyamakan itu:
 | API | Hono, port 9121 |
 | Auth | GitHub OAuth + allowlist, peran `dev` < `qa` < `admin` |
 
-!!! note "Dokumentasi ini untuk tim internal"
-    Isinya cara pakai dan cara memperbaiki, bukan proposal desain. Dokumen
-    arsip internal (`docs/plans/`, `docs/superpowers/`) sengaja tidak
-    dipublikasikan di sini karena sebagian sudah tidak sesuai kode.
+Dokumen arsip sumber internal dikecualikan dari situs terbit. Sumber runbook operasional kanonik `docs/RUNBOOK-*.md` bukan arsip: halaman terbit menyisipkannya lewat snippet pada bagian yang merujuknya. Arsip lain tidak dipublikasikan.

@@ -26,6 +26,8 @@ cukup menghapus pesan lalu lanjut bekerja.
 autore doctor
 ```
 
+**Sebelum `autore deploy`:** periksa `git status --short` dan `git diff`; jalankan hanya setelah meninjau semua perubahan dan memastikan `git diff` bersih. Perintah ini dapat men-stage dan commit file project, push `main` (mencoba force-push jika push biasa gagal), lalu memicu Jenkins. Jangan gunakan untuk diagnosa atau rotasi credential; ikuti runbook credential.
+
 Perbaiki semua yang merah sebelum lanjut. Lalu siapkan aplikasi sesuai kondisi:
 
 - **Aplikasi baru** — lihat [Mulai Cepat](../get-started.md):
@@ -67,6 +69,9 @@ Scan lokal yang hijau tidak menggantikan gate pipeline mana pun — lihat
 ```bash
 autore deploy --path <dir>
 ```
+
+Tinjau peringatan preflight di langkah 2 lebih dulu: perintah ini dapat men-stage
+dan commit file project, push `main` (dengan retry force-push), lalu memicu Jenkins.
 
 `deploy` mendaftarkan proyek di Jenkins dan **langsung memicu build**. Memicu
 bukan berarti selesai deploy:
@@ -121,19 +126,19 @@ Lalu gunakan kontrol keputusan pada kartu rilis di dashboard:
   di ledger dan ditampilkan di kartu rilis. Rilis yang ditolak butuh revisi
   developer dan build baru, bukan klik Setujui kedua.
 
-Tombol **Promosikan ke Production** adalah aksi berbeda dengan gate sendiri:
-hanya role `admin`, hanya setelah disetujui, dan memicu job promosi (`202` = job
-dipicu). Gate role yang ditegakkan API:
+Pahami role berdasarkan implementasi API:
 
-| Aksi | Role minimum |
-|---|---|
-| Setujui / Tolak | `qa` |
-| Promosikan ke production | `admin` |
-| Rollback staging | `qa` |
-| Rollback production | `admin` |
+| Aksi | Role minimum | Catatan |
+|---|---|---|
+| Setujui / Tolak | `qa` | |
+| Promosikan ke production | `admin` | |
+| Rollback staging melalui API | `qa` | Status harus mengizinkan rollback; wajib ada deployment sehat sebelumnya. |
+| Rollback production melalui API | `admin` | Wajib ada release aktif dan deployment sehat sebelumnya. |
+
+Dashboard dapat menampilkan tombol **Rollback Production** untuk akun QA, tetapi API menolak QA dengan HTTP `403`; hanya admin yang boleh rollback production. Rollback staging hanya tersedia lewat API; tidak ada tombol staging rollback yang didukung. Jangan gunakan tombol production untuk pengujian. Gunakan rollback API hanya dengan persetujuan admin dan aplikasi uji nonproduction terisolasi yang disetujui.
 
 API juga menegakkan aturan dua orang: akun yang menyetujui rilis tidak dapat
 memicu promosinya — permintaan ditolak dengan `403`. Admin lain harus menjalankan
 langkah promosi, sehingga dua orang sudah meninjau rilis sebelum production
 berubah. Ikuti [Runbook Promote](../runbooks/RUNBOOK-PROMOTE.md) untuk prosedur
-dan prasyarat sebenarnya; halaman ini tidak menggantikannya.
+sebenarnya dan prasyaratnya; halaman ini tidak menggantikannya.

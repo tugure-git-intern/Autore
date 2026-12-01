@@ -26,6 +26,8 @@ of deleting the message and moving on.
 autore doctor
 ```
 
+**Before any `autore deploy` command:** inspect `git status --short` and `git diff`; run only after reviewing all changes and confirming `git diff` is clean. `autore deploy` may stage and commit project changes, push `main` (retrying with force-push if normal push fails), then trigger Jenkins. Never use it for diagnostics or credential rotation; follow the credential runbook instead.
+
 Fix anything red before continuing. Then set up the application that matches
 your situation:
 
@@ -66,6 +68,9 @@ does not replace any pipeline gate — see [Pipeline stages](../concepts/pipelin
 ```bash
 autore deploy --path <dir>
 ```
+
+Review the preflight warning in step 2 first: this command can stage and commit
+project files, push `main` (retrying with force-push), then trigger Jenkins.
 
 `deploy` registers the project in Jenkins and **immediately triggers a build**.
 Triggering is not deploying:
@@ -110,24 +115,24 @@ Before deciding, check:
 
 Then use the release decision controls on the release card in the dashboard:
 
-- **Setujui** (Approve) — records an `approved` event with your login in the
+- **Approve** — records an `approved` event with your login in the
   release ledger. Approve only when the checks above hold. You cannot approve a
   release you created yourself.
-- **Tolak** (Reject) — requires a reason. Write an actionable reason (what fails
+- **Reject** — requires a reason. Write an actionable reason (what fails
   and what must change); it is stored on the `rejected` event in the ledger and
   shown on the release card. A rejected release needs a developer revision and a
   new build, not a second click on Approve.
 
-The **Promosikan ke Production** button is a different action with its own gate:
-only the `admin` role, only after approval, and it triggers the promote job
-(`202` = job triggered). Role gates enforced by the API:
+The **Promote to Production** button has a separate gate: only `admin`, only after approval, and it triggers the promote job (`202` means job triggered). Role gates enforced by the API:
 
-| Action | Minimum role |
-|---|---|
-| Approve / Reject | `qa` |
-| Promote to production | `admin` |
-| Rollback staging | `qa` |
-| Rollback production | `admin` |
+| Action | Minimum role | Notes |
+|---|---|---|
+| Approve / Reject | `qa` | |
+| Promote to production | `admin` | |
+| Rollback staging via API | `qa` | Status must allow rollback; healthy prior deployment required. |
+| Rollback production via API | `admin` | Active release and healthy prior deployment required. |
+
+Dashboard may show **Rollback Production** to QA accounts, but the API rejects QA with HTTP `403`; only admins can roll back production. Staging rollback is API-only; there is no supported staging rollback button. Do not use a production button for testing. Use API rollback only with admin approval and an approved isolated non-production test app.
 
 The API also enforces a two-person rule: the account that approved the release
 cannot trigger its promotion — the request is rejected with `403`. A different

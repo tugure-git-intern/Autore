@@ -54,6 +54,11 @@ autore release ...
 ```
 
 `deploy` registers the project in Jenkins and immediately triggers a build.
+It is not a routine, side-effect-free command. Before running it, inspect
+`git status --short` and `git diff` and confirm only reviewed changes are present.
+`deploy` may stage and commit project files, push `main` (retrying with a
+force-push if the normal push fails), then trigger Jenkins. Do not use it for
+diagnostics or credential rotation; follow the credential runbook instead.
 `--author-name` fills the commit identity when the action comes from a dashboard
 session (audit trail); without it the `Autore CLI` bot identity is used.
 

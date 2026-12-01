@@ -8,8 +8,8 @@
 
 - Dashboard GitHub OAuth login: `GITHUB_ID` and `GITHUB_SECRET`; compatible aliases read by the code: `AUTH_GITHUB_ID` and `AUTH_GITHUB_SECRET`.
 - Auth.js session secret: `AUTH_SECRET`, with `NEXTAUTH_SECRET` as fallback.
-- GitHub API token for the CLI: `AUTORE_GITHUB_TOKEN`, `GH_TOKEN`, or `GITHUB_TOKEN`. The CLI can also read `~/.config/autore/github.token` or a GitHub token from `~/.git-credentials`; the Autore token file is created with mode `0600`.
-- Jenkins CLI connection credentials live in `~/.config/autore/jenkins.conf` with fields `url`, `user`, and `token`; the file is written with mode `0600`. The CLI option `autore deploy --reconfigure` reopens the configuration.
+- GitHub API token for the CLI: `AUTORE_GITHUB_TOKEN`, `GH_TOKEN`, or `GITHUB_TOKEN`. The CLI can also read `~/.config/autore/github.token` or a GitHub token from `~/.git-credentials`; the CLI requests mode `0600` for its Autore token file on Unix, but ignores permission-setting errors, so this is best-effort rather than guaranteed.
+- **Jenkins CLI connection credentials** — stored in `~/.config/autore/jenkins.conf` with fields `url`, `user`, and `token`; on Unix, the CLI requests mode `0600` but ignores permission-setting errors, so protection is best-effort, not guaranteed. `autore deploy --reconfigure` reopens the configuration.
 - Jenkins Shared Library secrets: credential ID `nexus-credentials` maps to `NEXUS_USER`/`NEXUS_PASS`; `sonarqube-token` maps to `SONAR_TOKEN`; `telegram-bot-token` maps to `TELEGRAM_BOT_TOKEN`. The pipeline also uses `TELEGRAM_CHAT_ID` as the notification target.
 
 The names `JENKINS_USERNAME`, `JENKINS_TOKEN`, `NEXUS_USERNAME`, `NEXUS_PASSWORD`, and `SONARQUBE_TOKEN` are not found as names used by the repository implementation; do not treat them as valid configuration names. Use the fields or names actually listed above, then ask an infrastructure admin to confirm the mapping in the live secret store before any change.

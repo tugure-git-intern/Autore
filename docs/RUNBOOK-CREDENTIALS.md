@@ -4,12 +4,12 @@
 >
 > Inventaris nama di bawah diverifikasi terhadap source repo. Dokumen ini tidak memuat nilai secret. Jangan menyalin nilai secret ke tiket, chat, terminal history, log, atau commit. Tidak ada credential yang diubah sebagai bagian penulisan dokumentasi ini.
 
-## Inventaris nama yang terverifikasi
+## Verified name inventory
 
 - Login GitHub OAuth dashboard: `GITHUB_ID` dan `GITHUB_SECRET`; alias kompatibel yang dibaca kode: `AUTH_GITHUB_ID` dan `AUTH_GITHUB_SECRET`.
 - Secret sesi Auth.js: `AUTH_SECRET`, dengan fallback `NEXTAUTH_SECRET`.
-- Token API GitHub untuk CLI: `AUTORE_GITHUB_TOKEN`, `GH_TOKEN`, atau `GITHUB_TOKEN`. CLI juga dapat membaca `~/.config/autore/github.token` atau token GitHub dari `~/.git-credentials`; file token Autore dibuat dengan mode `0600`.
-- Kredensial koneksi Jenkins CLI disimpan di `~/.config/autore/jenkins.conf` dengan field `url`, `user`, dan `token`; file ditulis dengan mode `0600`. Opsi CLI `autore deploy --reconfigure` membuka konfigurasi ulang.
+- Token API GitHub untuk CLI: `AUTORE_GITHUB_TOKEN`, `GH_TOKEN`, atau `GITHUB_TOKEN`. CLI juga dapat membaca `~/.config/autore/github.token` atau token GitHub dari `~/.git-credentials`; CLI meminta mode `0600` untuk file token Autore di Unix, tetapi mengabaikan error saat mengatur permission, jadi perlindungan mode ini bersifat best-effort dan tidak dijamin.
+- Kredensial koneksi Jenkins CLI disimpan di `~/.config/autore/jenkins.conf` dengan field `url`, `user`, dan `token`; CLI meminta mode `0600` di Unix, tetapi mengabaikan error saat mengatur permission, jadi perlindungan mode ini bersifat best-effort dan tidak dijamin. Opsi CLI `autore deploy --reconfigure` membuka konfigurasi ulang.
 - Secret Jenkins Shared Library: credential ID `nexus-credentials` dipetakan ke `NEXUS_USER`/`NEXUS_PASS`; `sonarqube-token` ke `SONAR_TOKEN`; `telegram-bot-token` ke `TELEGRAM_BOT_TOKEN`. `TELEGRAM_CHAT_ID` juga digunakan pipeline untuk tujuan notifikasi.
 
 Nama `JENKINS_USERNAME`, `JENKINS_TOKEN`, `NEXUS_USERNAME`, `NEXUS_PASSWORD`, dan `SONARQUBE_TOKEN` tidak ditemukan sebagai nama yang dipakai implementasi repo; jangan menganggapnya sebagai nama konfigurasi yang berlaku. Gunakan field atau nama yang benar-benar terdaftar di atas, lalu minta admin infrastruktur mengonfirmasi pemetaan pada secret store live sebelum perubahan.

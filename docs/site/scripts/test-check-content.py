@@ -8,6 +8,7 @@ from pathlib import Path
 
 CHECKER = Path(__file__).with_name("check-content.py")
 SITE = Path(__file__).resolve().parents[1]
+DOCS = SITE.parent
 
 # Halaman wajib situs operasional. Ditambah per task; pasangan bahasa wajib ada.
 REQUIRED_PAGES = (
@@ -17,6 +18,7 @@ REQUIRED_PAGES = (
     "runbooks/RUNBOOK-CREDENTIALS",
     "runbooks/RUNBOOK-INCIDENT",
     "runbooks/RUNBOOK-UPGRADE",
+    "runbooks/RUNBOOK-BACKUP-RESTORE",
 )
 
 MKDOCS_OK = """site_name: Fixture
@@ -160,6 +162,117 @@ class RequiredPagesTest(unittest.TestCase):
         config = (SITE / "mkdocs.yml").read_text(encoding="utf-8")
         missing = [page for page in REQUIRED_PAGES if f"{page}.md" not in config]
         self.assertEqual(missing, [], f"halaman wajib tidak ada di nav: {missing}")
+
+    def test_high_risk_runbooks_are_not_presented_as_live_procedures(self):
+        watchdog = (DOCS / "RUNBOOK-WATCHDOG.md").read_text(encoding="utf-8")
+        watchdog_en = (SITE / "content/runbooks/RUNBOOK-WATCHDOG.md").read_text(encoding="utf-8")
+        promote = (DOCS / "RUNBOOK-PROMOTE.md").read_text(encoding="utf-8")
+        rollback = (DOCS / "RUNBOOK-ROLLBACK.md").read_text(encoding="utf-8")
+        self.assertIn("Draft — instalasi dan uji live belum diverifikasi", watchdog)
+        self.assertIn("mencatat `akan_rollback`", watchdog)
+        self.assertIn("bukan bukti rollback atau pemulihan berhasil", watchdog)
+        self.assertIn("aplikasi uji **nonproduction yang terisolasi**", watchdog)
+        self.assertIn("jalur pemulihan yang sudah disetujui", watchdog)
+        self.assertIn("Periksa dan cadangkan file environment per-app yang sudah ada", watchdog)
+        self.assertIn("jangan jalankan pengujian", watchdog)
+        self.assertNotIn("docker stop <app>-production", watchdog)
+        self.assertNotIn("sudo tee", watchdog)
+        self.assertIn("Draft — installation and live testing not verified", watchdog_en)
+        self.assertIn("Dry-run logs `akan_rollback`", watchdog_en)
+        self.assertIn("isolated non-production test app only", watchdog_en)
+        self.assertIn("approved recovery path", watchdog_en)
+        self.assertIn("Inspect and back up the existing per-app environment file", watchdog_en)
+        self.assertIn("If no safe non-production target", watchdog_en)
+        self.assertNotIn("docker stop <app>-production", watchdog_en)
+        self.assertNotIn("sudo tee", watchdog_en)
+        for page in (promote, rollback):
+            self.assertIn("Draft — prosedur live belum diverifikasi", page)
+            self.assertIn("Hentikan semua penulis ke ledger terlebih dahulu", page)
+            self.assertIn("validasi salinan offline/fixture", page)
+            self.assertIn("Tidak ada perintah edit manual yang diberikan", page)
+
+    def test_deploy_preflight_and_archive_scope_are_explicit(self):
+        for suffix in ("", ".id"):
+            daily = (SITE / f"content/howto/daily-workflow{suffix}.md").read_text(encoding="utf-8")
+            cli = (SITE / f"content/reference/cli{suffix}.md").read_text(encoding="utf-8")
+            self.assertIn("push `main`", cli)
+            self.assertIn("force-push", cli)
+            self.assertIn("Jenkins", cli)
+            self.assertIn("credential", cli.lower())
+            self.assertIn("git status", daily)
+            self.assertIn("git diff", daily)
+        for page in ("index.md", "index.id.md"):
+            text = (SITE / "content" / page).read_text(encoding="utf-8")
+            self.assertNotIn("docs/plans/", text)
+            self.assertNotIn("docs/superpowers/", text)
+            self.assertIn("runbook", text.lower())
+        readme = (SITE / "README.md").read_text(encoding="utf-8")
+        self.assertIn("canonical `docs/runbook-*.md` sources", readme.lower())
+        self.assertIn("included as snippets", readme.lower())
+
+    def test_english_pages_label_scope_and_ui_permissions(self):
+        incident = (SITE / "content/runbooks/RUNBOOK-INCIDENT.md").read_text(encoding="utf-8")
+        upgrade = (SITE / "content/runbooks/RUNBOOK-UPGRADE.md").read_text(encoding="utf-8")
+        daily = (SITE / "content/howto/daily-workflow.md").read_text(encoding="utf-8")
+        access = (SITE / "content/runbooks/RUNBOOK-ACCESS.md").read_text(encoding="utf-8")
+        credentials = (SITE / "content/runbooks/RUNBOOK-CREDENTIALS.md").read_text(encoding="utf-8")
+        credentials_id = (DOCS / "RUNBOOK-CREDENTIALS.md").read_text(encoding="utf-8")
+        self.assertIn("Draft for live steps", incident)
+        self.assertIn("## Triage symptoms to evidence, safe action, and escalation", incident)
+        self.assertIn("Do not delete Docker volumes", incident)
+        self.assertIn("Draft for every live upgrade", upgrade)
+        self.assertIn("## Preflight — required before every component", upgrade)
+        self.assertIn("No one-line rollback command", upgrade)
+        self.assertIn("dashboard may show", daily.lower())
+        self.assertIn("API rejects QA with HTTP `403`", daily)
+        self.assertIn("staging rollback is api-only", daily.lower())
+        self.assertIn("The **Promote to Production** button", daily)
+        self.assertIn("**Rollback Production**", daily)
+        self.assertIn("Settings — Users & Roles", access)
+        self.assertIn("**Add**", access)
+        self.assertIn("**Save**", access)
+        self.assertIn("creates a backup file", access)
+        self.assertIn("preserves at least one `admin`", access)
+        self.assertIn("saving rejects the stale revision with HTTP `409`", access)
+        self.assertIn("For an environment-supplied allowlist, the page is read-only", access)
+        self.assertIn("best-effort", credentials.lower())
+        self.assertIn("best-effort", credentials_id.lower())
+
+    def test_english_promote_and_rollback_procedures_are_translated_and_draft(self):
+        promote = (SITE / "content/runbooks/RUNBOOK-PROMOTE.md").read_text(encoding="utf-8")
+        rollback = (SITE / "content/runbooks/RUNBOOK-ROLLBACK.md").read_text(encoding="utf-8")
+        for page in (promote, rollback):
+            self.assertIn("Draft — live procedure not verified", page)
+            self.assertIn("Do not execute a live", page)
+            self.assertIn("coordinate all ledger writers before any live-file change", page)
+            self.assertIn("validate a copied offline fixture", page)
+            self.assertIn("No manual-edit command is provided", page)
+        for heading in (
+            "## What promotion means",
+            "## Prerequisites",
+            "## Who may promote",
+            "## Route 1 — dashboard UI (production)",
+            "## Route 2 — API",
+            "## Route 3 — direct Jenkins (emergency)",
+            "## What runs behind the scenes",
+            "## Verification after promotion",
+            "## If promotion fails",
+            "## Prohibitions",
+        ):
+            self.assertIn(heading, promote)
+        self.assertIn("**Promote to Production**", promote)
+        self.assertIn("role `admin`", promote)
+        self.assertIn("four-eyes rule", promote)
+        self.assertIn("## What rollback means", rollback)
+        self.assertIn("## Who may roll back", rollback)
+        self.assertIn("## Route 1 — dashboard UI (production)", rollback)
+        self.assertIn("## Route 2 — API (staging or production)", rollback)
+        self.assertIn("**Rollback Production**", rollback)
+        self.assertIn("may show **Rollback Production** to a `qa` account", rollback)
+        self.assertIn("API rejects QA with HTTP `403`", rollback)
+        self.assertIn("Staging rollback is API-only", rollback)
+        self.assertIn("## Verification after rollback", rollback)
+        self.assertIn("## If rollback fails", rollback)
 
 
 if __name__ == "__main__":

@@ -53,7 +53,12 @@ autore deploy --path DIR [--repo URL] [--author-name NAME --author-email EMAIL]
 autore release ...
 ```
 
-`deploy` mendaftarkan project ke Jenkins dan langsung memicu build. `--author-name`
+`deploy` mendaftarkan project ke Jenkins dan langsung memicu build. Perintah ini
+bukan rutinitas tanpa efek samping. Sebelum menjalankannya, periksa
+`git status --short` dan `git diff` dan pastikan hanya perubahan yang sudah
+ditinjau yang ada. `deploy` dapat men-stage dan commit file project, push `main`
+(mencoba force-push jika push biasa gagal), lalu memicu Jenkins. Jangan gunakan
+untuk diagnosa atau rotasi credential; ikuti runbook credential. `--author-name`
 mengisi identitas commit saat aksi datang dari sesi dashboard (audit trail);
 tanpa itu dipakai bot `Autore CLI`.
 

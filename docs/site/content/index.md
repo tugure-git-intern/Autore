@@ -49,7 +49,4 @@ pipeline means something different by "passing". Autore removes that:
 | API | Hono, port 9121 |
 | Auth | GitHub OAuth + allowlist, roles `dev` < `qa` < `admin` |
 
-!!! note "This documentation is internal"
-    It covers how to use and how to fix, not design proposals. Internal archive
-    documents (`docs/plans/`, `docs/superpowers/`) are deliberately not published
-    here — several no longer match the code.
+Internal source archive documents are excluded from the published site. The canonical operational runbook sources `docs/RUNBOOK-*.md` are not archives: published pages include them as snippets where referenced. Other archives are not published.

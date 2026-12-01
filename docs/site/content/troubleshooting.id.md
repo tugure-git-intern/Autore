@@ -9,7 +9,7 @@ merah. Menambal Jenkinsfile biasanya memperburuk — file itu digenerate.
 |---|---|
 | Docker | daemon harus hidup: `systemctl status docker`. Scanner berjalan di container, jadi tanpa daemon gate gagal. |
 | Java | pasang JDK yang diminta; Jenkins agent lokal butuh Java. |
-| Jenkins | cek `~/.config/autore/jenkins.conf`, lalu `autore deploy` untuk mengubah kredensial tersimpan. |
+| Jenkins | `autore deploy` bukan perintah rotasi credential: secara default perintah ini memakai ulang credential tersimpan, bisa commit perubahan proyek, melakukan push ke `main` (dengan percobaan force-push jika push biasa gagal), lalu memicu Jenkins. Jangan jalankan untuk diagnosis atau hanya untuk mengubah credential. Ikuti [runbook credential](runbooks/RUNBOOK-CREDENTIALS.id.md) bersama admin infrastruktur; `--reconfigure` tetap meneruskan alur deploy. |
 | Runner | binary Autore tidak di `PATH` atau tidak bisa dieksekusi. |
 
 ## Gate 2 — Gitleaks menangkap sesuatu

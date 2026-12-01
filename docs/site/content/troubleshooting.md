@@ -9,7 +9,7 @@ Patching the Jenkinsfile usually makes it worse — that file is generated.
 |---|---|
 | Docker | daemon must be running: `systemctl status docker`. Scanners run in containers, so no daemon means gates fail. |
 | Java | install the required JDK; the local Jenkins agent needs Java. |
-| Jenkins | check `~/.config/autore/jenkins.conf`, then run `autore deploy` to change the stored credentials. |
+| Jenkins | `autore deploy` is not a credential-rotation command: it reuses saved credentials by default, may commit project changes, pushes `main` (with a force-push retry if the normal push fails), then triggers Jenkins. Do not run it as a diagnostic or solely to change credentials. Follow the [credential runbook](runbooks/RUNBOOK-CREDENTIALS.md) with an infrastructure admin; `--reconfigure` still continues into the deploy flow. |
 | Runner | the Autore binary is not on `PATH` or is not executable. |
 
 ## Gate 2 — Gitleaks caught something

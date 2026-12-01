@@ -2,6 +2,8 @@
 
 Satu halaman. Dipakai saat rilis di staging/production bermasalah dan harus dikembalikan ke deployment sebelumnya.
 
+> **Draft — prosedur live belum diverifikasi.** Jangan jalankan rollback live berdasarkan runbook ini sampai pemilik infrastruktur meninjau dan menyetujui prosedur, target, jendela perubahan, serta jalur pemulihan.
+
 ## Apa arti rollback di Autore
 
 Rollback = **deploy ulang deployment sehat terakhir** di environment itu (yang bukan deployment aktif), memakai **digest image** yang tercatat di ledger — bukan rebuild, bukan tag. Setiap rollback dicatat sebagai event baru di
@@ -24,12 +26,14 @@ Penolakan wajib menyertakan alasan (tombol **Tolak** → isi alasan → kirim).
 
 ## Jalur 1 — UI (production)
 
-1. Login ke dashboard. Tombol Rollback Production hanya tersedia bagi `admin`.
+Gunakan label UI Inggris berikut: **Rollback Production**. Dashboard dapat menampilkan tombol ini untuk QA, tetapi API tetap menolak QA dengan HTTP `403`; hanya admin yang dapat menjalankan rollback production.
+
+1. Login dashboard. Tombol **Rollback Production** bisa terlihat oleh akun `qa`, tetapi API menolak permintaan QA dengan HTTP `403`; hanya `admin` yang boleh menjalankan rollback production.
 2. Buka `/pipeline?app=<app>`.
-3. Pada kartu release berstatus **Aktif**, pilih **Rollback Production**.
+3. Pada kartu release berstatus **Aktif**, pilih **Rollback Production** hanya sebagai admin.
 4. Konfirmasi. `202` berarti job `<app>-rollback` sudah dipicu, bukan bahwa deployment selesai; pantau build Jenkins dan verifikasi health serta ledger.
 
-API juga menegakkan role `admin` untuk rollback production; menyembunyikan tombol bukan satu-satunya kontrol. Rollback staging lewat API memerlukan `qa`.
+Dashboard bukan kontrol otorisasi. API menegakkan role `admin` untuk rollback production, termasuk bila UI menampilkan tombol kepada QA. Rollback staging hanya tersedia lewat API; tidak ada tombol staging rollback yang didukung.
 
 ## Jalur 2 — API (staging atau production)
 
@@ -66,6 +70,8 @@ Satu job per commit; tidak ada retry otomatis dan tidak ada rollback berantai.
 
 ## Verifikasi setelah rollback
 
+Verifikasi berikut menjelaskan pemeriksaan yang tersedia; prosedur live tetap Draft sampai divalidasi dan disetujui pemilik infrastruktur.
+
 ```bash
 curl -s "http://127.0.0.1:9121/api/releases?app=<app>" | jq '.data.releases[0], .data.environments'
 docker inspect -f '{{index .Config.Image}}' <app>-<environment>     # harus @sha256:...
@@ -86,7 +92,7 @@ Dashboard akan menampilkan badge **Rolled Back** pada kartu release tersebut.
 1. Baca `health`/`outcome` event terakhir: `rollback_failed` + `gagal` berarti container sudah diganti tapi tidak sehat atau pull gagal.
 2. Buka console job `<app>-rollback` di Jenkins (build terakhir) — di situ tertulis digest yang dipakai dan error-nya.
 3. Jangan mengulang berkali-kali: perbaiki penyebabnya dulu (registry 429, digest salah, port bentrok).
-4. Kalau ledger perlu dikoreksi, backup dulu dan hanya sentuh field yang salah — satu event rusak membuat seluruh `/api/releases` gagal dibaca (502).
+4. Ledger perlu dikoreksi → ini bukan prosedur live yang disetujui. Hentikan semua penulis ke ledger terlebih dahulu dan koordinasikan jendela perubahan; kerjakan serta validasi salinan offline/fixture terlebih dahulu, termasuk integritas format dan pembacaan seluruh event, sebelum menyentuh file live. Satu event rusak membuat `/api/releases` gagal dibaca (502). Jangan mengedit ledger live jika penulis tidak dapat dikuieskan atau fixture belum tervalidasi; minta pemilik infrastruktur menyetujui prosedur. Tidak ada perintah edit manual yang diberikan.
 
 ## Larangan
 

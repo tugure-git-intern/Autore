@@ -29,6 +29,8 @@ pipeline means something different by "passing". Autore removes that:
 - **First time here** → [Quickstart](get-started.md) — one application to a green
   pipeline, about 10 minutes.
 - **Repo already exists** → [Connect an existing repo](howto/connect.md).
+- **Working on an app today?** → [Daily workflow](howto/daily-workflow.md) — access, local checks, staging gates, QA handoff.
+- **Need release proof?** → [Release evidence](concepts/release-evidence.md) — ledger, digest, approval, deployment, and audit sources.
 - **Something is broken** → [Troubleshooting](troubleshooting.md) or
   [Runbooks](runbooks/RUNBOOK-PROMOTE.md).
 - **Need the command list** → [CLI commands](reference/cli.md).

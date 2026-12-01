@@ -7,6 +7,13 @@ import unittest
 from pathlib import Path
 
 CHECKER = Path(__file__).with_name("check-content.py")
+SITE = Path(__file__).resolve().parents[1]
+
+# Halaman wajib situs operasional. Ditambah per task; pasangan bahasa wajib ada.
+REQUIRED_PAGES = (
+    "howto/daily-workflow",
+    "concepts/release-evidence",
+)
 
 MKDOCS_OK = """site_name: Fixture
 docs_dir: content
@@ -103,6 +110,24 @@ class CheckContentTest(unittest.TestCase):
         write(self.site, "mkdocs.yml", MKDOCS_OK.replace(
             "concepts/pipeline.md", "concepts/missing.md"))
         self.assert_violation("concepts/missing.md")
+
+
+class RequiredPagesTest(unittest.TestCase):
+    """Manifest situs nyata: setiap halaman rencana ada bilingual dan di-nav."""
+
+    def test_required_pages_exist_in_both_languages(self):
+        missing = [
+            f"{page}{suffix}.md"
+            for page in REQUIRED_PAGES
+            for suffix in ("", ".id")
+            if not (SITE / "content" / f"{page}{suffix}.md").is_file()
+        ]
+        self.assertEqual(missing, [], f"halaman wajib belum ada: {missing}")
+
+    def test_required_pages_in_navigation(self):
+        config = (SITE / "mkdocs.yml").read_text(encoding="utf-8")
+        missing = [page for page in REQUIRED_PAGES if f"{page}.md" not in config]
+        self.assertEqual(missing, [], f"halaman wajib tidak ada di nav: {missing}")
 
 
 if __name__ == "__main__":

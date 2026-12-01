@@ -92,8 +92,10 @@ plugins:
             Environments: Environment
             Roles & permissions: Peran & izin
             Release ledger: Ledger rilis
+            Release evidence: Bukti rilis
             Connect an existing repo: Menyambungkan repo yang ada
             Create a new app: Membuat aplikasi baru
+            Daily workflow: Alur kerja harian
             Health checks: Health check
             Promote to production: Promosi ke production
             Rollback a release: Rollback rilis
@@ -118,8 +120,10 @@ nav:
       - Architecture: concepts/architecture.md
       - Pipeline stages: concepts/pipeline.md
       - Health checks: concepts/health.md
+      - Release evidence: concepts/release-evidence.md
   - How-to:
       - Connect an existing repo: howto/connect.md
+      - Daily workflow: howto/daily-workflow.md
   - Reference:
       - CLI commands: reference/cli.md
   - Runbooks:

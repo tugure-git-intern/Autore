@@ -1,0 +1,139 @@
+# Alur kerja harian
+
+Jalur normal dari "saya punya akses" sampai "perubahan saya terverifikasi di
+staging dan siap untuk keputusan rilis". Ikuti langkahnya berurutan; berhenti di
+hasil merah pertama, jangan memaksa lanjut.
+
+Halaman ini untuk pekerjaan harian developer dan QA. Prosedur insiden dan rilis
+ada di runbook dan hanya ditautkan, bukan disalin, di bawah.
+
+## 1. Dapatkan akses lewat admin
+
+Minta ke admin:
+
+- akses ke organisasi GitHub kantor dan repositori tempat Anda bekerja;
+- credential kantor (Jenkins dan layanan terkait) lewat kanal secret resmi
+  kantor;
+- role dashboard sesuai pekerjaan Anda: `dev`, `qa`, atau `admin`.
+
+Jangan meminta atau menempel credential di kanal chat publik. Kalau credential
+bocor, anggap sudah terekspos dan eskalasikan ke admin infrastruktur — bukan
+cukup menghapus pesan lalu lanjut bekerja.
+
+## 2. Periksa mesin dan siapkan aplikasi
+
+```bash
+autore doctor
+```
+
+Perbaiki semua yang merah sebelum lanjut. Lalu siapkan aplikasi sesuai kondisi:
+
+- **Aplikasi baru** — lihat [Mulai Cepat](../get-started.md):
+  `autore quick-start --app-name <app> --stack <stack>`
+- **Repositori yang sudah ada** — lihat
+  [Menyambungkan repo yang ada](connect.md):
+  `autore connect --repo <owner>/<repo>`
+
+Periksa `autore <command> --help` atau [Referensi CLI](../reference/cli.md)
+sebelum memakai flag yang belum pernah Anda gunakan.
+
+## 3. Pahami kedua environment
+
+| Environment | Fungsinya |
+|---|---|
+| staging | Pemeriksaan: pipeline membuktikan image sehat di sini sebelum boleh dipromosikan. |
+| production | Dipakai pengguna: perubahan di sini berdampak ke pengguna, jadi promosi adalah langkah terpisah yang disetujui. |
+
+Aplikasi wajib menjawab `GET /health` dengan `{"status":"ok"}` pada port
+internalnya. Gate deploy gagal tanpa itu — lihat
+[Health check](../concepts/health.md).
+
+## 4. Jalankan pemeriksaan lokal yang relevan dulu
+
+Jalankan pemeriksaan yang sesuai perubahan Anda sebelum memicu deploy, misalnya:
+
+```bash
+autore scan
+```
+
+`autore scan --no-docker` hanya alat bantu pre-commit lokal. Sifatnya
+**non-authoritative** dan tidak pernah bisa jadi bukti gate CI: pipeline
+menjalankan scannernya sendiri dan gagal bila scanner tidak bisa berjalan.
+Scan lokal yang hijau tidak menggantikan gate pipeline mana pun — lihat
+[Tahap pipeline](../concepts/pipeline.md).
+
+## 5. Picu deploy dan pantau gatenya
+
+```bash
+autore deploy --path <dir>
+```
+
+`deploy` mendaftarkan proyek di Jenkins dan **langsung memicu build**. Memicu
+bukan berarti selesai deploy:
+
+- respons HTTP `202` (dari dashboard atau API) berarti job Jenkins sudah
+  **dipicu/masuk antrean**, bukan berarti deployment selesai atau sehat;
+- job baru selesai ketika build Jenkins selesai dan gate staging hijau,
+  termasuk deploy by digest yang diverifikasi health-nya.
+
+Pantau run-nya, jangan menganggap hasilnya:
+
+```bash
+autore status    # aplikasi terdaftar dan pipeline terakhir
+autore runs      # riwayat build
+```
+
+Kalau ada gate merah, baca stage yang gagal di Jenkins dan perbaiki penyebabnya.
+Jangan memicu ulang berkali-kali untuk "melihat apakah lolos".
+
+## 6. Serahkan ke QA dan runbook rilis
+
+Dengan staging hijau, rilis menunggu keputusan QA. Alur harian berhenti di sini;
+langkah berikutnya punya prosedurnya sendiri:
+
+- **Keputusan rilis dan promosi** — ikuti
+  [Runbook Promote](../runbooks/RUNBOOK-PROMOTE.md).
+- **Kegagalan staging atau production** — ikuti
+  [Runbook Rollback](../runbooks/RUNBOOK-ROLLBACK.md). Jangan mengimprovisasi
+  restart atau menyalin langkah rollback ke rutinitas harian.
+- **Apa yang dicatat sebagai bukti** — lihat
+  [Bukti rilis](../concepts/release-evidence.md).
+
+## QA: keputusan rilis
+
+QA meninjau rilis selama berstatus `menunggu_persetujuan`. Sebelum memutuskan,
+periksa:
+
+1. hasil gate di Jenkins — setiap gate wajib benar-benar berjalan dan lulus;
+2. health staging — deployment staging yang aktif sehat;
+3. digest image pada kartu rilis cocok dengan deployment staging yang
+   terverifikasi;
+4. riwayat rilis — siapa pembuatnya, penolakan sebelumnya, dan apakah build
+   lebih baru sudah menggantikannya di staging.
+
+Lalu gunakan kontrol keputusan pada kartu rilis di dashboard:
+
+- **Setujui** — mencatat event `approved` dengan login Anda di ledger rilis.
+  Setujui hanya bila semua pemeriksaan di atas terpenuhi. Anda tidak bisa
+  menyetujui rilis yang Anda buat sendiri.
+- **Tolak** — wajib diisi alasan. Tulis alasan yang dapat ditindaklanjuti (apa
+  yang gagal dan apa yang harus diubah); alasan disimpan pada event `rejected`
+  di ledger dan ditampilkan di kartu rilis. Rilis yang ditolak butuh revisi
+  developer dan build baru, bukan klik Setujui kedua.
+
+Tombol **Promosikan ke Production** adalah aksi berbeda dengan gate sendiri:
+hanya role `admin`, hanya setelah disetujui, dan memicu job promosi (`202` = job
+dipicu). Gate role yang ditegakkan API:
+
+| Aksi | Role minimum |
+|---|---|
+| Setujui / Tolak | `qa` |
+| Promosikan ke production | `admin` |
+| Rollback staging | `qa` |
+| Rollback production | `admin` |
+
+API juga menegakkan aturan dua orang: akun yang menyetujui rilis tidak dapat
+memicu promosinya — permintaan ditolak dengan `403`. Admin lain harus menjalankan
+langkah promosi, sehingga dua orang sudah meninjau rilis sebelum production
+berubah. Ikuti [Runbook Promote](../runbooks/RUNBOOK-PROMOTE.md) untuk prosedur
+dan prasyarat sebenarnya; halaman ini tidak menggantikannya.

@@ -8,15 +8,22 @@ the sources below instead of relying on memory or screenshots of chats.
 
 | Evidence | Primary source | Also visible in |
 |---|---|---|
-| Gate results (the 10 pipeline gates) | Jenkins build console for the app job | Dashboard release card status |
+| Gate results (all pipeline gates, including 5.5) | Jenkins build console for the app job | Dashboard release card status |
 | Release ID `<app>:<commit>:<build>` | Release ledger `release-state.json` | Dashboard release card |
 | Image digest (`sha256:…`) | Release ledger event `digest` field | Dashboard release card, Nexus registry |
-| Approval (`approved`) with approver login | Release ledger `approved` event (`actor`, `ts`) | Dashboard release card ("disetujui …") |
-| Rejection (`rejected`) with reason | Release ledger `rejected` event (`error` = reason) | Dashboard release card ("Alasan penolakan") |
+| Approval (`approved`) with approver login | Release ledger `approved` event (`actor`, `ts`) | Dashboard release card (`approved by {nama}`) |
+| Rejection (`rejected`) with reason | Release ledger `rejected` event (`error` = reason) | Dashboard release card (`Rejection reason: {alasan}`) |
 | Deployment result per environment | Release ledger `deploy_result` event (`outcome`, `health`, `deployment_id`) | Dashboard environment board |
-| Rollback | Release ledger `rollback` event (`outcome`, `health`) | Jenkins `<app>-rollback` console |
-| Dashboard and API actions | Dashboard **Audit Log** page | API audit records |
+| Rollback | Release ledger `deploy_result` event (`outcome` = `rolled_back`, `rollback_failed`, or `failed_no_active`; plus `health`/`error`) | Jenkins `<app>-rollback` console |
+| CLI actions run from the dashboard (deploy, scan, quick-start, connect, remove) and user/role changes | Dashboard **Audit Log** page | API audit records |
 | Build failures | Release ledger `build_failed` event | Jenkins console |
+
+Release actions (approve, reject, promote, rollback) are **not** in the Audit
+Log: they live in the release ledger as `approved`, `rejected` and
+`deploy_result` events. The Audit Log records the dashboard CLI/user/role actions
+listed above. It is a local JSONL file writable by the API host and is
+best-effort: write failures are logged but do not block the operation. It
+supplements release ledger records rather than acting as independent durable proof.
 
 ## The release ledger
 
@@ -24,13 +31,19 @@ the sources below instead of relying on memory or screenshots of chats.
 (`~/autore-workspace/release-state.json` by default). It is an **append-only
 event history** in a single JSON document (`version: 1`, `events: [...]`):
 
-- new facts are appended as events; the CLI and API never rewrite history in
-  place, and a repeated event ID is written only once (idempotent);
+- new facts are appended as events, and a repeated event ID is written only once
+  (idempotent); existing events are never edited in place — the file itself is
+  replaced atomically;
 - writes are atomic (temporary file + rename) so readers never see a
   half-written ledger;
 - history is **capped at 500 events** — the oldest events are dropped, so the
   ledger is not a long-term archive. Copy the release/build IDs, digests, and
   timestamps you need into your review or incident record while they exist.
+
+Event kinds are exactly: `requested`, `build_started`, `digest_verified`,
+`deploy_result`, `build_failed`, `approved`, `rejected`. There is no separate
+`rollback` kind: a rollback is a `deploy_result` whose `outcome` is
+`rolled_back`, `rollback_failed`, or `failed_no_active`.
 
 A release ID is `<app>:<commit>:<build>`. That triple ties the ledger events,
 the Jenkins build, and the dashboard card together; always quote it when asking
@@ -66,8 +79,8 @@ A typical evidence check for one release, in order:
    `actor` is the decider, `ts` the decision time, and a rejection's `error`
    field holds the required reason.
 5. For production changes, use the `deploy_result` event for environment
-   `production` and the promote job console; for rollbacks, the `rollback`
-   event and `<app>-rollback` console.
+   `production` and the promote job console; for rollbacks, the `deploy_result`
+   event whose `outcome` is `rolled_back`, plus the `<app>-rollback` console.
 
 Procedures for acting on a release (approve → promote, or rollback) are in the
 [Promote runbook](../runbooks/RUNBOOK-PROMOTE.md) and

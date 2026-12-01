@@ -12,8 +12,8 @@ ada di runbook dan hanya ditautkan, bukan disalin, di bawah.
 Minta ke admin:
 
 - akses ke organisasi GitHub kantor dan repositori tempat Anda bekerja;
-- credential kantor (Jenkins dan layanan terkait) lewat kanal secret resmi
-  kantor;
+- credential kantor (Jenkins dan layanan terkait) lewat kanal yang ditentukan
+  admin Anda;
 - role dashboard sesuai pekerjaan Anda: `dev`, `qa`, atau `admin`.
 
 Jangan meminta atau menempel credential di kanal chat publik. Kalau credential

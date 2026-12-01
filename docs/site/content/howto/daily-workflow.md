@@ -12,8 +12,8 @@ live in the runbooks and are linked, not copied, below.
 Ask an admin for:
 
 - access to the office GitHub organisation and the repository you work on;
-- office credentials (Jenkins and related services) through the office secret
-  channel;
+- office credentials (Jenkins and related services) through the channel your
+  admin specifies;
 - the dashboard role that matches your job: `dev`, `qa`, or `admin`.
 
 Never ask for or paste credentials in a public chat channel. If a credential

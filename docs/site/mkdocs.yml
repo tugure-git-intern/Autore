@@ -103,6 +103,7 @@ plugins:
             Watchdog: Watchdog
             User access and audit: Akses pengguna dan audit
             Credential and secret rotation: Rotasi credential dan secret
+            Backup and restore ledger: Backup dan restore ledger
             Incident response: Penanganan insiden
             Upgrade Autore: Upgrade Autore
             CLI commands: Perintah CLI
@@ -136,6 +137,7 @@ nav:
       - Watchdog: runbooks/RUNBOOK-WATCHDOG.md
       - User access and audit: runbooks/RUNBOOK-ACCESS.md
       - Credential and secret rotation: runbooks/RUNBOOK-CREDENTIALS.md
+      - Backup and restore ledger: runbooks/RUNBOOK-BACKUP-RESTORE.md
       - Incident response: runbooks/RUNBOOK-INCIDENT.md
       - Upgrade Autore: runbooks/RUNBOOK-UPGRADE.md
   - Troubleshooting: troubleshooting.md

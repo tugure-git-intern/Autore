@@ -28,7 +28,7 @@ const runs = (number: number): RunsPayload => ({
     },
   ],
   daily: Array.from({ length: 7 }, (_, i) => ({ date: `2026-11-0${i + 1}`, passed: 1, failed: 0 })),
-  totals: { passed: 1, failed: 0, running: 0 },
+  totals: { passed: 1, failed: 0, running: 0, dilewati: 0 },
 });
 
 const ACTIVE: ActivePayload = {

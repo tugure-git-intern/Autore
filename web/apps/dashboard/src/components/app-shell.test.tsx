@@ -38,7 +38,7 @@ const RUNS: RunsPayload = {
   window_days: 7,
   runs: [],
   daily: [],
-  totals: { passed: 0, failed: 0, running: 0 },
+  totals: { passed: 0, failed: 0, running: 0, dilewati: 0 },
 };
 
 const ACTIVE: ActivePayload = {

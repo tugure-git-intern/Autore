@@ -18,7 +18,7 @@ const PAYLOAD = {
     },
   ],
   daily: [{ date: "2026-11-04", passed: 3, failed: 2 }],
-  totals: { passed: 3, failed: 2, running: 0 },
+  totals: { passed: 3, failed: 2, running: 0, dilewati: 0 },
 };
 
 const MENIT = 60_000;
@@ -115,7 +115,7 @@ describe("getRuns", () => {
 
     expect(hasil.stale).toBe(true);
     expect(hasil.data.runs).toEqual([]);
-    expect(hasil.data.totals).toEqual({ passed: 0, failed: 0, running: 0 });
+    expect(hasil.data.totals).toEqual({ passed: 0, failed: 0, running: 0, dilewati: 0 });
     expect(hasil.data.daily).toHaveLength(7);
     expect(hasil.data.daily.every((hari) => hari.passed === 0 && hari.failed === 0)).toBe(true);
     expect(hasil.data.daily[6].date).toBe("2026-11-04");

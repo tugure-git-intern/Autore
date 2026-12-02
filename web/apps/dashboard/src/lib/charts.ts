@@ -5,6 +5,7 @@ export const CHART_COLORS = {
   passed: "#16a34a",
   failed: "#dc2626",
   running: "#f59e0b",
+  dilewati: "#6b7280",
   grid: "#e5e7eb",
 } as const;
 
@@ -20,24 +21,29 @@ export function toTrend(daily: readonly DailyPoint[]): TrendPoint[] {
 }
 
 export type Slice = {
-  key: "passed" | "failed" | "running";
+  key: "passed" | "failed" | "running" | "dilewati";
   name: string;
   value: number;
   fill: string;
 };
 
 const namaIrisan = {
-  id: { passed: "Lulus", failed: "Gagal", running: "Berjalan" },
-  en: { passed: "Passed", failed: "Failed", running: "Running" },
+  id: { passed: "Lulus", failed: "Gagal", running: "Berjalan", dilewati: "Dilewati" },
+  en: { passed: "Passed", failed: "Failed", running: "Running", dilewati: "Skipped" },
 } as const;
 
-/** Tiga irisan tetap, termasuk yang bernilai nol, supaya warna legenda stabil. */
+/**
+ * Empat irisan tetap, termasuk yang bernilai nol, supaya warna legenda stabil.
+ * "Dilewati" dipisah dari "Berjalan": build yang tidak pernah dijalankan bukan
+ * antrean aktif, dan mencampurnya membuat angka berjalan terlihat bengkak.
+ */
 export function toSlices(totals: RunTotals, bahasa: Bahasa = BAHASA_BAWAAN): Slice[] {
   const nama = namaIrisan[bahasa];
   return [
     { key: "passed", name: nama.passed, value: totals.passed, fill: CHART_COLORS.passed },
     { key: "failed", name: nama.failed, value: totals.failed, fill: CHART_COLORS.failed },
     { key: "running", name: nama.running, value: totals.running, fill: CHART_COLORS.running },
+    { key: "dilewati", name: nama.dilewati, value: totals.dilewati, fill: CHART_COLORS.dilewati },
   ];
 }
 

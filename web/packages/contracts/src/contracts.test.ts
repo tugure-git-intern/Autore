@@ -151,7 +151,7 @@ describe("kontrak runs", () => {
       },
     ],
     daily: [{ date: "2026-11-09", passed: 1, failed: 0 }],
-    totals: { passed: 1, failed: 0, running: 0 },
+    totals: { passed: 1, failed: 0, running: 0, dilewati: 0 },
   });
 
   it("menerima payload sah", () => {
@@ -160,6 +160,11 @@ describe("kontrak runs", () => {
 
   it("menolak daily yang bukan larik", () => {
     expect(() => validateRuns({ ...payload(), daily: "x" })).toThrow();
+  });
+
+  it("menolak totals yang belum memisahkan build dilewati", () => {
+    const lama = { ...payload(), totals: { passed: 1, failed: 0, running: 0 } };
+    expect(() => validateRuns(lama)).toThrow();
   });
 });
 

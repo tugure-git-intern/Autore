@@ -39,7 +39,7 @@ install when the hash does not match. To use a specific release with the Windows
 installer, set the version **before** running it:
 
 ```powershell
-$env:AUTORE_VERSION = "v0.6.10"
+$env:AUTORE_VERSION = "v0.6.11"
 irm https://raw.githubusercontent.com/tugure-git-intern/Autore/main/install.ps1 | iex
 ```
 

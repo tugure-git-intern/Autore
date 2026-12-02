@@ -48,7 +48,7 @@ function mockStatus(body: unknown, ok = true) {
     window_days: 7,
     runs: [],
     daily: [],
-    totals: { passed: 0, failed: 0, running: 0 },
+    totals: { passed: 0, failed: 0, running: 0, dilewati: 0 },
   };
   const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
     if (String(input) === "/api/runs") return respond({ data: RUNS_KOSONG, stale: false });

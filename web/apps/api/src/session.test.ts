@@ -71,7 +71,7 @@ const RUNS = {
   window_days: 7,
   runs: [],
   daily: [],
-  totals: { passed: 0, failed: 0, running: 0 },
+  totals: { passed: 0, failed: 0, running: 0, dilewati: 0 },
 };
 
 /** Cookie dengan nama & email seperti token GitHub sungguhan. */

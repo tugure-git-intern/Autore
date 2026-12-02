@@ -9,7 +9,7 @@ import { useBahasa } from "../bahasa-provider";
 export function RunDistribution({ totals }: { totals: RunTotals }) {
   const { bahasa, t } = useBahasa();
   const irisan = toSlices(totals, bahasa);
-  const total = totals.passed + totals.failed + totals.running;
+  const total = totals.passed + totals.failed + totals.running + totals.dilewati;
 
   return (
     <div>

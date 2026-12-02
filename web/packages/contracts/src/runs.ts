@@ -15,7 +15,7 @@ export type RunRecord = {
 
 export type DailyPoint = { date: string; passed: number; failed: number };
 
-export type RunTotals = { passed: number; failed: number; running: number };
+export type RunTotals = { passed: number; failed: number; running: number; dilewati: number };
 
 /** Mirrors `autore runs --json`. Numbers are integers; text is "" when unavailable. */
 export type RunsPayload = {
@@ -48,10 +48,11 @@ export function isRunsPayload(raw: unknown): raw is RunsPayload {
     raw.runs.every(isRun) &&
     Array.isArray(raw.daily) &&
     raw.daily.every(isDaily) &&
-    hasExactKeys(raw.totals, ["passed", "failed", "running"]) &&
+    hasExactKeys(raw.totals, ["passed", "failed", "running", "dilewati"]) &&
     isCount(raw.totals.passed) &&
     isCount(raw.totals.failed) &&
-    isCount(raw.totals.running)
+    isCount(raw.totals.running) &&
+    isCount(raw.totals.dilewati)
   );
 }
 

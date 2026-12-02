@@ -39,7 +39,7 @@ jika hash tidak cocok. Untuk memakai versi rilis tertentu lewat installer Window
 set variabel versi **sebelum** menjalankannya:
 
 ```powershell
-$env:AUTORE_VERSION = "v0.6.10"
+$env:AUTORE_VERSION = "v0.6.11"
 irm https://raw.githubusercontent.com/tugure-git-intern/Autore/main/install.ps1 | iex
 ```
 

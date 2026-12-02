@@ -89,7 +89,7 @@ const RUNS = {
     { date: "2026-11-03", passed: 0, failed: 0 },
     { date: "2026-11-04", passed: 4, failed: 1 },
   ],
-  totals: { passed: 4, failed: 1, running: 0 },
+  totals: { passed: 4, failed: 1, running: 0, dilewati: 0 },
 };
 
 const ok = (body: unknown) =>

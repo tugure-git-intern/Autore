@@ -109,17 +109,17 @@ describe("RunTrends", () => {
 });
 
 describe("RunDistribution", () => {
-  const TOTALS = { passed: 5, failed: 2, running: 1 };
+  const TOTALS = { passed: 5, failed: 2, running: 1, dilewati: 3 };
 
-  it("menampilkan tiga irisan dan total di tengah", () => {
+  it("menampilkan empat irisan dan total di tengah", () => {
     render(<RunDistribution totals={TOTALS} />);
 
     const irisan = JSON.parse(screen.getByTestId("pie").dataset.slices ?? "[]");
-    expect(irisan.map((s: { value: number }) => s.value)).toEqual([5, 2, 1]);
-    expect(screen.getAllByTestId("cell")).toHaveLength(3);
-    expect(screen.getByText("8")).toBeInTheDocument();
+    expect(irisan.map((s: { value: number }) => s.value)).toEqual([5, 2, 1, 3]);
+    expect(screen.getAllByTestId("cell")).toHaveLength(4);
+    expect(screen.getByText("11")).toBeInTheDocument();
 
-    for (const baris of ["Lulus", "Gagal", "Berjalan"]) {
+    for (const baris of ["Lulus", "Gagal", "Berjalan", "Dilewati"]) {
       const item = screen.getByText(baris).closest("li");
       expect(item).not.toBeNull();
     }
@@ -128,10 +128,23 @@ describe("RunDistribution", () => {
     expect(
       within(screen.getByText("Berjalan").closest("li") as HTMLElement).getByText("1"),
     ).toBeInTheDocument();
+    expect(
+      within(screen.getByText("Dilewati").closest("li") as HTMLElement).getByText("3"),
+    ).toBeInTheDocument();
+  });
+
+  it("build dilewati tidak dihitung sebagai berjalan", () => {
+    render(<RunDistribution totals={{ passed: 0, failed: 0, running: 1, dilewati: 12 }} />);
+
+    expect(within(screen.getByText("Berjalan").closest("li") as HTMLElement).getByText("1")).toBeInTheDocument();
+    expect(within(screen.getByText("Dilewati").closest("li") as HTMLElement).getByText("12")).toBeInTheDocument();
+    expect(screen.getByTestId("donut-total")).toHaveTextContent("13");
   });
 
   it("total nol tidak menampilkan NaN", () => {
-    const { container } = render(<RunDistribution totals={{ passed: 0, failed: 0, running: 0 }} />);
+    const { container } = render(
+      <RunDistribution totals={{ passed: 0, failed: 0, running: 0, dilewati: 0 }} />,
+    );
 
     expect(screen.getByTestId("donut-total")).toHaveTextContent("0");
     expect(container.textContent).not.toContain("NaN");

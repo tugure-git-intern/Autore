@@ -7,13 +7,15 @@ import (
 	"testing"
 )
 
+// Tes contoh: menguji perilaku HTTP, bukan teks sapaan.
+// Ganti sapaan di main.go sesukamu — tes ini tetap hijau.
 func TestHandlerMenjawabTitikDanHealth(t *testing.T) {
 	for _, tc := range []struct {
 		path   string
 		status int
-		isi    string
+		isi    string // kosong = isi tidak diperiksa, hanya tidak boleh kosong
 	}{
-		{"/", http.StatusOK, "Hello from Autore sandbox"},
+		{"/", http.StatusOK, ""},
 		{"/health", http.StatusOK, `{"status":"ok"}`},
 		{"/tidak-ada", http.StatusNotFound, "404 page not found"},
 	} {
@@ -22,8 +24,12 @@ func TestHandlerMenjawabTitikDanHealth(t *testing.T) {
 		if rec.Code != tc.status {
 			t.Errorf("%s: status %d, mau %d", tc.path, rec.Code, tc.status)
 		}
-		if !strings.Contains(rec.Body.String(), tc.isi) {
-			t.Errorf("%s: body %q tidak memuat %q", tc.path, rec.Body.String(), tc.isi)
+		badan := rec.Body.String()
+		if tc.isi != "" && !strings.Contains(badan, tc.isi) {
+			t.Errorf("%s: body %q tidak memuat %q", tc.path, badan, tc.isi)
+		}
+		if tc.path == "/" && strings.TrimSpace(badan) == "" {
+			t.Errorf("%s: body kosong", tc.path)
 		}
 	}
 }

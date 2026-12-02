@@ -2,8 +2,10 @@
 
 const assert = require("node:assert");
 const test = require("node:test");
-const { GREETING, makeServer } = require("./app.js");
+const { makeServer } = require("./app.js");
 
+// Tes contoh: menguji perilaku HTTP, bukan teks sapaan.
+// Ganti sapaan di app.js sesukamu — tes ini tetap hijau.
 test("endpoint / dan /health menjawab seperti dummy app Python", async (t) => {
   const server = makeServer(0);
   t.after(() => server.close());
@@ -15,7 +17,7 @@ test("endpoint / dan /health menjawab seperti dummy app Python", async (t) => {
 
   const akar = await fetch(dasar);
   assert.equal(akar.status, 200);
-  assert.equal(await akar.text(), GREETING);
+  assert.ok((await akar.text()).trim().length > 0, "halaman utama tidak boleh kosong");
 
   const hilang = await fetch(`${dasar}/tidak-ada`);
   assert.equal(hilang.status, 404);

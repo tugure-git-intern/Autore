@@ -158,6 +158,11 @@ function ReleaseRow({
   // Rilis pengganti tidak bisa disetujui, dan umur antreannya sudah tidak relevan.
   const tampilkanTindakan = !(pengganti && release.status === "menunggu_persetujuan");
   const tampilkanUmur = tampilkanTindakan && umur !== null;
+  // Status tersimpan tetap `menunggu_persetujuan`, tapi build yang sudah digantikan
+  // build lebih baru di staging tidak mungkin disetujui lagi. Badge harus jujur
+  // memakai status efektif, bukan status mentah dari ledger.
+  const statusTampil: StatusRelease =
+    pengganti && release.status === "menunggu_persetujuan" ? "digantikan" : release.status;
 
   return (
     <article className="min-w-0 space-y-1.5">
@@ -188,8 +193,8 @@ function ReleaseRow({
             </span>
           ) : null}
         </div>
-        <Badge tone={TONE_RELEASE[release.status]} className="shrink-0">
-          {t(KUNCI_RELEASE[release.status])}
+        <Badge tone={TONE_RELEASE[statusTampil]} className="shrink-0">
+          {t(KUNCI_RELEASE[statusTampil])}
         </Badge>
       </div>
 

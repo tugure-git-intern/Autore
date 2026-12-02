@@ -451,6 +451,15 @@ describe("ReleaseEnvironmentBoard", () => {
     const kartuLama = digantikan.closest("article")!;
     expect(within(kartuLama).queryByTestId("release-tindakan")).toBeNull();
     expect(within(kartuLama).queryByTestId("release-umur")).toBeNull();
+    // Badge harus memakai status efektif: rilis yang sudah digantikan tidak boleh
+    // mengaku masih menunggu persetujuan, meski status tersimpannya begitu.
+    expect(within(kartuLama).getByText("Digantikan")).toHaveClass("bg-gray-100", "text-gray-700");
+    expect(within(kartuLama).queryByText("Menunggu Persetujuan")).toBeNull();
+    const kartuBaru = screen.getByText("#37").closest("article")!;
+    expect(within(kartuBaru).getByText("Menunggu Persetujuan")).toHaveClass(
+      "bg-amber-100",
+      "text-amber-700",
+    );
     expect(screen.queryAllByRole("button", { name: "Setujui" })).toHaveLength(1);
     expect(screen.getAllByRole("button", { name: "Tolak" })).toHaveLength(2);
   });

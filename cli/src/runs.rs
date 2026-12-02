@@ -62,9 +62,15 @@ pub struct LaporanRuns {
 }
 
 /// Hasil Jenkins → status dashboard. `null` berarti build masih jalan.
+///
+/// `NOT_BUILT` bukan kegagalan: pipeline sengaja melewati build selama repo
+/// masih berisi commit scaffold (belum ada kode developer). Kalau dipetakan ke
+/// "failed", dashboard memasang badge merah "Gagal" untuk aplikasi yang memang
+/// belum pernah dibangun — menyesatkan.
 pub fn status_dari_result(result: Option<&str>) -> &'static str {
     match result {
         Some("SUCCESS") => "passed",
+        Some("NOT_BUILT") => "dilewati",
         Some(_) => "failed",
         None => "running",
     }
@@ -425,6 +431,12 @@ mod tes {
         assert_eq!(status_dari_result(Some("FAILURE")), "failed");
         assert_eq!(status_dari_result(Some("ABORTED")), "failed");
         assert_eq!(status_dari_result(None), "running");
+    }
+
+    #[test]
+    fn build_dilewati_bukan_gagal() {
+        // Pipeline melewati build selama repo masih scaffold; itu bukan kegagalan.
+        assert_eq!(status_dari_result(Some("NOT_BUILT")), "dilewati");
     }
 
     #[test]

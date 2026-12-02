@@ -1,6 +1,6 @@
 import { hasExactKeys, isCount } from "./guards";
 
-export type RunStatus = "passed" | "failed" | "running";
+export type RunStatus = "passed" | "failed" | "running" | "dilewati";
 
 export type RunRecord = {
   app: string;
@@ -26,7 +26,7 @@ export type RunsPayload = {
   totals: RunTotals;
 };
 
-const runStatuses = new Set<string>(["passed", "failed", "running"]);
+const runStatuses = new Set<string>(["passed", "failed", "running", "dilewati"]);
 const RUN_KEYS = [
   "app",
   "number",

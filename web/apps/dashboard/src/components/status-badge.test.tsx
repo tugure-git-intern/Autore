@@ -38,6 +38,14 @@ describe("StatusBadge", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Gagal");
   });
 
+  it("shows a skipped build as neutral, not as failure", () => {
+    // Build NOT_BUILT (repo masih scaffold) tidak boleh tampil merah "Gagal".
+    render(<StatusBadge status="dilewati" />);
+    const badge = screen.getByText("Dilewati");
+    expect(badge).toHaveClass("bg-gray-100", "text-gray-700");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("ikut bahasa aktif dan tetap membawa warna yang sama", () => {
     render(
       <BahasaProvider awal="en">

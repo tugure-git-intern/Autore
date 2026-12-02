@@ -61,7 +61,7 @@ const appUji = (id: string) => ({ ...status.applications[0], id, name: id });
 
 function mockFetch(data: unknown, stale = false) {
   const kosong = {
-    data: { generated_at: "", window_days: 7, runs: [], daily: [], totals: { passed: 0, failed: 0, running: 0 } },
+    data: { generated_at: "", window_days: 7, runs: [], daily: [], totals: { passed: 0, failed: 0, running: 0, dilewati: 0 } },
     stale: false,
   };
   const tanpaAktif = { data: { generated_at: "", active: [], counts: { running: 0, queued: 0 } }, stale: false };

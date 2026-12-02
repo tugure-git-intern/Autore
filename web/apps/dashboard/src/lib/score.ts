@@ -27,7 +27,9 @@ export function hitungSkor(
   const { gates_passed = 0, gates_total = 0 } = status.latest_pipeline;
 
   const daftar = runs?.runs ?? [];
-  const totals = runs?.totals ?? { passed: 0, failed: 0, running: 0 };
+  const totals = runs?.totals ?? { passed: 0, failed: 0, running: 0, dilewati: 0 };
+  // Build dilewati sengaja tidak masuk penyebut keandalan: tidak pernah dijalankan,
+  // jadi bukan kegagalan yang pantas menurunkan skor.
   const totalBuild = totals.passed + totals.failed + totals.running;
 
   const sukses = daftar.filter((run) => run.status === "passed").map((run) => run.duration_ms);

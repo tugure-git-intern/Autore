@@ -20,30 +20,31 @@ describe("toTrend", () => {
 });
 
 describe("toSlices", () => {
-  it("donut selalu tiga irisan berurutan passed, failed, running", () => {
-    const irisan = toSlices({ passed: 5, failed: 2, running: 0 });
+  it("donut selalu empat irisan berurutan passed, failed, running, dilewati", () => {
+    const irisan = toSlices({ passed: 5, failed: 2, running: 0, dilewati: 4 });
 
-    expect(irisan.map((s) => s.key)).toEqual(["passed", "failed", "running"]);
-    expect(irisan.map((s) => s.name)).toEqual(["Lulus", "Gagal", "Berjalan"]);
-    expect(irisan.map((s) => s.value)).toEqual([5, 2, 0]);
+    expect(irisan.map((s) => s.key)).toEqual(["passed", "failed", "running", "dilewati"]);
+    expect(irisan.map((s) => s.name)).toEqual(["Lulus", "Gagal", "Berjalan", "Dilewati"]);
+    expect(irisan.map((s) => s.value)).toEqual([5, 2, 0, 4]);
     expect(irisan.map((s) => s.fill)).toEqual([
       CHART_COLORS.passed,
       CHART_COLORS.failed,
       CHART_COLORS.running,
+      CHART_COLORS.dilewati,
     ]);
   });
 
   it("donut nol total tidak membagi nol", () => {
-    const irisan = toSlices({ passed: 0, failed: 0, running: 0 });
+    const irisan = toSlices({ passed: 0, failed: 0, running: 0, dilewati: 0 });
 
-    expect(irisan).toHaveLength(3);
+    expect(irisan).toHaveLength(4);
     expect(irisan.every((s) => s.value === 0)).toBe(true);
   });
 
   it("nama irisan mengikuti bahasa aktif", () => {
-    const irisan = toSlices({ passed: 5, failed: 2, running: 1 }, "en");
+    const irisan = toSlices({ passed: 5, failed: 2, running: 1, dilewati: 0 }, "en");
 
-    expect(irisan.map((s) => s.name)).toEqual(["Passed", "Failed", "Running"]);
+    expect(irisan.map((s) => s.name)).toEqual(["Passed", "Failed", "Running", "Skipped"]);
   });
 });
 

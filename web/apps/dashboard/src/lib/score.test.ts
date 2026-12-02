@@ -54,7 +54,12 @@ function payload(runs: RunRecord[]): RunsPayload {
     window_days: 7,
     runs,
     daily: [],
-    totals: { passed: hitung("passed"), failed: hitung("failed"), running: hitung("running") },
+    totals: {
+      passed: hitung("passed"),
+      failed: hitung("failed"),
+      running: hitung("running"),
+      dilewati: hitung("dilewati"),
+    },
   };
 }
 

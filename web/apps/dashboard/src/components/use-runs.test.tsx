@@ -19,7 +19,7 @@ const runs = (number: number): RunsPayload => ({
     },
   ],
   daily: [{ date: "2026-11-05", passed: 1, failed: 0 }],
-  totals: { passed: 1, failed: 0, running: 0 },
+  totals: { passed: 1, failed: 0, running: 0, dilewati: 0 },
 });
 
 const response = (body: unknown) =>

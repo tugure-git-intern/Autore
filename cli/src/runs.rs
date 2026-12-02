@@ -50,6 +50,9 @@ pub struct Totals {
     pub passed: u32,
     pub failed: u32,
     pub running: u32,
+    /// Build yang tidak pernah dijalankan (scaffold, NOT_BUILT). Bukan "running":
+    /// menumpuknya ke running membuat donut mengaku ada antrean yang tidak ada.
+    pub dilewati: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -190,6 +193,7 @@ pub fn susun_laporan(
         match r.status.as_str() {
             "passed" => totals.passed += 1,
             "failed" => totals.failed += 1,
+            "dilewati" => totals.dilewati += 1,
             _ => totals.running += 1,
         }
     }
@@ -523,6 +527,33 @@ mod tes {
         assert_eq!(laporan.totals.running, 1);
         assert_eq!(laporan.daily[6].passed, 0);
         assert_eq!(laporan.daily[6].failed, 0);
+    }
+
+    #[test]
+    fn build_dilewati_dihitung_terpisah_dari_running() {
+        let sekarang = 1_793_783_991_779u64;
+        let laporan = susun_laporan(
+            vec![(
+                "tes-web".to_string(),
+                vec![
+                    build(1, Some("NOT_BUILT"), sekarang - 7_200_000),
+                    build(2, Some("SUCCESS"), sekarang - 3_600_000),
+                    build(3, None, sekarang),
+                ],
+            )],
+            &HashMap::new(),
+            7,
+            5,
+            sekarang,
+        );
+        assert_eq!(laporan.totals.dilewati, 1, "NOT_BUILT masuk keranjang dilewati");
+        assert_eq!(laporan.totals.passed, 1);
+        assert_eq!(laporan.totals.running, 1, "hanya build tanpa hasil yang berjalan");
+        assert_eq!(
+            laporan.totals.passed + laporan.totals.failed + laporan.totals.running + laporan.totals.dilewati,
+            3,
+            "total donut = semua build di jendela"
+        );
     }
 
     #[test]

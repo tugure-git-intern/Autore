@@ -9,7 +9,7 @@ import { RecentRuns } from "./recent-runs";
 import { ChartCard } from "./ui/chart-card";
 import { Skeleton } from "./ui/skeleton";
 
-const TOTALS_KOSONG = { passed: 0, failed: 0, running: 0 };
+const TOTALS_KOSONG = { passed: 0, failed: 0, running: 0, dilewati: 0 };
 
 /**
  * Pipeline aktif + grafik + Recent Runs. Dua sumber dipisah: `/api/active` gagal

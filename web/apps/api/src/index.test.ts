@@ -130,7 +130,7 @@ const RUNS = {
     },
   ],
   daily: [{ date: "2026-11-04", passed: 3, failed: 2 }],
-  totals: { passed: 3, failed: 2, running: 0 },
+  totals: { passed: 3, failed: 2, running: 0, dilewati: 0 },
 } satisfies RunsPayload;
 
 /** Aplikasi uji dengan spawn palsu: tidak ada proses nyata yang dijalankan. */

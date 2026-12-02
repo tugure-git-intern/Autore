@@ -63,7 +63,7 @@ const RUNS = {
       },
     ],
     daily: [],
-    totals: { passed: 1, failed: 0, running: 0 },
+    totals: { passed: 1, failed: 0, running: 0, dilewati: 0 },
   },
   stale: false,
 };
@@ -144,7 +144,7 @@ test("tanpa gerbang dan tanpa run, radar kosong bukan angka karangan", async () 
             },
             stale: false,
           })
-        : ok({ data: { ...RUNS.data, runs: [], totals: { passed: 0, failed: 0, running: 0 } }, stale: false }),
+        : ok({ data: { ...RUNS.data, runs: [], totals: { passed: 0, failed: 0, running: 0, dilewati: 0 } }, stale: false }),
     ),
   );
 

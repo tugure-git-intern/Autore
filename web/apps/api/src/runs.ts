@@ -42,7 +42,7 @@ export function emptyRuns(now: number = Date.now()): RunsPayload {
       passed: 0,
       failed: 0,
     })),
-    totals: { passed: 0, failed: 0, running: 0 },
+    totals: { passed: 0, failed: 0, running: 0, dilewati: 0 },
   };
 }
 

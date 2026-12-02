@@ -30,7 +30,7 @@ All of the above accept `--deploy-port`, `--kunci ringan|penuh`, and
 |---|---|
 | `init` | local files only: `Dockerfile`, `Jenkinsfile`, `.dockerignore` |
 | `dev` | local + container on your laptop; GitHub & Jenkins stay manual |
-| `quick-start` | files, GitHub repo, push, Jenkins, first build |
+| `quick-start` | files, GitHub repo, push, Jenkins job (no build until you push) |
 | `connect` | clones an existing repo, then the same as `quick-start` |
 
 ## Security

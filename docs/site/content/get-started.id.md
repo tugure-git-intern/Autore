@@ -84,9 +84,14 @@ Untuk folder kosong yang ingin diisi kode contoh:
 autore quick-start --app-name demo-api --stack python --kode contoh
 ```
 
-`quick-start` melakukan lima hal berurutan: menulis `Dockerfile` + `Jenkinsfile`
-standar, membuat repo GitHub, push, mendaftarkan project ke Jenkins, lalu
-memicu build pertama.
+`quick-start` melakukan empat hal berurutan: menulis `Dockerfile` + `Jenkinsfile`
+standar, membuat repo GitHub, push, lalu mendaftarkan project ke Jenkins. Sampai
+di situ saja — **build tidak dipicu**. Build pertama jalan otomatis setelah
+push berikutnya (Jenkins memeriksa repo tiap lima menit), atau langsung saat
+Anda menjalankan `autore deploy`.
+
+Ini disengaja: aplikasi yang baru dibuat belum punya kode sendiri, jadi tidak
+boleh menghasilkan rilis yang meminta persetujuan production.
 
 ### Flag yang sering dipakai
 
@@ -105,9 +110,9 @@ memicu build pertama.
     kunci `penuh`, repo pribadi `ringan`. Jangan menurunkan kunci repo kantor
     hanya untuk mempercepat satu PR.
 
-## 4. Tunggu gate hijau
+## 4. Push kode, lalu tunggu gate hijau
 
-Build pertama menjalankan 10 gate berurutan — lihat
+Setelah push pertama, build menjalankan 10 gate berurutan — lihat
 [Tahap pipeline](concepts/pipeline.md) untuk arti tiap gate. Build pertama
 biasanya paling lama karena image dasar belum ada di cache registry.
 

@@ -392,7 +392,7 @@ const ID = {
   "buat.repoKosong": "Repo kosong",
   "buat.orgBawaan": "org bawaan server",
   "buat.tidakBisaDibatalkan":
-    "Langkah ini tidak bisa dibatalkan: repo GitHub, push kode, job Jenkins, dan build pertama dijalankan sekaligus.",
+    "Langkah ini tidak bisa dibatalkan: repo GitHub, push kode contoh, dan job Jenkins dibuat sekaligus. Build pertama baru berjalan setelah kamu push.",
   "buat.proses": "Sedang membuat repo di GitHub dan mendaftarkan ke Jenkins… (maks 180 detik)",
   "buat.membuat": "Membuat…",
   "buat.buat": "Buat Aplikasi",
@@ -402,6 +402,9 @@ const ID = {
   "rilis.siapStaging": "Siap Staging",
   "rilis.stagingBerjalan": "Staging Berjalan",
   "rilis.menungguPersetujuan": "Menunggu Persetujuan",
+  "rilis.menungguKodePertama": "Menunggu kode pertama",
+  "rilis.menungguKodePertamaBantuan":
+    "Aplikasi ini belum punya rilis. Build pertama jalan otomatis setelah developer push kode.",
   "rilis.disetujui": "Disetujui",
   "rilis.productionBerjalan": "Production Berjalan",
   "rilis.aktif": "Aktif",
@@ -831,7 +834,7 @@ const EN: Record<KunciTerjemah, string> = {
   "buat.repoKosong": "Empty repo",
   "buat.orgBawaan": "server default org",
   "buat.tidakBisaDibatalkan":
-    "This step cannot be undone: the GitHub repo, code push, Jenkins job, and first build all happen at once.",
+    "This step cannot be undone: the GitHub repo, sample code push, and Jenkins job are created at once. The first build only runs after you push.",
   "buat.proses": "Creating the repo on GitHub and registering with Jenkins… (max 180 seconds)",
   "buat.membuat": "Creating…",
   "buat.buat": "Create Application",
@@ -841,6 +844,9 @@ const EN: Record<KunciTerjemah, string> = {
   "rilis.siapStaging": "Ready for Staging",
   "rilis.stagingBerjalan": "Staging Running",
   "rilis.menungguPersetujuan": "Awaiting Approval",
+  "rilis.menungguKodePertama": "Waiting for first code",
+  "rilis.menungguKodePertamaBantuan":
+    "This app has no release yet. The first build runs automatically after a developer pushes code.",
   "rilis.disetujui": "Approved",
   "rilis.productionBerjalan": "Production Running",
   "rilis.aktif": "Active",

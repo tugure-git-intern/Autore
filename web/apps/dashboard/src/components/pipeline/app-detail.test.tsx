@@ -102,6 +102,10 @@ test("aplikasi yang build-nya dilewati tetap menampilkan commit dari riwayat Jen
   expect(kartuCommit).not.toBeNull();
   expect(within(kartuCommit as HTMLElement).getByText("0b246a6")).toBeVisible();
   expect(screen.getByText("Dilewati")).toBeVisible();
+  const kartuStatus = screen.getByText("Status").closest("div");
+  expect(kartuStatus).not.toBeNull();
+  expect(within(kartuStatus as HTMLElement).getByText("Menunggu kode pertama")).toBeVisible();
+  expect(screen.queryByText("Belum ada hasil scan")).toBeNull();
   expect(screen.queryByText(/bukan milik/)).toBeNull();
 });
 

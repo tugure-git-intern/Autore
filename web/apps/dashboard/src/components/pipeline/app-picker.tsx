@@ -69,7 +69,7 @@ export function AppPicker({
             >
               <span className="flex w-full items-center justify-between gap-2">
                 <span className="truncate text-sm font-medium text-ink">{app.name}</span>
-                <StatusBadge status={app.status as AppStatus} />
+                <StatusBadge status={app.status as AppStatus} belumAdaKode />
               </span>
               <span className="text-xs text-muted">
                 {app.last_build ? relativeTime(app.last_build, Date.now(), bahasa) : t("detail.belumBuild")}

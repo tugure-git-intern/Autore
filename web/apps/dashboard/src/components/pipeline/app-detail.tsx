@@ -152,7 +152,7 @@ export function AppDetail({
         <Fakta label={t("detail.keamanan")}>{jumlahTemuan(app.security_issues)}</Fakta>
         <Fakta label={t("detail.deploy")}>{statusDeploy(app.deployed)}</Fakta>
         <Fakta label={t("detail.status")}>
-          <StatusBadge status={app.status as AppStatus} />
+          <StatusBadge status={app.status as AppStatus} belumAdaKode />
         </Fakta>
       </div>
 

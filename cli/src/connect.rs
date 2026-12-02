@@ -417,13 +417,12 @@ pub fn jalankan(opts: &ConnectOpts, interactive: bool) -> i32 {
         }
     };
     progress::tahap("jenkins", "mulai", "Mendaftarkan job ke Jenkins.");
-    let job_url =
-        match jenkins::register_and_trigger_jenkins(&jk_cfg, &nama, &git_url, &opts.branch) {
-            Ok(url) => url,
-            // Repo sudah ter-push: jangan hapus clone/ledger, cukup laporkan tahapnya
-            // supaya `--resume` (atau dashboard) tahu apa yang harus diulang.
-            Err(e) => return gagal_tahap("jenkins", &e),
-        };
+    let job_url = match jenkins::register_jenkins(&jk_cfg, &nama, &git_url, &opts.branch, true) {
+        Ok(url) => url,
+        // Repo sudah ter-push: jangan hapus clone/ledger, cukup laporkan tahapnya
+        // supaya `--resume` (atau dashboard) tahu apa yang harus diulang.
+        Err(e) => return gagal_tahap("jenkins", &e),
+    };
     workspace::catat_port(&workspace, &nama, cfg.app_port, cfg.deploy_port);
 
     println!(

@@ -1918,12 +1918,7 @@ fn execute_command(
                 return 1;
             }
 
-            match jenkins::register_and_trigger_jenkins(
-                &jk_cfg,
-                &job_name,
-                &resolved_git_url,
-                "main",
-            ) {
+            match jenkins::register_jenkins(&jk_cfg, &job_name, &resolved_git_url, "main", true) {
                 Ok(job_url) => {
                     println!(
                         "\n{} Project '{}' berhasil disambungkan & di-build di Jenkins!",
@@ -2309,21 +2304,23 @@ fn execute_command(
                 None => return 1,
             };
 
-            match jenkins::register_and_trigger_jenkins(&jk_cfg, &cfg.app_name, &git_url, "main") {
+            match jenkins::register_jenkins(&jk_cfg, &cfg.app_name, &git_url, "main", false) {
                 Ok(job_url) => {
                     println!(
-                        "\n{} Project '{}' siap & build-nya sudah jalan!",
+                        "\n{} Project '{}' siap dipakai!",
                         "✔".green().bold(),
                         cfg.app_name
                     );
                     println!("  • Folder project : {}", target_dir.display());
                     println!("  • Repo GitHub    : {full_name}");
                     println!("  • Job Jenkins    : {job_url}");
-                    println!("  • Status build   : berjalan (hasil dikirim ke Telegram)");
+                    println!(
+                        "  • Status         : menunggu kode pertama — build jalan otomatis setelah kamu push"
+                    );
                     progress::tahap(
                         "jenkins",
                         "selesai",
-                        "Terdaftar di Jenkins, build mulai berjalan.",
+                        "Terdaftar di Jenkins. Build pertama jalan setelah kode di-push.",
                     );
                     0
                 }

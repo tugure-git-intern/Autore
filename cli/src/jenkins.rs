@@ -598,11 +598,16 @@ pub(crate) fn curl_with_stdin_config(
     }
 }
 
-pub fn register_and_trigger_jenkins(
+/// Daftarkan job pipeline aplikasi. Bila `picu` benar, build pertama langsung
+/// dijalankan. Jalur quick-start memakai `picu = false`: aplikasi yang baru
+/// dibuat belum punya kode developer, jadi tidak boleh menghasilkan rilis yang
+/// lalu meminta persetujuan promosi.
+pub fn register_jenkins(
     cfg: &JenkinsConfig,
     job_name: &str,
     git_url: &str,
     branch: &str,
+    picu: bool,
 ) -> Result<String, String> {
     let base = normalize_jenkins_url(&cfg.url)?;
     let tmp_dir = dir_sementara("autore-jk");
@@ -706,26 +711,29 @@ pub fn register_and_trigger_jenkins(
             ));
         }
 
-        // 3. Trigger Build Now
-        let build_url = format!("{base}/job/{job_name}/build");
-        let mut build_args = vec!["-sS", "--max-time", "15", "-b", &jar_str, "-X", "POST"];
-        if let Some(ref h) = crumb_header {
-            build_args.push("-H");
-            build_args.push(h);
-        }
-        build_args.extend_from_slice(&[
-            "-w",
-            "\n__HTTP_CODE__:%{http_code}",
-            "--config",
-            "-",
-            &build_url,
-        ]);
+        // 3. Trigger Build Now — hanya bila diminta. Quick-start tidak memicu
+        // build supaya app baru belum punya rilis sebelum kode developer masuk.
+        if picu {
+            let build_url = format!("{base}/job/{job_name}/build");
+            let mut build_args = vec!["-sS", "--max-time", "15", "-b", &jar_str, "-X", "POST"];
+            if let Some(ref h) = crumb_header {
+                build_args.push("-H");
+                build_args.push(h);
+            }
+            build_args.extend_from_slice(&[
+                "-w",
+                "\n__HTTP_CODE__:%{http_code}",
+                "--config",
+                "-",
+                &build_url,
+            ]);
 
-        let (b_code, _) = curl_with_stdin_config(&build_args, &user_cfg)?;
-        if b_code >= 400 && b_code != 409 {
-            return Err(format!(
-                "Job '{job_name}' terdaftar, tetapi gagal memicu build otomatis (HTTP {b_code})"
-            ));
+            let (b_code, _) = curl_with_stdin_config(&build_args, &user_cfg)?;
+            if b_code >= 400 && b_code != 409 {
+                return Err(format!(
+                    "Job '{job_name}' terdaftar, tetapi gagal memicu build otomatis (HTTP {b_code})"
+                ));
+            }
         }
 
         Ok(format!("{base}/job/{job_name}/"))
@@ -1250,15 +1258,76 @@ mod tests {
             user: "admin".to_string(),
             token: "tok".to_string(),
         };
-        let job_url = register_and_trigger_jenkins(
+        let job_url = register_jenkins(
             &cfg,
             "klaim-api",
             "https://github.com/tugure-git-intern/klaim-api.git",
             "main",
+            true,
         )
         .unwrap();
         assert_eq!(job_url, format!("http://{addr}/job/klaim-api/"));
         let _ = handle.join();
+    }
+
+    #[test]
+    fn registrasi_tanpa_picu_tidak_menembak_build() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+        use std::sync::{Arc, Mutex};
+        use std::thread;
+        use std::time::{Duration, Instant};
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let paths: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+        let paths_mock = Arc::clone(&paths);
+        let handle = thread::spawn(move || {
+            listener.set_nonblocking(true).unwrap();
+            let batas = Instant::now();
+            while batas.elapsed() < Duration::from_millis(1500) {
+                match listener.accept() {
+                    Ok((mut stream, _)) => {
+                        let mut buf = [0u8; 8192];
+                        let n = stream.read(&mut buf).unwrap_or(0);
+                        let req = String::from_utf8_lossy(&buf[..n]).to_string();
+                        let baris = req.lines().next().unwrap_or("").to_string();
+                        paths_mock.lock().unwrap().push(baris.clone());
+                        let resp = if baris.contains("/crumbIssuer") {
+                            "HTTP/1.1 200 OK\r\nContent-Length: 62\r\n\r\n{\"crumb\":\"c123\",\"crumbRequestField\":\"Jenkins-Crumb\"}          "
+                        } else if baris.starts_with("GET") {
+                            "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n"
+                        } else {
+                            "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nOK"
+                        };
+                        let _ = stream.write_all(resp.as_bytes());
+                    }
+                    Err(_) => thread::sleep(Duration::from_millis(10)),
+                }
+            }
+        });
+
+        let cfg = JenkinsConfig {
+            url: format!("http://{addr}"),
+            user: "admin".to_string(),
+            token: "tok".to_string(),
+        };
+        let job_url = register_jenkins(
+            &cfg,
+            "app-baru",
+            "https://github.com/tugure-git-intern/app-baru.git",
+            "main",
+            false,
+        )
+        .unwrap();
+        assert_eq!(job_url, format!("http://{addr}/job/app-baru/"));
+        let _ = handle.join();
+
+        let tercatat = paths.lock().unwrap().clone();
+        assert!(
+            tercatat.iter().all(|p| !p.contains("/build")),
+            "picu=false tidak boleh memicu build, tetapi terlihat: {tercatat:?}"
+        );
     }
 
     #[test]

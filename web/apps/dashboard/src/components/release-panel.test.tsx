@@ -85,11 +85,15 @@ describe("ReleasePanel", () => {
     expect(screen.getByText("Menunggu Persetujuan")).toBeVisible();
   });
 
-  it("tidak merender apa pun saat event kosong atau request gagal", async () => {
+  it("menampilkan ajakan push pertama saat aplikasi belum punya rilis", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ data: { releases: [], deployments: [], environments: [] }, stale: false }), { status: 200 })));
-    const kosong = render(<ReleasePanel appId="tes-testing" appName="tes-testing" />);
-    await waitFor(() => expect(kosong.container.firstChild).toBeNull());
+    render(<ReleasePanel appId="tes-baru" appName="tes-baru" />);
+    await waitFor(() => expect(screen.getByTestId("release-panel-kosong")).toBeVisible());
+    expect(screen.getByText("Menunggu kode pertama")).toBeVisible();
+    expect(screen.queryByText("Menunggu Persetujuan")).toBeNull();
+  });
 
+  it("tidak merender apa pun saat request gagal", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("nope", { status: 502 })));
     const gagal = render(<ReleasePanel appId="lain" appName="lain" />);
     await waitFor(() => expect(gagal.container.firstChild).toBeNull());

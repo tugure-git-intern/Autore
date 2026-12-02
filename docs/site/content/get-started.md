@@ -91,7 +91,9 @@ automatically after your next push (Jenkins polls the repo every five minutes),
 or immediately when you run `autore deploy`.
 
 That is deliberate: a freshly created application has no code of its own yet, so
-it must not produce a release that asks for production approval.
+it must not produce a release that asks for production approval. Even when
+Jenkins polls the repository and finds the scaffold commit, the pipeline skips
+the build entirely until a commit from a human exists.
 
 ### Flags you will actually use
 

@@ -122,14 +122,32 @@ def call(Map config = [:]) {
                         echo "Target Image Tag: ${env.IMMUTABLE_IMAGE_TAG}"
                     }
                     script {
-                        record(status: 'running', reset: true, stages: ['checkout'],
-                               commit: env.FULL_GIT_COMMIT, author: env.AUDIT_AUTHOR,
-                               logs: ["[checkout] commit ${env.SHORT_SHA} ${env.AUDIT_MESSAGE}".toString()])
+                        // Aplikasi baru belum punya kode: repo masih hanya berisi commit
+                        // scaffold Autore. Dulu build seperti ini tetap jalan, menghasilkan
+                        // image + staging + calon rilis yang meminta persetujuan padahal
+                        // developer belum menulis apa pun. Sekarang seluruh gerbang
+                        // dilewati sampai ada commit manusia (jumlah commit > 1).
+                        // Subjek commit ikut dicek supaya clone dangkal (rev-list = 1)
+                        // tidak mematikan build selamanya.
+                        def jumlahCommit = sh(script: 'git rev-list --count HEAD', returnStdout: true).trim()
+                        def subjek = env.AUDIT_MESSAGE ?: ''
+                        if (jumlahCommit == '1' && subjek == 'chore: setup project for Jenkins CI/CD via Autore') {
+                            env.AUTORE_SCAFFOLD_ONLY = 'true'
+                            echo 'Repo masih berisi commit scaffold Autore — menunggu kode pertama. Build dilewati.'
+                        }
+                    }
+                    script {
+                        if (env.AUTORE_SCAFFOLD_ONLY != 'true') {
+                            record(status: 'running', reset: true, stages: ['checkout'],
+                                   commit: env.FULL_GIT_COMMIT, author: env.AUDIT_AUTHOR,
+                                   logs: ["[checkout] commit ${env.SHORT_SHA} ${env.AUDIT_MESSAGE}".toString()])
+                        }
                     }
                 }
             }
 
             stage('2. Autore Static Guard & Gitleaks') {
+                when { expression { env.AUTORE_SCAFFOLD_ONLY != 'true' } }
                 steps {
                     script { env.FAILED_STAGE = '2. Autore Static Guard & Gitleaks' }
                     sh '/usr/local/bin/autore scan --path .'
@@ -141,6 +159,7 @@ def call(Map config = [:]) {
             }
 
             stage('3. Trivy Source & Config Scan') {
+                when { expression { env.AUTORE_SCAFFOLD_ONLY != 'true' } }
                 steps {
                     script { env.FAILED_STAGE = '3. Trivy Source & Config Scan' }
                     sh '/usr/local/bin/autore scan --severity HIGH,CRITICAL --path .'
@@ -148,6 +167,7 @@ def call(Map config = [:]) {
             }
 
             stage('4. Clippy & SonarQube SAST Gate') {
+                when { expression { env.AUTORE_SCAFFOLD_ONLY != 'true' } }
                 steps {
                     script {
                         // Gerbang Rust hanya untuk project Rust. Project non-Rust dilewati
@@ -165,6 +185,7 @@ def call(Map config = [:]) {
             }
 
             stage('5. Web Quality Gate (vitest, tsc, build)') {
+                when { expression { env.AUTORE_SCAFFOLD_ONLY != 'true' } }
                 steps {
                     script {
                         // Gerbang web hanya untuk repo yang punya web/package.json.
@@ -181,6 +202,7 @@ def call(Map config = [:]) {
             }
 
             stage('5.5 E2E Regression Gate (Playwright)') {
+                when { expression { env.AUTORE_SCAFFOLD_ONLY != 'true' } }
                 steps {
                     script {
                         // Suite E2E hanya dimiliki dashboard Autore. Repo web lain
@@ -204,6 +226,7 @@ def call(Map config = [:]) {
             }
 
             stage('6. Build Image & Static musl Binary') {
+                when { expression { env.AUTORE_SCAFFOLD_ONLY != 'true' } }
                 steps {
                     script { env.FAILED_STAGE = '6. Build Image & Static musl Binary' }
                     sh """
@@ -234,6 +257,7 @@ def call(Map config = [:]) {
             }
 
             stage('7. Trivy Final Image Scan & SBOM') {
+                when { expression { env.AUTORE_SCAFFOLD_ONLY != 'true' } }
                 steps {
                     script { env.FAILED_STAGE = '7. Trivy Final Image Scan & SBOM' }
                     sh """
@@ -256,6 +280,7 @@ def call(Map config = [:]) {
             }
 
             stage('8. Verify Checksums') {
+                when { expression { env.AUTORE_SCAFFOLD_ONLY != 'true' } }
                 steps {
                     script { env.FAILED_STAGE = '8. Verify Checksums' }
                     sh 'cd dist && sha256sum -c SHA256SUMS'
@@ -263,6 +288,7 @@ def call(Map config = [:]) {
             }
 
             stage('9. Push to Nexus & Verify Remote Digest') {
+                when { expression { env.AUTORE_SCAFFOLD_ONLY != 'true' } }
                 steps {
                     script { env.FAILED_STAGE = '9. Push to Nexus & Verify Remote Digest' }
                     withCredentials([usernamePassword(credentialsId: nexusCreds, usernameVariable: 'NEXUS_USER', passwordVariable: 'NEXUS_PASS')]) {
@@ -283,6 +309,7 @@ def call(Map config = [:]) {
             }
 
             stage('10. Deploy by Verified Digest') {
+                when { expression { env.AUTORE_SCAFFOLD_ONLY != 'true' } }
                 steps {
                     script { env.FAILED_STAGE = '10. Deploy by Verified Digest' }
                     sh '''
@@ -323,43 +350,50 @@ def call(Map config = [:]) {
         post {
             always {
                 script {
-                    // Hasil akhir: `passed` atau `failed` + sebabnya. Tahap gagal dicatat sejak stage 1.
-                    def verified = sh(script: 'cat .verified-image-digest 2>/dev/null || true', returnStdout: true).trim()
-                    // Jejak eksplisit: blok ini yang menutup status pipeline di dashboard.
-                    // Tanpa baris ini, status "running" yang nyangkut tidak bisa dibedakan
-                    // antara blok tak jalan dan penulisan yang gagal (record = best-effort).
-                    echo "POST-ALWAYS: result=${currentBuild.currentResult}, digest=${verified ?: '(kosong)'}, stage-gagal=${env.FAILED_STAGE ?: '-'}"
-                    def kode
-                    if (currentBuild.currentResult == 'SUCCESS') {
-                        kode = record(status: 'passed',
-                                      summary: "9/9 gerbang lolos · digest ${verified}".toString(),
-                                      logs: ["[done] build #${BUILD_NUMBER} SUCCESS".toString()])
+                    if (env.AUTORE_SCAFFOLD_ONLY == 'true') {
+                        // Aplikasi baru tanpa kode: jangan tandai gagal dan jangan lapor
+                        // apa pun ke dashboard. Panel aplikasi tetap "Menunggu kode
+                        // pertama" karena tidak ada rilis yang dibuat.
+                        currentBuild.result = 'NOT_BUILT'
+                        echo "POST-ALWAYS: repo masih scaffold (${env.SHORT_SHA ?: '-'}) — build dilewati, tidak ada rilis dibuat."
                     } else {
-                        kode = record(status: 'failed',
-                                      message: "Gagal di tahap: ${env.FAILED_STAGE ?: 'tidak diketahui'}".toString(),
-                                      logs: ["[done] build #${BUILD_NUMBER} ${currentBuild.currentResult}".toString()])
-                        if (releaseEnvironment) {
-                            def releaseKode = sh(
-                                script: "AUTORE_WORKSPACE=${q(workspace)} ${autoreBin} release record --event build_failed --app ${q(appName)} --environment ${q(releaseEnvironment)} --build ${BUILD_NUMBER} --commit ${q(env.FULL_GIT_COMMIT ?: '')} --commit-subject ${q(env.AUDIT_MESSAGE ?: '')} --branch ${q(env.GIT_BRANCH ?: '')} --repo-url ${q(env.GIT_URL ?: '')} --error ${q(env.FAILED_STAGE ?: 'pipeline gagal')}",
-                                returnStatus: true
-                            )
-                            if (releaseKode != 0) {
-                                echo "WARNING: release record build_failed exit ${releaseKode}"
+                        // Hasil akhir: `passed` atau `failed` + sebabnya. Tahap gagal dicatat sejak stage 1.
+                        def verified = sh(script: 'cat .verified-image-digest 2>/dev/null || true', returnStdout: true).trim()
+                        // Jejak eksplisit: blok ini yang menutup status pipeline di dashboard.
+                        // Tanpa baris ini, status "running" yang nyangkut tidak bisa dibedakan
+                        // antara blok tak jalan dan penulisan yang gagal (record = best-effort).
+                        echo "POST-ALWAYS: result=${currentBuild.currentResult}, digest=${verified ?: '(kosong)'}, stage-gagal=${env.FAILED_STAGE ?: '-'}"
+                        def kode
+                        if (currentBuild.currentResult == 'SUCCESS') {
+                            kode = record(status: 'passed',
+                                          summary: "9/9 gerbang lolos · digest ${verified}".toString(),
+                                          logs: ["[done] build #${BUILD_NUMBER} SUCCESS".toString()])
+                        } else {
+                            kode = record(status: 'failed',
+                                          message: "Gagal di tahap: ${env.FAILED_STAGE ?: 'tidak diketahui'}".toString(),
+                                          logs: ["[done] build #${BUILD_NUMBER} ${currentBuild.currentResult}".toString()])
+                            if (releaseEnvironment) {
+                                def releaseKode = sh(
+                                    script: "AUTORE_WORKSPACE=${q(workspace)} ${autoreBin} release record --event build_failed --app ${q(appName)} --environment ${q(releaseEnvironment)} --build ${BUILD_NUMBER} --commit ${q(env.FULL_GIT_COMMIT ?: '')} --commit-subject ${q(env.AUDIT_MESSAGE ?: '')} --branch ${q(env.GIT_BRANCH ?: '')} --repo-url ${q(env.GIT_URL ?: '')} --error ${q(env.FAILED_STAGE ?: 'pipeline gagal')}",
+                                    returnStatus: true
+                                )
+                                if (releaseKode != 0) {
+                                    echo "WARNING: release record build_failed exit ${releaseKode}"
+                                }
                             }
                         }
+                        echo "POST-ALWAYS: record status akhir ditulis, exit=${kode}"
+                        withCredentials([string(credentialsId: telegramCreds, variable: 'TELEGRAM_BOT_TOKEN')]) {
+                            sh """
+                                export TELEGRAM_CHAT_ID="${telegramChatId}"
+                                export APP_NAME="${APP_NAME}"
+                                export BUILD_STATUS="${currentBuild.currentResult}"
+                                /usr/local/lib/autore-ci/notify-telegram.sh || true
+                            """
+                        }
                     }
-                    echo "POST-ALWAYS: record status akhir ditulis, exit=${kode}"
-                }
-                withCredentials([string(credentialsId: telegramCreds, variable: 'TELEGRAM_BOT_TOKEN')]) {
-                    sh """
-                        export TELEGRAM_CHAT_ID="${telegramChatId}"
-                        export APP_NAME="${APP_NAME}"
-                        export BUILD_STATUS="${currentBuild.currentResult}"
-                        /usr/local/lib/autore-ci/notify-telegram.sh || true
-                    """
                 }
             }
         }
     }
 }
-

@@ -31,6 +31,13 @@ test("memberi aksen merah pada aplikasi gagal dan hijau pada yang lulus", () => 
   expect(baris()[1].className).toContain("border-l-green-500");
 });
 
+test("aplikasi yang belum pernah dibangun tampil menunggu kode pertama", () => {
+  render(<AppPicker applications={[app()]} onPilih={() => {}} />);
+
+  expect(screen.getByText("Menunggu kode pertama")).toBeVisible();
+  expect(screen.queryByText("Belum ada hasil scan")).toBeNull();
+});
+
 test("menandai baris terpilih lewat aria-current dan tidak menandai yang lain", () => {
   render(
     <AppPicker

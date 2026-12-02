@@ -38,6 +38,14 @@ describe("StatusBadge", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Gagal");
   });
 
+  it("reads a never-built app as waiting for first code in pipeline context", () => {
+    // `unknown` di halaman Security = "belum ada hasil scan"; di konteks pipeline
+    // artinya aplikasi belum pernah dibangun.
+    render(<StatusBadge status="unknown" belumAdaKode />);
+    expect(screen.getByText("Menunggu kode pertama")).toHaveClass("bg-gray-100", "text-gray-700");
+    expect(screen.queryByText("Belum ada hasil scan")).toBeNull();
+  });
+
   it("shows a skipped build as neutral, not as failure", () => {
     // Build NOT_BUILT (repo masih scaffold) tidak boleh tampil merah "Gagal".
     render(<StatusBadge status="dilewati" />);

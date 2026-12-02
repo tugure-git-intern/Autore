@@ -58,6 +58,16 @@ export function AppDetail({
   const cocok = cocokPipeline(pipeline, app, applications);
   const jobUrl = riwayat[0]?.url ?? "";
   const buildGagal = riwayat.find((run) => run.status === "failed");
+  // Build yang dilewati (repo masih scaffold) tidak pernah menulis record pipeline,
+  // jadi fakta build diambil dari riwayat Jenkins. Tanpa ini kartu Commit kosong ("—")
+  // padahal Jenkins sudah mencatat commit build-nya.
+  const runTerakhir = riwayat[0];
+  const commitTampil = (app.commit_sha ?? "").trim() || (runTerakhir?.commit_sha ?? "");
+  const buildTampil = app.last_build
+    ? relativeTime(app.last_build, Date.now(), bahasa)
+    : runTerakhir
+      ? `${relativeTime(runTerakhir.started_at, Date.now(), bahasa)} · #${runTerakhir.number}`
+      : t("detail.belumBuild");
 
   // "Jalankan Ulang" memakai jalur deploy: commit + push lokal lalu trigger Jenkins.
   const rerunConfirm = {
@@ -134,13 +144,11 @@ export function AppDetail({
       ) : null}
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        <Fakta label={t("detail.buildTerakhir")}>
-          {app.last_build ? relativeTime(app.last_build, Date.now(), bahasa) : t("detail.belumBuild")}
-        </Fakta>
+        <Fakta label={t("detail.buildTerakhir")}>{buildTampil}</Fakta>
         <Fakta label={t("detail.commit")}>
-          <span className="font-mono">{shortSha(app.commit_sha ?? "")}</span>
+          <span className="font-mono">{shortSha(commitTampil)}</span>
         </Fakta>
-        <Fakta label={t("detail.penulis")}>{app.author?.trim() || "—"}</Fakta>
+        <Fakta label={t("detail.penulis")}>{app.author?.trim() || runTerakhir?.author?.trim() || "—"}</Fakta>
         <Fakta label={t("detail.keamanan")}>{jumlahTemuan(app.security_issues)}</Fakta>
         <Fakta label={t("detail.deploy")}>{statusDeploy(app.deployed)}</Fakta>
         <Fakta label={t("detail.status")}>
@@ -221,12 +229,14 @@ export function AppDetail({
             ) : null}
           </div>
         </Card>
-      ) : (
+      ) : (app.commit_sha ?? "").trim() ? (
+        // Tanpa commit aplikasi tidak ada yang bisa dibandingkan: tulisan
+        // "commit 2ef7565 vs —" hanya bising untuk aplikasi yang belum pernah dibangun.
         <Card className="p-5">
           <p className="text-sm text-ink">
             {tf("detail.bukanMilikPra", { app: app.name })}{" "}
             <span className="font-mono">{shortSha(pipeline.commit_sha)}</span> vs{" "}
-            <span className="font-mono">{shortSha(app.commit_sha ?? "")}</span>
+            <span className="font-mono">{shortSha(commitTampil)}</span>
             {tf("detail.bukanMilikPasca", { app: app.name })}
           </p>
           {jobUrl ? (
@@ -241,7 +251,7 @@ export function AppDetail({
             </a>
           ) : null}
         </Card>
-      )}
+      ) : null}
     </div>
   );
 }

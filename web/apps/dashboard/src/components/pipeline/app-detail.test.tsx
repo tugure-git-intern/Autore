@@ -78,6 +78,33 @@ test("menampilkan fakta per aplikasi dan tidak mengklaim pipeline global sebagai
   expect(screen.queryByText("Pipeline selesai tanpa error.")).toBeNull();
 });
 
+test("aplikasi yang build-nya dilewati tetap menampilkan commit dari riwayat Jenkins", () => {
+  // Repo scaffold: belum ada record pipeline, tapi Jenkins sudah mencatat build #2
+  // (NOT_BUILT). Kartu Commit tidak boleh kosong dan peringatan "bukan milik" tidak
+  // boleh muncul karena tidak ada commit aplikasi untuk dibandingkan.
+  const appBaru: ApplicationRecord = {
+    ...app,
+    status: "unknown",
+    last_build: "",
+    commit_sha: "",
+    author: "",
+    security_issues: 0,
+    deployed: false,
+  };
+  gambar({
+    app: appBaru,
+    applications: [appBaru],
+    pipeline: { ...pipelineMilikAppLain, status: "idle", commit_sha: "" },
+    runs: [run({ number: 2, status: "dilewati", commit_sha: "0b246a6", author: "tugure-git-intern" })],
+  });
+
+  const kartuCommit = screen.getByText("Commit").closest("div");
+  expect(kartuCommit).not.toBeNull();
+  expect(within(kartuCommit as HTMLElement).getByText("0b246a6")).toBeVisible();
+  expect(screen.getByText("Dilewati")).toBeVisible();
+  expect(screen.queryByText(/bukan milik/)).toBeNull();
+});
+
 test("memakai pipeline workspace begitu commit-nya cocok dengan aplikasi", () => {
   const appLulus = { ...app, status: "passed" as const };
   gambar({ app: appLulus, applications: [appLulus], pipeline: pipelineCocok });

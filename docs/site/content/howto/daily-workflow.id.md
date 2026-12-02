@@ -31,7 +31,9 @@ autore doctor
 Perbaiki semua yang merah sebelum lanjut. Lalu siapkan aplikasi sesuai kondisi:
 
 - **Aplikasi baru** — lihat [Mulai Cepat](../get-started.md):
-  `autore quick-start --app-name <app> --stack <stack>`
+  `autore quick-start --app-name <app> --stack <stack>`. Perintah ini mendaftarkan
+  job Jenkins tetapi tidak membangun apa pun: build pertama jalan setelah push
+  berikutnya.
 - **Repositori yang sudah ada** — lihat
   [Menyambungkan repo yang ada](connect.md):
   `autore connect --repo <owner>/<repo>`

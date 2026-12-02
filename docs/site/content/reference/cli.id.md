@@ -30,7 +30,7 @@ Semua perintah di atas menerima `--deploy-port`, `--kunci ringan|penuh`, dan
 |---|---|
 | `init` | hanya file lokal: `Dockerfile`, `Jenkinsfile`, `.dockerignore` |
 | `dev` | lokal + container di laptop; GitHub & Jenkins tetap manual |
-| `quick-start` | file, repo GitHub, push, Jenkins, build pertama |
+| `quick-start` | file, repo GitHub, push, job Jenkins (belum build sampai Anda push) |
 | `connect` | clone repo yang sudah ada, lalu sama seperti `quick-start` |
 
 ## Keamanan

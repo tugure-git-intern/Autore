@@ -84,9 +84,14 @@ For an empty folder that should be filled with sample code:
 autore quick-start --app-name demo-api --stack python --kode contoh
 ```
 
-`quick-start` does five things in order: writes the standard `Dockerfile` +
-`Jenkinsfile`, creates the GitHub repo, pushes, registers the project in Jenkins,
-then triggers the first build.
+`quick-start` does four things in order: writes the standard `Dockerfile` +
+`Jenkinsfile`, creates the GitHub repo, pushes, then registers the project in
+Jenkins. It stops there — **no build is triggered**. The first build runs
+automatically after your next push (Jenkins polls the repo every five minutes),
+or immediately when you run `autore deploy`.
+
+That is deliberate: a freshly created application has no code of its own yet, so
+it must not produce a release that asks for production approval.
 
 ### Flags you will actually use
 
@@ -105,9 +110,9 @@ then triggers the first build.
     `penuh`, personal repos get `ringan`. Do not downgrade an office repo's lock
     just to speed up one PR.
 
-## 4. Wait for green
+## 4. Push your code, then wait for green
 
-The first build runs 10 gates in order — see [Pipeline stages](concepts/pipeline.md)
+After your first push, the build runs 10 gates in order — see [Pipeline stages](concepts/pipeline.md)
 for what each one proves. The first build is usually the slowest because base
 images are not cached in the registry yet.
 

@@ -32,7 +32,8 @@ Fix anything red before continuing. Then set up the application that matches
 your situation:
 
 - **New application** — see [Quickstart](../get-started.md):
-  `autore quick-start --app-name <app> --stack <stack>`
+  `autore quick-start --app-name <app> --stack <stack>`. This registers the
+  Jenkins job but builds nothing: the first build runs after your next push.
 - **Existing repository** — see [Connect an existing repo](connect.md):
   `autore connect --repo <owner>/<repo>`
 

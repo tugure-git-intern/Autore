@@ -91,7 +91,9 @@ push berikutnya (Jenkins memeriksa repo tiap lima menit), atau langsung saat
 Anda menjalankan `autore deploy`.
 
 Ini disengaja: aplikasi yang baru dibuat belum punya kode sendiri, jadi tidak
-boleh menghasilkan rilis yang meminta persetujuan production.
+boleh menghasilkan rilis yang meminta persetujuan production. Bahkan saat
+Jenkins memeriksa repo dan menemukan commit scaffold, pipeline melewati build
+sampai ada commit dari manusia.
 
 ### Flag yang sering dipakai
 

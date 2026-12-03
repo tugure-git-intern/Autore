@@ -382,14 +382,14 @@ const ID = {
   "buat.orgSalah": "Nama organisasi tidak sah. Pakai huruf/angka di awal, boleh `.`, `-`, `_`.",
   "buat.orgBantuan":
     "Kosong = org bawaan server. Tanpa org bawaan, repo dibuat di akun pemilik token.",
-  "buat.kodeContoh": "Isi kode contoh (tanpa centang: repo kosong)",
+  "buat.kodeBantuan":
+    "Repo dibuat dengan aplikasi contoh kecil: langsung jalan dan punya endpoint /health, jadi build pertama lulus. Sudah punya kode sendiri? Pakai Sambungkan Repo.",
   "buat.peringatanPublik": "Aplikasi ini akan membuat repository PUBLIK di GitHub.",
   "buat.labelNama": "Nama",
   "buat.labelBahasa": "Bahasa",
   "buat.labelOrg": "Organisasi",
   "buat.labelIsiKode": "Isi kode",
   "buat.kodeContohNilai": "Kode contoh",
-  "buat.repoKosong": "Repo kosong",
   "buat.orgBawaan": "org bawaan server",
   "buat.tidakBisaDibatalkan":
     "Langkah ini tidak bisa dibatalkan: repo GitHub, push kode contoh, dan job Jenkins dibuat sekaligus. Build pertama baru berjalan setelah kamu push.",
@@ -824,14 +824,14 @@ const EN: Record<KunciTerjemah, string> = {
   "buat.orgSalah": "Invalid organization name. Start with a letter/digit; `.`, `-`, `_` are allowed.",
   "buat.orgBantuan":
     "Empty = server default org. Without a default org, the repo is created in the token owner's account.",
-  "buat.kodeContoh": "Include sample code (unchecked: empty repo)",
+  "buat.kodeBantuan":
+    "The repo is created with a small sample app: it runs and exposes /health, so the first build passes. Already have code? Use Connect Repo.",
   "buat.peringatanPublik": "This application will create a PUBLIC repository on GitHub.",
   "buat.labelNama": "Name",
   "buat.labelBahasa": "Language",
   "buat.labelOrg": "Organization",
   "buat.labelIsiKode": "Code content",
   "buat.kodeContohNilai": "Sample code",
-  "buat.repoKosong": "Empty repo",
   "buat.orgBawaan": "server default org",
   "buat.tidakBisaDibatalkan":
     "This step cannot be undone: the GitHub repo, sample code push, and Jenkins job are created at once. The first build only runs after you push.",

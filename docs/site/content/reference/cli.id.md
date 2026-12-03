@@ -15,7 +15,7 @@ Binary: `autore`. Semua subcommand punya `--help`.
 ```bash
 autore init      --app-name NAME --stack STACK --app-port PORT [--force]
 autore dev       [--app-name NAME] [--stack STACK] [--app-port PORT] [--port PORT] [--no-watch]
-autore quick-start --app-name NAME --stack STACK [--kode contoh|kosong] [--org ORG]
+autore quick-start --app-name NAME --stack STACK [--kode contoh|kosong] [--org ORG] [--health-path PATH]
 autore connect   --repo OWNER/REPO [--branch BR] [--resume]
 ```
 
@@ -24,7 +24,9 @@ tanpa hot reload. Compose berhenti non-zero → Autore mencetak kode keluar dan 
 lokal; Autore tidak menjalankan `down`, jadi cek `docker ps` dulu sebelum menganggap app mati.
 
 Semua perintah di atas menerima `--deploy-port`, `--kunci ringan|penuh`, dan
-`--wajib-review N`. `init` menambah `--output-dir` dan `--force`.
+`--wajib-review N`. `init` menambah `--output-dir` dan `--force`; `init` dan
+`quick-start` menambah `--health-path` (default: dideteksi dari kode, fallback
+`/health`).
 
 | Perintah | Menyentuh apa |
 |---|---|

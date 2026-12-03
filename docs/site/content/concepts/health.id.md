@@ -8,23 +8,33 @@ dilewati".
 
 | Hal | Nilai |
 |---|---|
-| Path | `/health` |
+| Path | bisa diatur, default `/health` (lihat di bawah) |
 | Method | `GET` |
-| Body | JSON `{"status":"ok"}` |
+| Body | JSON `{"status":"ok"}` atau `{"status":"UP"}` (tanpa beda huruf besar/kecil) |
 | Status | `200` |
 | Content-Type | `application/json` |
 | Port | port internal stack (`--app-port`), bukan port host |
 
-Respons `200` dengan body lain akan ditolak: body harus tepat
-`{"status":"ok"}`. Aplikasi harus listen di `0.0.0.0`, bukan hanya
+Respons `200` dengan body lain akan ditolak — `DOWN`, `OUT_OF_SERVICE`, atau
+bukan JSON membuat gate gagal. Aplikasi harus listen di `0.0.0.0`, bukan hanya
 `127.0.0.1`, agar probe bisa mengaksesnya lewat jaringan container.
+
+## Path-nya
+
+`init`, `quick-start`, dan `connect` membaca kode lalu memilih path pertama yang
+sudah dilayani aplikasi, urutannya: `/actuator/health`, `/healthz`, `/health`,
+`/ping`. Path terpilih ditulis ke `Jenkinsfile` sebagai `healthPath`, dan gate
+deploy menembak path itu juga — jadi app Spring Boot dengan Actuator tidak perlu
+menambah mapping `/health`. Ganti hasil deteksi dengan
+`--health-path /status/live` pada `init` atau `quick-start`; `connect` selalu ikut
+repo yang di-clone. Kalau tidak ada yang cocok, default-nya `/health`.
 
 ## Kapan diperiksa
 
 Dua tempat, dan keduanya harus lolos:
 
 1. **Gate 10** — setelah container naik dari digest terverifikasi, pipeline
-   menembak `/health` sampai dijawab. Kalau tidak dijawab, deploy gagal dan
+   menembak path health aplikasi sampai dijawab. Kalau tidak dijawab, deploy gagal dan
    container dibersihkan.
 2. **Watchdog** — selama production hidup, probe yang sama diulang tiap menit.
    Setelah `AUTORE_WATCHDOG_AMBANG` kegagalan beruntun (default 3), rilis
@@ -165,8 +175,9 @@ ke `init`, `connect`, atau `quick-start`.
     ```
 
 !!! note "Spring Boot Actuator"
-    `/actuator/health` menjawab `{"status":"UP"}` pada path berbeda, jadi tidak
-    memenuhi kontrak. Tambahkan mapping `/health` di atas.
+    Sudah tertangani: Autore mendeteksi `/actuator/health` dan menerima body
+    `{"status":"UP"}`. Pengaturan `management.endpoint.health.show-details` bebas —
+    yang dibaca hanya `status`.
 
 ### Verifikasi manual
 
@@ -188,10 +199,12 @@ tepat:
 `autore init`, `dev`, `quick-start`, dan `connect` mendeteksi ini dan mencetak:
 
 ```text
-PERINGATAN_HEALTH: Repo ini belum punya endpoint /health. Deploy akan gagal di
-tahap 10 sampai aplikasi menjawab /health dengan JSON {"status":"ok"} di port
-bawaan stack.
+PERINGATAN_HEALTH: Repo ini belum punya endpoint health yang dikenal Autore
+(/actuator/health, /healthz, /health, /ping). ...
 ```
+
+Kalau path terdeteksi bukan `/health`, Autore mencetaknya, jadi kamu tahu path apa
+yang akan diperiksa gate sebelum push.
 
 Peringatan itu juga tampil di dashboard sebagai peringatan, bukan error — repo
 tetap boleh didaftarkan, hanya belum bisa deploy.

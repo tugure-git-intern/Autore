@@ -31,8 +31,8 @@ use std::io::IsTerminal;
 use std::path::PathBuf;
 use std::process;
 use templates::{
-    generate_project_files_with, validate_app_name, validate_deploy_port, validate_org_name,
-    InitConfig, TechStack,
+    generate_project_files_dengan_health, validate_app_name, validate_deploy_port,
+    validate_org_name, InitConfig, TechStack, PATH_HEALTH_BAWAAN,
 };
 
 #[derive(Parser)]
@@ -110,12 +110,19 @@ pub fn peringatkan_folder_kosong(dir: &std::path::Path) {
             "  {} Folder ini belum berisi kode aplikasi. Pipeline tetap jalan sampai image dibuat, tapi tahap deploy akan ditolak sampai ada aplikasi yang bisa dijalankan.",
             "i".yellow().bold()
         );
-    } else if !punya_endpoint_health(dir) {
+    } else if let Some(path) = path_health(dir) {
+        if path != PATH_HEALTH_BAWAAN {
+            println!(
+                "  {} Endpoint health terdeteksi: {path} (dipakai pipeline untuk gate deploy)",
+                "i".yellow().bold()
+            );
+        }
+    } else {
         println!("PERINGATAN_HEALTH: {PERINGATAN_HEALTH}");
     }
 }
 
-pub const PERINGATAN_HEALTH: &str = "Repo ini belum punya endpoint /health. Deploy akan gagal di tahap 10 sampai aplikasi menjawab /health dengan JSON {\"status\":\"ok\"} di port bawaan stack. Health check dipakai pipeline untuk memastikan aplikasi benar-benar hidup sebelum trafik dialihkan. Contoh siap jalan: jalankan init dengan --kode contoh. Uji manual: curl -i http://127.0.0.1:<port>/health.";
+pub const PERINGATAN_HEALTH: &str = "Repo ini belum punya endpoint health yang dikenal Autore (/actuator/health, /healthz, /health, /ping). Deploy akan gagal di tahap 10 sampai aplikasi menjawab path health dengan JSON status \"ok\" (Spring Actuator: \"UP\") di port bawaan stack. Tambahkan route health di aplikasi, atau jalankan init dengan --health-path <path> kalau path-mu lain. Uji manual: curl -i http://127.0.0.1:<port>/health.";
 
 const EKSTENSI_KODE: [&str; 9] = ["py", "js", "jsx", "ts", "tsx", "mjs", "cjs", "java", "go"];
 const FOLDER_DILEWATI: [&str; 9] = [
@@ -138,12 +145,19 @@ fn nama_file_test(nama: &str) -> bool {
         || nama.contains(".spec.")
 }
 
-/// Cari `/health` di berkas kode repo. Statis: tidak menjalankan kode, tidak jaringan.
+/// Path health yang dikenal Autore, urut prioritas. Framework besar sudah punya
+/// endpoint sendiri (Spring Actuator `/actuator/health`, Kubernetes `/healthz`),
+/// jadi pipeline harus memakai path yang benar-benar ada di kode.
+pub const PATH_HEALTH_DIKENAL: [&str; 4] = ["/actuator/health", "/healthz", "/health", "/ping"];
+
+/// Cari path health yang benar-benar dipakai kode repo. Statis: tidak menjalankan
+/// kode, tidak jaringan. Prioritas mengikuti `PATH_HEALTH_DIKENAL`.
 /// Dokumentasi, file test, folder dependensi, dan berkas > 512 KiB tidak dihitung;
 /// berhenti setelah 2.000 berkas dibaca supaya repo besar tidak menahan connect.
-pub fn punya_endpoint_health(dir: &std::path::Path) -> bool {
+pub fn path_health(dir: &std::path::Path) -> Option<&'static str> {
     let mut tumpukan = vec![dir.to_path_buf()];
     let mut dibaca = 0usize;
+    let mut ketemu = [false; PATH_HEALTH_DIKENAL.len()];
     while let Some(kini) = tumpukan.pop() {
         let Ok(entries) = std::fs::read_dir(&kini) else {
             continue;
@@ -171,18 +185,73 @@ pub fn punya_endpoint_health(dir: &std::path::Path) -> bool {
                 continue;
             }
             if dibaca >= 2_000 {
-                return false;
+                break;
             }
             let Ok(isi) = std::fs::read_to_string(&path) else {
                 continue;
             };
             dibaca += 1;
-            if isi.contains("/health") {
-                return true;
+            for (i, kandidat) in PATH_HEALTH_DIKENAL.iter().enumerate() {
+                if isi.contains(kandidat) {
+                    ketemu[i] = true;
+                }
+            }
+            if ketemu.iter().all(|k| *k) {
+                break;
             }
         }
+        if ketemu.iter().all(|k| *k) {
+            break;
+        }
     }
-    false
+    PATH_HEALTH_DIKENAL
+        .iter()
+        .zip(ketemu)
+        .find(|(_, k)| *k)
+        .map(|(p, _)| *p)
+}
+
+/// Apakah repo punya endpoint health yang dikenal (dipakai peringatan dini).
+pub fn punya_endpoint_health(dir: &std::path::Path) -> bool {
+    path_health(dir).is_some()
+}
+
+/// Validasi path health dari `--health-path`. Harus path absolut sederhana supaya
+/// tidak bisa menyusupkan spasi/quote ke Jenkinsfile.
+pub fn validasi_path_health(path: &str) -> Result<String, String> {
+    let p = path.trim();
+    if p.is_empty() {
+        return Err("Path health tidak boleh kosong".to_string());
+    }
+    if !p.starts_with('/') {
+        return Err(format!(
+            "Path health '{p}' harus diawali '/' (contoh: /health)"
+        ));
+    }
+    if p.len() > 64 {
+        return Err("Path health maksimal 64 karakter".to_string());
+    }
+    if !p
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | '-' | '_' | '.'))
+    {
+        return Err(format!(
+            "Path health '{p}' hanya boleh berisi huruf, angka, '/', '-', '_', '.'"
+        ));
+    }
+    Ok(p.to_string())
+}
+
+/// Path health final: pakai `--health-path` kalau diisi, kalau tidak deteksi dari
+/// kode, kalau tidak ada juga pakai `/health`.
+pub fn tentukan_path_health(
+    pilihan: Option<&str>,
+    dir: &std::path::Path,
+) -> Result<String, String> {
+    match pilihan {
+        Some(p) => validasi_path_health(p),
+        None => Ok(path_health(dir).unwrap_or(PATH_HEALTH_BAWAAN).to_string()),
+    }
 }
 
 /// Tentukan folder target untuk `Buat Project Baru` dari menu interaktif:
@@ -211,12 +280,15 @@ pub fn bootstrap_interactive_project(
     workspace: &std::path::Path,
     cfg: &InitConfig,
     force: bool,
+    health_path: Option<&str>,
 ) -> Result<(PathBuf, Vec<PathBuf>, PathBuf, bool), String> {
     let project_dir = resolve_interactive_project_dir(base_dir, &cfg.app_name);
     // Port staging/production dikunci di ledger sebelum Jenkinsfile dirender, supaya
     // deployPort di repo = port staging yang benar dan promotion punya container_port.
     let (staging_port, _, _) = lingkungan::pastikan_entri(workspace, &cfg.app_name, cfg.app_port)?;
-    let files = generate_project_files_with(cfg, &project_dir, force, staging_port)?;
+    let path_health = tentukan_path_health(health_path, &project_dir)?;
+    let files =
+        generate_project_files_dengan_health(cfg, &project_dir, force, staging_port, &path_health)?;
     let git_created = hooks::ensure_git_repo_main(&project_dir)?;
     let hook_path = hooks::install_pre_commit_hook(&project_dir)?;
     Ok((project_dir, files, hook_path, git_created))
@@ -552,6 +624,7 @@ fn commands_for(index: usize) -> Commands {
             wajib_review: None,
             author_name: None,
             author_email: None,
+            health_path: None,
         },
         1 => Commands::Init {
             app_name: None,
@@ -560,6 +633,7 @@ fn commands_for(index: usize) -> Commands {
             deploy_port: None,
             output_dir: PathBuf::from("."),
             force: false,
+            health_path: None,
         },
         2 => Commands::DeleteProject,
         3 => Commands::Scan {
@@ -863,6 +937,10 @@ enum Commands {
         /// Timpa file Dockerfile / Jenkinsfile / .dockerignore jika sudah ada
         #[arg(long)]
         force: bool,
+
+        /// Path endpoint health aplikasi (default: dideteksi dari kode, fallback /health)
+        #[arg(long)]
+        health_path: Option<String>,
     },
 
     /// Jalankan project di laptop ini: buat Dockerfile kalau belum ada, build, lalu
@@ -1015,6 +1093,10 @@ enum Commands {
         /// Isi kode contoh kalau folder masih kosong (`contoh`) atau biarkan apa adanya (`kosong`)
         #[arg(long, default_value = "kosong")]
         kode: String,
+
+        /// Path endpoint health aplikasi (default: dideteksi dari kode, fallback /health)
+        #[arg(long)]
+        health_path: Option<String>,
 
         /// Tech stack: python, nodejs, java, go
         #[arg(long)]
@@ -1348,6 +1430,7 @@ fn execute_command(
             deploy_port,
             output_dir,
             force,
+            health_path,
         } => {
             let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
             let resolved_name = match app_name {
@@ -1478,6 +1561,7 @@ fn execute_command(
                     &workspace::workspace_dir(),
                     &cfg,
                     effective_force,
+                    health_path.as_deref(),
                 ) {
                     Ok((project_dir, files, hook_path, git_created)) => {
                         let _ = std::env::set_current_dir(&project_dir);
@@ -1528,7 +1612,20 @@ fn execute_command(
                             return 1;
                         }
                     };
-                match generate_project_files_with(&cfg, &output_dir, force, staging_port) {
+                let path_health = match tentukan_path_health(health_path.as_deref(), &output_dir) {
+                    Ok(p) => p,
+                    Err(e) => {
+                        eprintln!("{} {}", "ERROR:".red().bold(), e);
+                        return 1;
+                    }
+                };
+                match generate_project_files_dengan_health(
+                    &cfg,
+                    &output_dir,
+                    force,
+                    staging_port,
+                    &path_health,
+                ) {
                     Ok(files) => {
                         println!(
                             "\n{}",
@@ -2020,6 +2117,7 @@ fn execute_command(
             wajib_review,
             author_name,
             author_email,
+            health_path,
         } => {
             let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
             let base_dir = if path == std::path::Path::new(".") {
@@ -2176,7 +2274,20 @@ fn execute_command(
                         return 1;
                     }
                 };
-            match generate_project_files_with(&cfg, &target_dir, effective_force, staging_port) {
+            let path_health = match tentukan_path_health(health_path.as_deref(), &target_dir) {
+                Ok(p) => p,
+                Err(e) => {
+                    eprintln!("{} {}", "ERROR:".red().bold(), e);
+                    return 1;
+                }
+            };
+            match generate_project_files_dengan_health(
+                &cfg,
+                &target_dir,
+                effective_force,
+                staging_port,
+                &path_health,
+            ) {
                 Ok(files) => {
                     println!("  {} File pipeline dibuat:", "1/4".green().bold());
                     for f in files {
@@ -2581,6 +2692,7 @@ mod tests {
             deploy_port: deploy,
             output_dir: dir.to_path_buf(),
             force: true,
+            health_path: None,
         }
     }
 
@@ -2713,6 +2825,7 @@ mod tests {
             wajib_review: None,
             author_name: None,
             author_email: None,
+            health_path: None,
         };
         let mut act = None;
         assert_eq!(execute_command(qs(None, None), true, &mut act), 0);
@@ -2779,7 +2892,7 @@ mod tests {
         let workspace = tmp.path().join("workspace");
         std::fs::create_dir_all(&workspace).unwrap();
         let (dir_a, _, _, _) =
-            bootstrap_interactive_project(tmp.path(), &workspace, &cfg_a, false).unwrap();
+            bootstrap_interactive_project(tmp.path(), &workspace, &cfg_a, false, None).unwrap();
         assert_eq!(dir_a, tmp.path().join("project-a"));
 
         // Saat sudah berada di dalam project-a lalu buat project-b, harus sejajar di samping project-a
@@ -2821,7 +2934,7 @@ mod tests {
         let workspace = tmp.path().join("workspace");
         std::fs::create_dir_all(&workspace).unwrap();
         let (project_dir, files, hook_path, git_created) =
-            bootstrap_interactive_project(tmp.path(), &workspace, &cfg, false).unwrap();
+            bootstrap_interactive_project(tmp.path(), &workspace, &cfg, false, None).unwrap();
 
         assert_eq!(project_dir, tmp.path().join("klaim-api"));
         assert!(git_created);
@@ -2857,9 +2970,9 @@ mod tests {
         let workspace = tmp.path().join("workspace");
         std::fs::create_dir_all(&workspace).unwrap();
         let (dir_a, _, _, _) =
-            bootstrap_interactive_project(tmp.path(), &workspace, &cfg_a, false).unwrap();
+            bootstrap_interactive_project(tmp.path(), &workspace, &cfg_a, false, None).unwrap();
         let (dir_b, _, _, _) =
-            bootstrap_interactive_project(tmp.path(), &workspace, &cfg_b, false).unwrap();
+            bootstrap_interactive_project(tmp.path(), &workspace, &cfg_b, false, None).unwrap();
         // Folder biasa tanpa Dockerfile/Jenkinsfile tidak boleh ikut muncul
         let plain = tmp.path().join("dokumen-biasa");
         std::fs::create_dir_all(&plain).unwrap();
@@ -3009,6 +3122,33 @@ mod tests {
         let tmp = TempDir::new().unwrap();
         tulis(tmp.path(), "app.py", "print(\"halo\")\n");
         assert!(!punya_endpoint_health(tmp.path()));
+    }
+
+    #[test]
+    fn spring_actuator_terpilih_untuk_gate_dan_health_custom_divalidasi() {
+        let tmp = TempDir::new().unwrap();
+        tulis(
+            tmp.path(),
+            "src/Main.java",
+            "@GetMapping(\"/actuator/health\")\n",
+        );
+        assert_eq!(path_health(tmp.path()), Some("/actuator/health"));
+        assert_eq!(
+            tentukan_path_health(None, tmp.path()).unwrap(),
+            "/actuator/health"
+        );
+        assert_eq!(
+            validasi_path_health("/status/live").unwrap(),
+            "/status/live"
+        );
+        for tidak_sah in [
+            "health".to_string(),
+            "/health?x=1".to_string(),
+            "/health'bad".to_string(),
+            format!("/{}", "a".repeat(65)),
+        ] {
+            assert!(validasi_path_health(&tidak_sah).is_err(), "{tidak_sah}");
+        }
     }
 
     #[test]

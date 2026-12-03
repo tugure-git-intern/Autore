@@ -546,11 +546,20 @@ mod tes {
             5,
             sekarang,
         );
-        assert_eq!(laporan.totals.dilewati, 1, "NOT_BUILT masuk keranjang dilewati");
-        assert_eq!(laporan.totals.passed, 1);
-        assert_eq!(laporan.totals.running, 1, "hanya build tanpa hasil yang berjalan");
         assert_eq!(
-            laporan.totals.passed + laporan.totals.failed + laporan.totals.running + laporan.totals.dilewati,
+            laporan.totals.dilewati, 1,
+            "NOT_BUILT masuk keranjang dilewati"
+        );
+        assert_eq!(laporan.totals.passed, 1);
+        assert_eq!(
+            laporan.totals.running, 1,
+            "hanya build tanpa hasil yang berjalan"
+        );
+        assert_eq!(
+            laporan.totals.passed
+                + laporan.totals.failed
+                + laporan.totals.running
+                + laporan.totals.dilewati,
             3,
             "total donut = semua build di jendela"
         );

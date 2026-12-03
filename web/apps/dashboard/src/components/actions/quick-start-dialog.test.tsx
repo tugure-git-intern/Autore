@@ -180,14 +180,14 @@ test("sesi berakhir (401) memindahkan halaman ke /login", async () => {
   await waitFor(() => expect(goToLogin).toHaveBeenCalledWith("/login"));
 });
 
-test("pilihan kode contoh bisa dilepas dan ikut terkirim sebagai kosong", async () => {
+test("selalu mengirim kode contoh dan tidak menawarkan repo kosong", async () => {
   const fetchMock = mockFetch(() => ({ body: { ok: true } }));
   render(<QuickStartDialog />);
   fireEvent.click(screen.getByRole("button", { name: /Buat Aplikasi Baru/ }));
 
-  const kode = screen.getByLabelText(/Isi kode contoh/) as HTMLInputElement;
-  expect(kode.checked).toBe(true);
-  fireEvent.click(kode);
+  // Repo kosong dihapus dari UI: quick-start selalu membuat folder baru, jadi
+  // build pertama dijamin gagal tanpa kode. Yang punya kode pakai Sambungkan Repo.
+  expect(screen.queryByLabelText(/Isi kode contoh/)).toBeNull();
   sampaiKonfirmasi();
   fireEvent.change(screen.getByLabelText("Ketik nama aplikasi untuk konfirmasi"), {
     target: { value: "coba-web" },
@@ -196,7 +196,7 @@ test("pilihan kode contoh bisa dilepas dan ikut terkirim sebagai kosong", async 
 
   await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
   const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-  expect(JSON.parse(String(init.body))).toMatchObject({ kode: "kosong" });
+  expect(JSON.parse(String(init.body))).toMatchObject({ kode: "contoh" });
 });
 
 test("tidak ada kelas animasi gradien di markup (aturan tampilan Autore)", () => {

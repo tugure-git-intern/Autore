@@ -89,6 +89,8 @@ case "$url" in
     if [[ -f "$mode" ]]; then exit 1; fi
     echo '{"status":"ok"}'
     ;;
+  */actuator/health) echo '{"status":"UP"}' ;;
+  */down) echo '{"status":"DOWN"}' ;;
   */fail) exit 1 ;;
   *) echo "ok" ;;
 esac
@@ -151,6 +153,17 @@ if run_script env HEALTH_ENDPOINT=/fail "$SCRIPT" "$IMAGE_REF"; then
   echo "FAIL: expected candidate smoke failure" >&2; exit 1
 fi
 assert failed_no_active "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["outcome"])' "$SCRATCH/.deploy-result.json")" "no old active outcome"
+
+# 4b. Spring Actuator body {"status":"UP"} lolos; DOWN ditolak.
+reset
+if ! run_script env HEALTH_ENDPOINT=/actuator/health "$SCRIPT" "$IMAGE_REF"; then
+  echo "FAIL: expected actuator UP to pass" >&2; cat "$SCRATCH/out"; exit 1
+fi
+assert success "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["outcome"])' "$SCRATCH/.deploy-result.json")" "actuator UP outcome"
+reset
+if run_script env HEALTH_ENDPOINT=/down "$SCRIPT" "$IMAGE_REF"; then
+  echo "FAIL: expected DOWN body to be rejected" >&2; exit 1
+fi
 
 # 5. Local image absent and blob download fails: hard error, no success outcome.
 reset

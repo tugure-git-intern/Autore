@@ -6,7 +6,9 @@ use std::process::Command;
 
 use colored::Colorize;
 
-use crate::templates::{ensure_missing_pipeline_files, InitConfig, TechStack};
+use crate::templates::{
+    ensure_missing_pipeline_files_dengan_health, InitConfig, TechStack, PATH_HEALTH_BAWAAN,
+};
 use crate::{jenkins, progress, workspace};
 
 const PREFIX: &str = "https://github.com/";
@@ -339,7 +341,17 @@ pub fn jalankan(opts: &ConnectOpts, interactive: bool) -> i32 {
             Ok(p) => p,
             Err(e) => return gagal(&e),
         };
-    let dibuat = match ensure_missing_pipeline_files(&cfg, &target, staging_port) {
+    // Path health mengikuti kode repo yang baru di-clone: app Spring yang sudah punya
+    // /actuator/health tidak perlu menambah /health cuma demi lolos gate deploy.
+    let path_health = crate::path_health(&target)
+        .unwrap_or(PATH_HEALTH_BAWAAN)
+        .to_string();
+    let dibuat = match ensure_missing_pipeline_files_dengan_health(
+        &cfg,
+        &target,
+        staging_port,
+        &path_health,
+    ) {
         Ok(paths) => paths,
         Err(e) => {
             batalkan_entri_baru(&workspace, &nama, entri_baru);

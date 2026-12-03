@@ -67,6 +67,7 @@ function renderShell() {
       if (url === "/api/status") return response(STATUS);
       if (url === "/api/runs") return response({ data: RUNS, stale: false });
       if (url === "/api/active") return response({ data: ACTIVE, stale: false });
+      if (url === "/api/version") return response({ data: { cli: "v9.9.9" }, stale: false });
       throw new Error(`permintaan tidak terduga: ${url}`);
     }),
   );

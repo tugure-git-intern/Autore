@@ -132,6 +132,55 @@ describe("versiAutore", () => {
     expect(versiAutore()).toBe("v9.9.9");
   });
 
+  it("menampilkan versi dari API, bukan angka build", async () => {
+    // `renderSidebar` memasang fetch-nya sendiri, jadi tes ini merender langsung
+    // supaya `/api/version` dijawab oleh stub di bawah.
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url === "/api/version") return balas({ data: { cli: "v9.9.9" }, stale: false });
+        if (url === "/api/status") return balas(SEGAR);
+        return new Promise<Response>(() => {});
+      }),
+    );
+
+    render(
+      <StatusProvider>
+        <Sidebar terbuka />
+      </StatusProvider>,
+    );
+
+    await waitFor(() =>
+      expect(screen.getByTestId("versi-cli")).toHaveAttribute("data-sumber", "api"),
+    );
+    expect(screen.getByTestId("versi-cli")).toHaveTextContent("v9.9.9");
+    expect(screen.getByTestId("versi-cli")).not.toHaveTextContent("(build)");
+  });
+
+  it("menandai angka build saat API tidak menjawab", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url === "/api/status") return balas(SEGAR);
+        if (url === "/api/version") {
+          return { ok: false, status: 503, json: async () => ({ error: "x" }) } as Response;
+        }
+        return new Promise<Response>(() => {});
+      }),
+    );
+
+    render(
+      <StatusProvider>
+        <Sidebar terbuka />
+      </StatusProvider>,
+    );
+
+    await waitFor(() =>
+      expect(screen.getByTestId("versi-cli")).toHaveAttribute("data-sumber", "build"),
+    );
+    expect(screen.getByTestId("versi-cli")).toHaveTextContent("(build)");
+  });
+
   it("tidak pernah mengaku versi rilis saat env kosong", () => {
     // Fallback harus penanda dev, bukan nomor versi: nomor yang di-hardcode
     // akan basi tiap rilis dan lolos tanpa ketahuan.

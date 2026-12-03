@@ -82,6 +82,7 @@ const stub = (runs: () => Promise<Response>) =>
     vi.fn(async (url: string) => {
       if (url === "/api/status") return response(STATUS);
       if (url === "/api/active") return response({ data: ACTIVE, stale: false });
+      if (url === "/api/version") return response({ data: { cli: "v9.9.9" }, stale: false });
       return runs();
     }),
   );

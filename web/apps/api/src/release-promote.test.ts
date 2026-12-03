@@ -165,11 +165,52 @@ describe("handler promosi production", () => {
         "8080",
         "--deploy-port",
         "8154",
+        "--health-path",
+        "/health",
       ]);
     } finally {
       lepasSemuaKunci();
     }
   });
+
+  it("R43 memakai path health deployment staging untuk promosi", async () => {
+    const events = disetujui(1, DIGEST_1).map((event) =>
+      event.kind === "deploy_result"
+        ? { ...event, health_url: "http://127.0.0.1:8314/actuator/health" }
+        : event,
+    );
+    const h = handler(events);
+    try {
+      const hasil = await h.hatch.promote(`${APP}:${COMMIT}:1`, orang("budi"));
+      expect(hasil).toMatchObject({ ok: true, status: 202 });
+      const args = h.panggilan[0].args;
+      const posisi = args.indexOf("--health-path");
+      expect(posisi).toBeGreaterThan(-1);
+      expect(args[posisi + 1]).toBe("/actuator/health");
+    } finally {
+      lepasSemuaKunci();
+    }
+  });
+
+  it.each<[string, string]>([
+    ["URL akar", "http://127.0.0.1:8314/"],
+    ["bukan URL", "bukan-url"],
+  ])(
+    "R43 menolak path health rilis yang tidak sah (%s) tanpa memicu job",
+    async (_nama, healthUrl) => {
+      const events = disetujui(1, DIGEST_1).map((event) =>
+        event.kind === "deploy_result" ? { ...event, health_url: healthUrl } : event,
+      );
+      const h = handler(events);
+      try {
+        const hasil = await h.hatch.promote(`${APP}:${COMMIT}:1`, orang("budi"));
+        expect(hasil).toMatchObject({ ok: false, status: 409 });
+        expect(h.panggilan).toHaveLength(0);
+      } finally {
+        lepasSemuaKunci();
+      }
+    },
+  );
 
   it.each<[string, Partial<ReleaseEvent>]>([
     ["source metadata hilang", { repo_url: undefined, branch: undefined }],

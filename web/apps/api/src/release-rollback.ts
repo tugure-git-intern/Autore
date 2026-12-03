@@ -11,6 +11,7 @@ import {
 import { ambilKunci } from "./kunci";
 import { bacaLingkungan, type KonfigLingkungan } from "./lingkungan";
 import { appDariId, bacaLedgerMentah, jalurLedger } from "./release-approval";
+import { pathHealthDeployment } from "./release-promote";
 import type { Identitas } from "./session";
 
 export type EnvironmentRollback = "staging" | "production";
@@ -165,6 +166,16 @@ export function hatchRollback(deps: RollbackDeps = {}): RollbackHandler {
             error: `tidak ada deployment sehat sebelumnya di ${environment} untuk ${app}`,
           };
         }
+        // Path health mengikuti deployment target (yang dulu sehat di env itu):
+        // rollback production memakai gerbang ketat yang sama dengan promosi.
+        const jalurHealth = pathHealthDeployment(target);
+        if (!jalurHealth) {
+          return {
+            ok: false,
+            status: 409,
+            error: `path health deployment ${target.id} tidak sah; perbaiki dulu sebelum rollback`,
+          };
+        }
         const namaJob = job(app) || jobRollback(app);
         // Port host production ikut dikirim: watchdog bisa memicu rollback saat
         // container aktif sudah hilang, dan saat itu port tak bisa disimpulkan
@@ -195,6 +206,7 @@ export function hatchRollback(deps: RollbackDeps = {}): RollbackHandler {
           aktor.login,
         ];
         if (deployPort !== null) args.push("--deploy-port", String(deployPort));
+        args.push("--health-path", jalurHealth);
         const keluaran = await spawn(bin, args);
         if (keluaran.code !== 0) {
           return {

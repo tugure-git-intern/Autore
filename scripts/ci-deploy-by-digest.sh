@@ -46,6 +46,14 @@ if [[ -z "${DEPLOY_PORT:-}" ]]; then
 fi
 DEPLOY_PORT="${DEPLOY_PORT:-8081}"
 HEALTH_ENDPOINT="${HEALTH_ENDPOINT:-}"
+AUTORE_RELEASE_ENV="${AUTORE_RELEASE_ENV:-}"
+# Production wajib memaku path health. Fallback smoke "/" hanya untuk staging:
+# job promosi yang lupa mengirim HEALTH_ENDPOINT tidak boleh menilai app sehat
+# hanya karena "/" menjawab 2xx (SPA/landing page selalu begitu).
+if [[ "${AUTORE_RELEASE_ENV}" == "production" && -z "${HEALTH_ENDPOINT}" ]]; then
+  echo "ERROR: AUTORE_RELEASE_ENV=production wajib menyertakan HEALTH_ENDPOINT (path health app); fallback smoke hanya untuk staging." >&2
+  exit 1
+fi
 if [[ -n "${HEALTH_ENDPOINT}" ]]; then
   HEALTH_PATHS=("${HEALTH_ENDPOINT}")
 else

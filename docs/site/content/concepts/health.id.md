@@ -40,6 +40,21 @@ Dua tempat, dan keduanya harus lolos:
    Setelah `AUTORE_WATCHDOG_AMBANG` kegagalan beruntun (default 3), rilis
    di-rollback otomatis ke deployment sehat terakhir.
 
+## Promosi dan rollback lebih ketat
+
+Staging boleh jatuh ke smoke probe (`/health`, lalu `/`) kalau path health tidak
+dinyatakan. Production tidak boleh: job promote dan rollback menerima path health
+secara eksplisit (`--health-path`, default `/health`) dan skrip deploy menolak
+jalan kalau nilainya kosong. Dua akibat yang perlu diketahui:
+
+- Path yang dipakai promosi adalah path yang tercatat di deployment staging rilis
+  itu (`health_check_url`), jadi app Spring yang lolos staging di
+  `/actuator/health` dipromosikan lewat `/actuator/health` — bukan `/health`.
+- Jawaban `200` di `/` tidak pernah diterima sebagai bukti sehat di production.
+  App yang deployment staging-nya tidak mencatat URL health tetap diprobe ke
+  `/health` (kontrak lama); kalau itu pun tidak menjawab, promosi gagal, bukan
+  lolos diam-diam.
+
 ## Tambahkan ke repo yang sudah ada
 
 Pilih contoh sesuai stack, lalu letakkan di file yang menjalankan HTTP server.

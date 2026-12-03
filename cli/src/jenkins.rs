@@ -99,18 +99,21 @@ pub fn xml_escape(input: &str) -> String {
 
 /// Parameter job rollback. Didaftarkan di XML job supaya `buildWithParameters`
 /// benar-benar mengantarkan nilainya (parameter yang tidak terdaftar diabaikan Jenkins).
-pub const ROLLBACK_PARAMS: [&str; 6] = [
+pub const ROLLBACK_PARAMS: [&str; 7] = [
     "ROLLBACK_APP",
     "ROLLBACK_ENVIRONMENT",
     "ROLLBACK_DIGEST",
     "ROLLBACK_DEPLOYMENT_ID",
     "ROLLBACK_RELEASE_ID",
     "ROLLBACK_ACTOR",
+    // Path health app: rollback production memakai gerbang yang sama ketatnya
+    // dengan promosi, tidak ada fallback "/".
+    "ROLLBACK_HEALTH_PATH",
 ];
 
 /// Parameter job promosi production. Sama seperti rollback, harus terdaftar
 /// di XML job atau Jenkins membuang nilainya.
-pub const PROMOTE_PARAMS: [&str; 8] = [
+pub const PROMOTE_PARAMS: [&str; 9] = [
     "PROMOTE_APP",
     "PROMOTE_DIGEST",
     "PROMOTE_RELEASE_ID",
@@ -119,6 +122,9 @@ pub const PROMOTE_PARAMS: [&str; 8] = [
     "PROMOTE_JOB",
     "PROMOTE_CONTAINER_PORT",
     "PROMOTE_DEPLOY_PORT",
+    // Path health app: production tidak punya fallback smoke, jadi jalur promosi
+    // wajib memaku path yang sama dengan yang lolos staging.
+    "PROMOTE_HEALTH_PATH",
 ];
 
 /// Persen-encode nilai query curl. Hanya karakter yang bisa memecah query yang
@@ -1171,6 +1177,9 @@ mod tests {
         assert!(xml.contains("<name>*/main</name>"));
         assert!(!xml.contains("SCMTrigger"));
         assert_eq!(xml.matches("<name>PROMOTE_").count(), PROMOTE_PARAMS.len());
+        // Path health app wajib ikut sebagai parameter job promosi; tanpa itu
+        // Jenkinsfile.promote hanya punya default dan app non-/health gagal.
+        assert!(PROMOTE_PARAMS.contains(&"PROMOTE_HEALTH_PATH"));
         for nama in PROMOTE_PARAMS {
             assert!(
                 xml.contains(&format!("<name>{nama}</name>")),

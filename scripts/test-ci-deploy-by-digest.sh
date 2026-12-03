@@ -85,11 +85,14 @@ cat > "$SCRATCH/bin/curl" <<'STUBEOF'
 url="${@: -1}"
 mode="${AUTORE_WORKSPACE}/stub-fail-health"
 case "$url" in
+  */actuator/health)
+    if [[ -f "${AUTORE_WORKSPACE}/stub-actuator-missing" ]]; then exit 22; fi
+    echo '{"status":"UP"}'
+    ;;
   */health)
     if [[ -f "$mode" ]]; then exit 1; fi
     echo '{"status":"ok"}'
     ;;
-  */actuator/health) echo '{"status":"UP"}' ;;
   */down) echo '{"status":"DOWN"}' ;;
   */fail) exit 1 ;;
   *) echo "ok" ;;
@@ -102,7 +105,8 @@ IMAGE_REF="localhost:5000/test-autore-dummy@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 
 reset() {
   rm -f "$SCRATCH/.deploy-result.json" "$SCRATCH/stub-fail-health" \
-    "$SCRATCH/force-pull-fail" "$SCRATCH/force-image-not-exist"
+    "$SCRATCH/force-pull-fail" "$SCRATCH/force-image-not-exist" \
+    "$SCRATCH/stub-actuator-missing"
   rm -rf "$SCRATCH/stub-state"
 }
 
@@ -165,6 +169,25 @@ if run_script env HEALTH_ENDPOINT=/down "$SCRIPT" "$IMAGE_REF"; then
   echo "FAIL: expected DOWN body to be rejected" >&2; exit 1
 fi
 
+# 4c. Production tanpa HEALTH_ENDPOINT wajib gagal walau "/" menjawab 2xx.
+# Jalur promote production tidak boleh mewarisi smoke fallback staging.
+reset
+if run_script env AUTORE_RELEASE_ENV=production "$SCRIPT" "$IMAGE_REF"; then
+  echo "FAIL: production tanpa HEALTH_ENDPOINT seharusnya ditolak" >&2
+  cat "$SCRATCH/out"; exit 1
+fi
+if grep -q 'SUKSES' "$SCRATCH/out"; then
+  echo "FAIL: production tanpa HEALTH_ENDPOINT dilaporkan sukses" >&2; exit 1
+fi
+
+# 4d. Production strict: path health absen berarti gagal, walau "/" menjawab 200.
+reset
+touch "$SCRATCH/stub-actuator-missing"
+if run_script env AUTORE_RELEASE_ENV=production HEALTH_ENDPOINT=/actuator/health "$SCRIPT" "$IMAGE_REF"; then
+  echo "FAIL: production jatuh ke fallback / padahal path health absen" >&2
+  cat "$SCRATCH/out"; exit 1
+fi
+
 # 5. Local image absent and blob download fails: hard error, no success outcome.
 reset
 touch "$SCRATCH/force-image-not-exist" "$SCRATCH/force-pull-fail"
@@ -175,4 +198,4 @@ if grep -q 'SUKSES' "$SCRATCH/out"; then
   echo "FAIL: pull failure logged success" >&2; exit 1
 fi
 
-echo "PASS: ci-deploy-by-digest.sh (5 contract cases)"
+echo "PASS: ci-deploy-by-digest.sh (7 contract cases)"

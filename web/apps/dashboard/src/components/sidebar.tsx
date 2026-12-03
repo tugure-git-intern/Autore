@@ -11,10 +11,11 @@ import { isActiveHref, navItemsUntuk } from "./nav-items";
 /**
  * `NEXT_PUBLIC_APP_VERSION` disuntik `next.config.ts` dari `cli/Cargo.toml`
  * saat build, jadi versi UI selalu ikut versi CLI tanpa edit manual. Fallback
- * di bawah cuma jaring pengaman (mis. tes satuan yang merender tanpa build).
+ * sengaja bukan nomor versi: angka yang ditulis di sini akan basi tiap rilis
+ * dan membuat UI mengaku versi lama padahal build-nya baru.
  */
 export function versiAutore(): string {
-  return process.env.NEXT_PUBLIC_APP_VERSION || "v0.6.11";
+  return process.env.NEXT_PUBLIC_APP_VERSION || "v0.0.0-dev";
 }
 
 export type ToneServer = "green" | "amber" | "red" | "neutral";

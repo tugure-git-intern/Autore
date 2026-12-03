@@ -29,6 +29,7 @@ pipeline {
         string(name: 'PROMOTE_JOB', defaultValue: '', description: 'Nama job promosi (diisi API)')
         string(name: 'PROMOTE_CONTAINER_PORT', defaultValue: '8080', description: 'Port container di dalam image')
         string(name: 'PROMOTE_DEPLOY_PORT', defaultValue: '8154', description: 'Port host production')
+        string(name: 'PROMOTE_HEALTH_PATH', defaultValue: '/health', description: 'Path health app (mis. /actuator/health untuk Spring)')
     }
 
     stages {
@@ -50,6 +51,15 @@ pipeline {
                     }
                     if (!(params.PROMOTE_DEPLOY_PORT ==~ /\d+/)) {
                         error("PROMOTE_DEPLOY_PORT bukan angka: ${params.PROMOTE_DEPLOY_PORT}")
+                    }
+                    // Production tidak punya fallback smoke: path health wajib eksplisit
+                    // dan berbentuk path absolut tanpa query, sama dengan aturan CLI.
+                    def jalurHealth = (params.PROMOTE_HEALTH_PATH ?: '').trim()
+                    if (!jalurHealth.startsWith('/')) {
+                        error("PROMOTE_HEALTH_PATH harus diawali '/': ${params.PROMOTE_HEALTH_PATH}")
+                    }
+                    if (jalurHealth.contains('?') || jalurHealth.contains("'") || jalurHealth.length() > 64) {
+                        error("PROMOTE_HEALTH_PATH tidak sah (maks 64 karakter, tanpa '?' atau kutip): ${params.PROMOTE_HEALTH_PATH}")
                     }
                 }
             }
@@ -96,6 +106,7 @@ pipeline {
                     "PR_ACTOR=${params.PROMOTE_ACTOR}",
                     "PR_CONTAINER_PORT=${params.PROMOTE_CONTAINER_PORT}",
                     "PR_DEPLOY_PORT=${params.PROMOTE_DEPLOY_PORT}",
+                    "PR_HEALTH_PATH=${params.PROMOTE_HEALTH_PATH}",
                 ]) {
                     sh '''#!/bin/sh
                     set -e
@@ -115,6 +126,11 @@ pipeline {
                     export CANDIDATE_CONTAINER_NAME="$ACTIVE_CONTAINER_NAME-candidate"
                     export DEPLOYMENT_ID="$PR_APP-production-$PR_BUILD"
                     export RESULT_JSON="$WORKSPACE/.deploy-promote-result.json"
+                    # Pin intent: jalur promote selalu production dan selalu strict.
+                    # Tanpa dua baris ini skrip mewarisi daftar fallback (/health /)
+                    # sehingga app yang cuma menjawab di "/" dianggap sehat.
+                    export AUTORE_RELEASE_ENV="production"
+                    export HEALTH_ENDPOINT="$PR_HEALTH_PATH"
 
                     image_ref="$AUTORE_REGISTRY/$PR_APP@$PR_DIGEST"
                     set +e
@@ -155,6 +171,7 @@ Release: ${bersih(params.PROMOTE_RELEASE_ID)} (build ${bersih(params.PROMOTE_BUI
 Digest: ${bersih(params.PROMOTE_DIGEST).take(19)}
 Pelaku: ${bersih(params.PROMOTE_ACTOR)}
 Port production: ${bersih(params.PROMOTE_DEPLOY_PORT)}
+Health: ${bersih(params.PROMOTE_HEALTH_PATH)}
 Log: ${env.BUILD_URL}console"""
                 withCredentials([string(credentialsId: 'telegram-bot-token', variable: 'TELEGRAM_BOT_TOKEN')]) {
                     withEnv(['TELEGRAM_CHAT_ID=5868902139']) {

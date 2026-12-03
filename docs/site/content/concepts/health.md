@@ -39,6 +39,20 @@ Two places, and both must pass:
    After `AUTORE_WATCHDOG_AMBANG` consecutive failures (default 3), the release is
    rolled back automatically to the last healthy deployment.
 
+## Promotion and rollback are stricter
+
+Staging may fall back to a smoke probe (`/health`, then `/`) when no health path
+was declared. Production may not: the promote and rollback jobs receive the health
+path explicitly (`--health-path`, default `/health`) and the deploy script fails
+closed when it is missing. Two consequences worth knowing:
+
+- The path used for promotion is the one recorded on the release's staging
+  deployment (`health_check_url`), so a Spring app that passed staging on
+  `/actuator/health` is promoted on `/actuator/health` — not on `/health`.
+- A `200` on `/` is never accepted as proof of health in production. Apps whose
+  staging deployment recorded no health URL keep the legacy `/health` probe; if
+  even that does not answer, the promotion fails instead of slipping through.
+
 ## Add it to an existing repo
 
 Pick the snippet for your stack and put it in the file that starts your HTTP

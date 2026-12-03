@@ -32,6 +32,7 @@ pipeline {
         string(name: 'ROLLBACK_RELEASE_ID', defaultValue: '', description: 'app:commit:build release yang di-rollback')
         string(name: 'ROLLBACK_ACTOR', defaultValue: '', description: 'Login pelaku rollback')
         string(name: 'ROLLBACK_DEPLOY_PORT', defaultValue: '', description: 'Port host container rollback (wajib kalau container aktif sudah hilang)')
+        string(name: 'ROLLBACK_HEALTH_PATH', defaultValue: '/health', description: 'Path health app (mis. /actuator/health untuk Spring)')
     }
 
     stages {
@@ -46,6 +47,15 @@ pipeline {
                     }
                     if (!(params.ROLLBACK_DIGEST ==~ /sha256:[0-9a-f]{64}/)) {
                         error("ROLLBACK_DIGEST bukan sha256:<64 hex>: ${params.ROLLBACK_DIGEST}")
+                    }
+                    // Path health wajib eksplisit: rollback production juga tidak
+                    // boleh menilai sehat dari jawaban "/" saja.
+                    def jalurHealth = (params.ROLLBACK_HEALTH_PATH ?: '').trim()
+                    if (!jalurHealth.startsWith('/')) {
+                        error("ROLLBACK_HEALTH_PATH harus diawali '/': ${params.ROLLBACK_HEALTH_PATH}")
+                    }
+                    if (jalurHealth.contains('?') || jalurHealth.contains("'") || jalurHealth.length() > 64) {
+                        error("ROLLBACK_HEALTH_PATH tidak sah (maks 64 karakter, tanpa '?' atau kutip): ${params.ROLLBACK_HEALTH_PATH}")
                     }
                     if (!params.ROLLBACK_DEPLOYMENT_ID?.trim()) {
                         error('ROLLBACK_DEPLOYMENT_ID wajib diisi')
@@ -79,6 +89,7 @@ pipeline {
                     "RB_RELEASE_ID=${params.ROLLBACK_RELEASE_ID}",
                     "RB_ACTOR=${params.ROLLBACK_ACTOR}",
                     "RB_DEPLOY_PORT=${params.ROLLBACK_DEPLOY_PORT}",
+                    "RB_HEALTH_PATH=${params.ROLLBACK_HEALTH_PATH}",
                 ]) {
                     sh '''#!/bin/sh
                     set -e
@@ -97,6 +108,10 @@ pipeline {
                     export CANDIDATE_CONTAINER_NAME="$ACTIVE_CONTAINER_NAME-candidate"
                     export DEPLOYMENT_ID="$RB_DEPLOYMENT_ID"
                     export RESULT_JSON="$WORKSPACE/.deploy-rollback-result.json"
+                    # Satu kontrak dengan jalur promote: environment dipaku dan path
+                    # health dikirim eksplisit ke skrip deploy.
+                    export AUTORE_RELEASE_ENV="$RB_ENV"
+                    export HEALTH_ENDPOINT="$RB_HEALTH_PATH"
 
                     # Container aktif sudah hilang: port tidak bisa disimpulkan lagi.
                     if [ -n "$RB_DEPLOY_PORT" ]; then
@@ -142,6 +157,7 @@ App: ${bersih(params.ROLLBACK_APP)}
 Release: ${bersih(params.ROLLBACK_RELEASE_ID)}
 Digest target: ${bersih(params.ROLLBACK_DIGEST).take(19)}
 Deployment target: ${bersih(params.ROLLBACK_DEPLOYMENT_ID)}
+Health: ${bersih(params.ROLLBACK_HEALTH_PATH)}
 Pelaku: ${bersih(params.ROLLBACK_ACTOR)}
 Log: ${env.BUILD_URL}console"""
                 withCredentials([string(credentialsId: 'telegram-bot-token', variable: 'TELEGRAM_BOT_TOKEN')]) {

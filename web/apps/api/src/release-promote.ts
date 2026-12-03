@@ -62,6 +62,48 @@ export function jobPromote(app: string): string {
   return `${app}-promote`;
 }
 
+export const PATH_HEALTH_BAWAAN = "/health";
+
+/** Path health dari satu URL health deployment; null kalau tidak bisa dipakai. */
+export function pathHealthDariUrl(healthUrl: string | undefined): string | null {
+  if (!healthUrl) return null;
+  let alamat: URL;
+  try {
+    alamat = new URL(healthUrl);
+  } catch {
+    return null;
+  }
+  if (alamat.protocol !== "http:" && alamat.protocol !== "https:") return null;
+  const jalur = alamat.pathname;
+  // "/" adalah smoke fallback staging, bukan bukti app sehat: jangan pernah
+  // dipakai sebagai gerbang production.
+  if (jalur === "/") return null;
+  // Aturan sama dengan `validasi_path_health` di CLI: path absolut sederhana.
+  if (!jalur.startsWith("/") || jalur.length > 64) return null;
+  return /^[A-Za-z0-9/_.-]+$/.test(jalur) ? jalur : null;
+}
+
+/**
+ * Path health yang dipakai promosi: diambil dari deployment staging rilis itu.
+ * Deployment lama tanpa health_url memakai default `/health` (kontrak lama).
+ */
+/** Path health sebuah deployment; deployment tanpa health_url memakai kontrak lama. */
+export function pathHealthDeployment(deployment: Deployment): string | null {
+  if (!deployment.health_check_url) return PATH_HEALTH_BAWAAN;
+  return pathHealthDariUrl(deployment.health_check_url);
+}
+
+export function pathHealthPromosi(
+  releaseId: string,
+  deployments: Deployment[],
+): string | null {
+  const deployment = deployments.find(
+    (item) => item.release_id === releaseId && item.health_check_url,
+  );
+  if (!deployment) return PATH_HEALTH_BAWAAN;
+  return pathHealthDariUrl(deployment.health_check_url);
+}
+
 /** Production aktif sudah memakai digest ini: promosi tidak boleh mengulang. */
 function sudahDiProduction(
   production: Environment | null,
@@ -227,6 +269,16 @@ export function hatchPromote(deps: PromoteDeps = {}): PromoteHandler {
             error: `port production ${app} belum dikonfigurasi (deploy_port/container_port)`,
           };
         }
+        const jalurHealth =
+          process.env.AUTORE_PROMOTE_HEALTH_PATH ??
+          pathHealthPromosi(release.id, hasilFold.deployments);
+        if (!jalurHealth) {
+          return {
+            ok: false,
+            status: 409,
+            error: `path health rilis ${release.id} tidak sah; perbaiki deployment staging-nya dulu`,
+          };
+        }
         const namaJob = job(app) || jobPromote(app);
         const args = [
           "release",
@@ -249,6 +301,9 @@ export function hatchPromote(deps: PromoteDeps = {}): PromoteHandler {
           containerPort,
           "--deploy-port",
           deployPort,
+          // Path health dipaku eksplisit: jalur promote production fail-closed.
+          "--health-path",
+          jalurHealth,
         ];
         const keluaran = await spawn(bin, args);
         if (keluaran.code !== 0) {

@@ -132,8 +132,11 @@ describe("versiAutore", () => {
     expect(versiAutore()).toBe("v9.9.9");
   });
 
-  it("jatuh ke versi cli/Cargo.toml saat env kosong", () => {
-    expect(versiAutore()).toBe(VERSI_CLI);
+  it("tidak pernah mengaku versi rilis saat env kosong", () => {
+    // Fallback harus penanda dev, bukan nomor versi: nomor yang di-hardcode
+    // akan basi tiap rilis dan lolos tanpa ketahuan.
+    expect(versiAutore()).toBe("v0.0.0-dev");
+    expect(versiAutore()).not.toBe(VERSI_CLI);
   });
 });
 

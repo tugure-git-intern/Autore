@@ -109,6 +109,9 @@ pub struct TriggerRollbackArgs {
     /// (port tidak bisa disimpulkan lagi oleh ci-deploy-by-digest.sh)
     #[arg(long)]
     deploy_port: Option<u16>,
+    /// Path health app (mis. /actuator/health untuk Spring); sama dengan jalur promosi
+    #[arg(long, default_value = "/health")]
+    health_path: String,
     /// Daftarkan job dari `Jenkinsfile.rollback` kalau job-nya belum ada
     #[arg(long)]
     git_url: Option<String>,
@@ -136,6 +139,10 @@ pub struct TriggerPromoteArgs {
     /// Port host untuk production
     #[arg(long, default_value_t = 8154)]
     deploy_port: u16,
+    /// Path health app di production (mis. /actuator/health untuk Spring).
+    /// Dipaku eksplisit karena jalur promote tidak memakai fallback smoke.
+    #[arg(long, default_value = "/health")]
+    health_path: String,
 }
 
 #[derive(Args)]
@@ -313,6 +320,7 @@ fn trigger_rollback(args: TriggerRollbackArgs) -> Result<String, String> {
     if !args.digest.starts_with("sha256:") || args.digest.len() != 71 {
         return Err("digest rollback bukan sha256:64hex".into());
     }
+    let health_path = crate::validasi_path_health(&args.health_path)?;
     let conf_path = jenkins::default_config_path();
     let cfg = jenkins::load_config_from(&conf_path)
         .ok_or_else(|| format!("konfigurasi Jenkins belum ada di {}", conf_path.display()))?;
@@ -324,6 +332,7 @@ fn trigger_rollback(args: TriggerRollbackArgs) -> Result<String, String> {
         ("ROLLBACK_DEPLOYMENT_ID", args.deployment_id.as_str()),
         ("ROLLBACK_RELEASE_ID", args.release_id.as_str()),
         ("ROLLBACK_ACTOR", args.actor.as_str()),
+        ("ROLLBACK_HEALTH_PATH", health_path.as_str()),
     ];
     if let Some(ref port) = port {
         params.push(("ROLLBACK_DEPLOY_PORT", port.as_str()));
@@ -348,6 +357,9 @@ fn trigger_promote(args: TriggerPromoteArgs) -> Result<String, String> {
     if !args.digest.starts_with("sha256:") || args.digest.len() != 71 {
         return Err("digest promosi bukan sha256:64hex".into());
     }
+    // Divalidasi sebelum menyentuh Jenkins: path yang salah bentuk akan membuat
+    // Jenkinsfile.promote menolak di stage 1 setelah job terdaftar.
+    let health_path = crate::validasi_path_health(&args.health_path)?;
     let conf_path = jenkins::default_config_path();
     let cfg = jenkins::load_config_from(&conf_path)
         .ok_or_else(|| format!("konfigurasi Jenkins belum ada di {}", conf_path.display()))?;
@@ -363,6 +375,7 @@ fn trigger_promote(args: TriggerPromoteArgs) -> Result<String, String> {
         ("PROMOTE_JOB", args.job.as_str()),
         ("PROMOTE_CONTAINER_PORT", container_port.as_str()),
         ("PROMOTE_DEPLOY_PORT", deploy_port.as_str()),
+        ("PROMOTE_HEALTH_PATH", health_path.as_str()),
     ];
     jenkins::register_promote_job(&cfg, &args.job)?;
     jenkins::trigger_parameterized(&cfg, &args.job, &params)
@@ -765,9 +778,38 @@ mod tests {
             actor: "budi".into(),
             container_port: 8080,
             deploy_port: 8154,
+            health_path: "/health".into(),
         };
         let err = trigger_promote(args).unwrap_err();
         assert!(err.contains("sha256"), "pesan harus menyebut sha256: {err}");
+    }
+
+    #[test]
+    fn trigger_promote_menolak_path_health_tidak_sah() {
+        let dasar = |health_path: &str| TriggerPromoteArgs {
+            job: "tes-testing-promote".into(),
+            app: "tes-testing".into(),
+            digest: format!("sha256:{}", "a".repeat(64)),
+            release_id: "tes-testing:abc:1".into(),
+            build: 1,
+            actor: "budi".into(),
+            container_port: 8080,
+            deploy_port: 8154,
+            health_path: health_path.into(),
+        };
+        for tidak_sah in [
+            "actuator/health",
+            "health",
+            "",
+            "/health?x=1",
+            "/health'bad",
+        ] {
+            let err = trigger_promote(dasar(tidak_sah)).unwrap_err();
+            assert!(
+                err.contains("Path health"),
+                "{tidak_sah:?} seharusnya ditolak sebagai path health, dapat: {err}"
+            );
+        }
     }
 
     #[test]

@@ -210,6 +210,8 @@ describe("handler rollback", () => {
         "2",
         "--actor",
         "budi",
+        "--health-path",
+        "/health",
       ]);
     } finally {
       lepasSemuaKunci();
@@ -251,7 +253,63 @@ describe("handler rollback", () => {
     try {
       const hasil = await hatch.rollback(`${APP}:${COMMIT}:2`, "production", orang("budi"));
       expect(hasil).toMatchObject({ ok: true });
-      expect(panggilan[0].args.slice(-2)).toEqual(["--deploy-port", "8191"]);
+      const args = panggilan[0].args;
+      const posisiPort = args.indexOf("--deploy-port");
+      expect(posisiPort).toBeGreaterThan(-1);
+      expect(args[posisiPort + 1]).toBe("8191");
+    } finally {
+      lepasSemuaKunci();
+    }
+  });
+
+  it("R43 rollback mengirim path health deployment target", async () => {
+    const events = duaRelease().map((event) =>
+      event.kind === "deploy_result" && event.environment === "production"
+        ? { ...event, health_url: "http://127.0.0.1:8318/actuator/health" }
+        : event,
+    );
+    const berkas = ledgerTemp(events);
+    const panggilan: Panggilan[] = [];
+    const hatch = hatchRollback({
+      ledger: berkas,
+      bin: "autore",
+      spawn: async (bin, args) => {
+        panggilan.push({ bin, args });
+        return { code: 0, stderr: "" };
+      },
+    });
+    try {
+      const hasil = await hatch.rollback(`${APP}:${COMMIT}:2`, "production", orang("budi"));
+      expect(hasil).toMatchObject({ ok: true });
+      const args = panggilan[0].args;
+      const posisi = args.indexOf("--health-path");
+      expect(posisi).toBeGreaterThan(-1);
+      expect(args[posisi + 1]).toBe("/actuator/health");
+    } finally {
+      lepasSemuaKunci();
+    }
+  });
+
+  it("R43 menolak rollback kalau path health target tidak sah", async () => {
+    const events = duaRelease().map((event) =>
+      event.kind === "deploy_result" && event.environment === "production"
+        ? { ...event, health_url: "http://127.0.0.1:8318/" }
+        : event,
+    );
+    const berkas = ledgerTemp(events);
+    const panggilan: Panggilan[] = [];
+    const hatch = hatchRollback({
+      ledger: berkas,
+      bin: "autore",
+      spawn: async (bin, args) => {
+        panggilan.push({ bin, args });
+        return { code: 0, stderr: "" };
+      },
+    });
+    try {
+      const hasil = await hatch.rollback(`${APP}:${COMMIT}:2`, "production", orang("budi"));
+      expect(hasil).toMatchObject({ ok: false, status: 409 });
+      expect(panggilan).toHaveLength(0);
     } finally {
       lepasSemuaKunci();
     }

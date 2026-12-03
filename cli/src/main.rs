@@ -87,20 +87,67 @@ pub fn has_existing_pipeline_files(dir: &std::path::Path) -> bool {
         || dir.join(".dockerignore").exists()
 }
 
-/// Folder belum punya kode aplikasi sama sekali (isinya cuma file pipeline yang kita buat).
-/// Dipakai untuk memperingatkan lebih awal: tanpa kode, tahap deploy akan ditolak.
+/// Berkas penanda proyek: isinya bisa nol kode (mis. `package.json` saja), tapi
+/// keberadaannya berarti folder ini memang proyek, bukan folder kosong.
+const BERKAS_PENANDA: [&str; 6] = [
+    "package.json",
+    "pom.xml",
+    "build.gradle",
+    "go.mod",
+    "requirements.txt",
+    "pyproject.toml",
+];
+
+/// Folder belum punya kode aplikasi sama sekali.
+///
+/// Yang dihitung "kode" hanya berkas berekstensi kode (lihat `EKSTENSI_KODE`) atau
+/// berkas penanda proyek. Direktori kosong, `README`, `.gitignore`, dan folder lain
+/// (mis. `autore-workspace`) **bukan** kode: dulu satu direktori kosong saja sudah
+/// membuat Autore mengira repo ini berisi aplikasi, sehingga tawaran kode contoh
+/// tidak muncul dan yang tampil justru `PERINGATAN_HEALTH`.
 pub fn tanpa_kode_aplikasi(dir: &std::path::Path) -> bool {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return false;
-    };
-    !entries.filter_map(Result::ok).any(|e| {
-        let name = e.file_name();
-        let name = name.to_string_lossy();
-        !matches!(
-            name.as_ref(),
-            "Dockerfile" | "Jenkinsfile" | ".dockerignore" | ".git"
-        )
-    })
+    !punya_kode_aplikasi(dir)
+}
+
+/// Kebalikan dari `tanpa_kode_aplikasi`: ada minimal satu berkas kode/penanda proyek.
+/// Repo besar (lebih dari 2.000 entri) dianggap sudah punya kode: lebih baik tidak
+/// menawarkan contoh daripada menulis berkas contoh ke repo orang.
+fn punya_kode_aplikasi(dir: &std::path::Path) -> bool {
+    let mut tumpukan = vec![dir.to_path_buf()];
+    let mut diperiksa = 0usize;
+    while let Some(kini) = tumpukan.pop() {
+        let Ok(entries) = std::fs::read_dir(&kini) else {
+            continue;
+        };
+        for entri in entries.filter_map(Result::ok) {
+            diperiksa += 1;
+            if diperiksa > 2_000 {
+                return true;
+            }
+            let nama = entri.file_name().to_string_lossy().to_lowercase();
+            let path = entri.path();
+            let Ok(meta) = std::fs::metadata(&path) else {
+                continue;
+            };
+            if meta.is_dir() {
+                if !FOLDER_DILEWATI.contains(&nama.as_str()) {
+                    tumpukan.push(path);
+                }
+                continue;
+            }
+            if BERKAS_PENANDA.contains(&nama.as_str()) {
+                return true;
+            }
+            let ekstensi = path
+                .extension()
+                .map(|e| e.to_string_lossy().to_lowercase())
+                .unwrap_or_default();
+            if EKSTENSI_KODE.contains(&ekstensi.as_str()) && !nama_file_test(&nama) {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 /// Cetak peringatan kalau folder tujuan belum berisi kode aplikasi.
@@ -3019,6 +3066,37 @@ mod tests {
 
         // Begitu ada kode aplikasi -> tidak kosong lagi.
         std::fs::write(tmp.path().join("app.py"), "print('halo')\n").unwrap();
+        assert!(!tanpa_kode_aplikasi(tmp.path()));
+    }
+
+    #[test]
+    fn direktori_kosong_dan_readme_bukan_kode_aplikasi() {
+        let tmp = TempDir::new().unwrap();
+        std::fs::write(tmp.path().join("Dockerfile"), "FROM python:3.12-slim\n").unwrap();
+        std::fs::write(tmp.path().join("README.md"), "# catatan\n").unwrap();
+        std::fs::write(tmp.path().join(".gitignore"), "*.log\n").unwrap();
+        std::fs::create_dir(tmp.path().join("autore-workspace")).unwrap();
+
+        // Kasus nyata: folder hanya berisi direktori kosong -> dulu dianggap punya
+        // kode, jadi tawaran kode contoh hilang dan muncul PERINGATAN_HEALTH.
+        assert!(tanpa_kode_aplikasi(tmp.path()));
+    }
+
+    #[test]
+    fn kode_di_subfolder_dihitung_tapi_dependensi_tidak() {
+        let tmp = TempDir::new().unwrap();
+        tulis(tmp.path(), "src/app.ts", "console.log(1)\n");
+        assert!(!tanpa_kode_aplikasi(tmp.path()));
+
+        let lain = TempDir::new().unwrap();
+        tulis(lain.path(), "node_modules/lib/x.js", "console.log(1)\n");
+        assert!(tanpa_kode_aplikasi(lain.path()));
+    }
+
+    #[test]
+    fn berkas_penanda_proyek_dihitung_sebagai_kode() {
+        let tmp = TempDir::new().unwrap();
+        std::fs::write(tmp.path().join("package.json"), "{}\n").unwrap();
         assert!(!tanpa_kode_aplikasi(tmp.path()));
     }
 

@@ -642,23 +642,49 @@ impl Drop for LockGuard {
     }
 }
 
+/// Lock dianggap "sedang dipakai" (coba lagi), bukan gagal permanen.
+///
+/// Di Windows, `create_new` pada berkas yang sedang dibuat atau baru dihapus thread
+/// lain bisa dilaporkan sebagai `Access is denied` (5) atau `sharing violation` (32),
+/// bukan `AlreadyExists`. Tanpa perlakuan ini, penulisan ledger paralel gagal acak di
+/// Windows padahal di Linux lulus — persis yang membuat gate CI merah sesekali.
+fn kunci_sibuk(e: &std::io::Error) -> bool {
+    #[cfg(windows)]
+    {
+        e.kind() == std::io::ErrorKind::AlreadyExists
+            || matches!(e.raw_os_error(), Some(5) | Some(32))
+    }
+    #[cfg(not(windows))]
+    {
+        e.kind() == std::io::ErrorKind::AlreadyExists
+    }
+}
+
 fn acquire_append_lock(path: &Path) -> Result<LockGuard, String> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|e| format!("gagal buat lock dir: {e}"))?;
     }
+    let mut terakhir: Option<std::io::Error> = None;
     for _ in 0..100 {
         match OpenOptions::new().write(true).create_new(true).open(path) {
             Ok(mut file) => {
                 let _ = writeln!(file, "{}", std::process::id());
                 return Ok(LockGuard(path.to_path_buf()));
             }
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+            Err(e) if kunci_sibuk(&e) => {
+                terakhir = Some(e);
                 thread::sleep(Duration::from_millis(25));
             }
             Err(e) => return Err(format!("gagal acquire append lock: {e}")),
         }
     }
-    Err(format!("append lock sibuk: {}", path.display()))
+    Err(match terakhir {
+        Some(e) => format!(
+            "append lock sibuk setelah 100 percobaan: {} ({e})",
+            path.display()
+        ),
+        None => format!("append lock sibuk: {}", path.display()),
+    })
 }
 
 #[cfg(test)]
@@ -709,6 +735,24 @@ mod tests {
         let ledger = read_ledger_at(&dir).unwrap();
         assert_eq!(ledger.events.len(), 8);
         assert!(!dir.join(APPEND_LOCK).exists(), "lock append harus dilepas");
+    }
+
+    #[test]
+    fn lock_sibuk_dikenali_dari_kind_bereaksi_seperti_dipakai() {
+        let ada = std::io::Error::from(std::io::ErrorKind::AlreadyExists);
+        assert!(kunci_sibuk(&ada));
+        let hilang = std::io::Error::from(std::io::ErrorKind::NotFound);
+        assert!(!kunci_sibuk(&hilang));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn lock_sibuk_windows_mengenali_access_denied_dan_sharing_violation() {
+        // create_new pada berkas yang sedang dibuat/dihapus thread lain di Windows
+        // muncul sebagai 5 (Access is denied) atau 32 (sharing violation).
+        assert!(kunci_sibuk(&std::io::Error::from_raw_os_error(5)));
+        assert!(kunci_sibuk(&std::io::Error::from_raw_os_error(32)));
+        assert!(!kunci_sibuk(&std::io::Error::from_raw_os_error(2)));
     }
 
     #[test]

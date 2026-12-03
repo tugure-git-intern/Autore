@@ -55,6 +55,68 @@ jalan kalau nilainya kosong. Dua akibat yang perlu diketahui:
   `/health` (kontrak lama); kalau itu pun tidak menjawab, promosi gagal, bukan
   lolos diam-diam.
 
+## Bukti dan cara pakai di production
+
+Path health ikut satu rantai, tidak pernah ditebak ulang di tiap tahap:
+
+```text
+staging (health_check_url dicatat)
+   └─ promote  → path diambil dari deployment staging rilis itu
+        └─ rollback → path diambil dari deployment yang jadi target
+```
+
+Artinya: app yang lolos staging di `/actuator/health` akan dipromosikan dan
+di-rollback lewat `/actuator/health`, walaupun `/health` tidak pernah ada di app
+itu.
+
+### Yang perlu dilihat di log job
+
+Promosi:
+
+```text
+Memeriksa health kandidat pada http://127.0.0.1:8415/actuator/health...
+Verifikasi akhir port 8315/actuator/health...
+SUKSES: deployment <app>-production-<n> berjalan dari ...@sha256:...
+```
+
+Rollback:
+
+```text
+Mode rollback: mengembalikan port 8315 ke ...@sha256:... (digantikan: <deployment aktif>)
+SUKSES: rollback <app>-production-<n> aktif di port 8315 dari ...@sha256:...
+```
+
+Ringkasan akhir job juga mencetak `Health: /actuator/health`. Kalau baris itu
+menunjuk path yang salah, berarti path dari deployment tidak terbaca — periksa
+`health_check_url` deployment tersebut, jangan menambal dengan path default.
+
+### Sudah diuji end-to-end
+
+Kontrak ini dibuktikan dengan app Spring yang sengaja hanya punya
+`/actuator/health` dan menjawab `404` di `/`:
+
+- promosi production berhasil, dan `Health:` di log menunjuk `/actuator/health`;
+- rollback production berhasil mengembalikan port aktif ke digest target, dan
+  image yang berjalan setelah rollback adalah digest target — bukan digest
+  terakhir yang kebetulan masih ada;
+- `curl /actuator/health` menjawab `200 {"status":"UP"}` sementara `curl /`
+  menjawab `404`, jadi deploy tidak mungkin lolos karena halaman depan.
+
+### Rollback tidak "gagal dengan aman"
+
+Promosi punya kandidat di port terpisah, jadi kandidat yang tidak sehat tidak
+menyentuh production. Rollback tidak begitu: container aktif dihentikan dan
+diganti lebih dulu, baru kesehatannya diperiksa. Kalau image target ternyata
+tidak sehat, port production bisa kosong dan perlu intervensi manual.
+
+Sebelum rollback production:
+
+- pastikan image target masih ada di registry (deployment target masih berstatus
+  sehat di ledger);
+- siapkan jalur balik manual: digest deployment yang sedang aktif sekarang;
+- jangan mengandalkan rollback sebagai cara memperbaiki app yang dependency-nya
+  (DB, cache) sedang rusak — health target akan gagal juga.
+
 ## Tambahkan ke repo yang sudah ada
 
 Pilih contoh sesuai stack, lalu letakkan di file yang menjalankan HTTP server.

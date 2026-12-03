@@ -13,6 +13,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 
 /// Rentang port host untuk `dev`, dijauhkan dari port deploy (8003-9000) supaya
 /// tidak bertabrakan dengan container staging/production di mesin yang sama.
@@ -26,6 +27,7 @@ pub(crate) struct DevArgs {
     pub(crate) port: Option<u16>,
     pub(crate) project_name: Option<String>,
     pub(crate) no_watch: bool,
+    pub(crate) health_path: Option<String>,
 }
 
 pub(crate) fn jalankan(args: DevArgs) -> i32 {
@@ -59,6 +61,17 @@ pub(crate) fn jalankan(args: DevArgs) -> i32 {
         return 1;
     }
 
+    let path_health = match args.health_path.as_deref() {
+        Some(path) => match crate::validasi_path_health(path) {
+            Ok(path) => path,
+            Err(error) => {
+                eprintln!("{} {error}", "ERROR:".red().bold());
+                return 1;
+            }
+        },
+        None => path_health_repo(&dir),
+    };
+
     let interrupted = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     if let Err(error) =
         signal_hook::flag::register(signal_hook::consts::SIGINT, interrupted.clone())
@@ -78,6 +91,7 @@ pub(crate) fn jalankan(args: DevArgs) -> i32 {
             app_name: nama.clone(),
             project_name: args.project_name,
             no_watch: args.no_watch,
+            health_path: Some(path_health),
         },
         || compose_watch_version().map(|_| ()),
         || {
@@ -575,9 +589,270 @@ struct ComposeWatchOptions {
     app_name: String,
     project_name: Option<String>,
     no_watch: bool,
+    /// `Some(path)` = periksa pintu kesehatan setelah container naik.
+    /// `None` dipakai tes supaya tidak ada thread yang menembak jaringan.
+    health_path: Option<String>,
 }
 
 const PROJECT_PREFIX: &str = "autore-dev-";
+
+/// Batas tunggu pemeriksaan pintu kesehatan di `autore dev`. Container butuh
+/// waktu boot (Java paling lama), tapi developer tidak boleh menunggu lama.
+pub(crate) const BATAS_HEALTH_DEV: Duration = Duration::from_secs(30);
+pub(crate) const JEDA_HEALTH_DEV: Duration = Duration::from_secs(1);
+
+/// Hasil pemeriksaan pintu kesehatan.
+///
+/// `BodyTidakSah` sengaja dipisah dari `TidakMenjawab`: gate deploy menolak
+/// `200` yang body-nya bukan JSON `status: ok`/`UP`, jadi melaporkannya sebagai
+/// sehat akan membuat developer kaget di Jenkins. Pesan `dev` harus memakai
+/// aturan yang sama dengan gate, bukan aturan yang lebih longgar.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum HasilHealth {
+    Sehat {
+        path: String,
+        body: String,
+    },
+    BodyTidakSah {
+        path: String,
+        status: u16,
+        body: String,
+    },
+    TidakMenjawab {
+        path: String,
+        alasan: String,
+    },
+}
+
+/// Path health yang dipakai gate: `healthPath` di `Jenkinsfile` repo ini, lalu
+/// deteksi dari kode, lalu `/health`.
+///
+/// `Jenkinsfile` didahulukan supaya `autore dev` memeriksa path yang **sama**
+/// dengan yang dipakai Jenkins. Kalau `dev` mendeteksi ulang, app yang benar
+/// bisa dilaporkan gagal hanya karena dua tempat menebak berbeda.
+pub(crate) fn path_health_repo(dir: &Path) -> String {
+    if let Some(path) = path_health_dari_jenkinsfile(dir) {
+        return path;
+    }
+    crate::path_health(dir)
+        .unwrap_or(crate::templates::PATH_HEALTH_BAWAAN)
+        .to_string()
+}
+
+fn path_health_dari_jenkinsfile(dir: &Path) -> Option<String> {
+    let teks = std::fs::read_to_string(dir.join("Jenkinsfile")).ok()?;
+    let pola = regex::Regex::new(r"healthPath:\s*'([^']+)'").ok()?;
+    let path = pola.captures(&teks)?.get(1)?.as_str().trim().to_string();
+    crate::validasi_path_health(&path).ok()
+}
+
+/// GET minimal lewat `std::net` — CLI sengaja tanpa crate HTTP. Body dibaca
+/// maksimal 8 KiB, cukup untuk JSON status.
+fn get_http(port: u16, path: &str, batas: Duration) -> Result<(u16, String), String> {
+    use std::io::{Read, Write};
+
+    let alamat = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+    let batas_konek = batas.min(Duration::from_secs(2));
+    let mut stream = std::net::TcpStream::connect_timeout(&alamat, batas_konek)
+        .map_err(|error| format!("tidak bisa terhubung: {error}"))?;
+    let batas_io = batas.max(Duration::from_millis(500));
+    let _ = stream.set_read_timeout(Some(batas_io));
+    let _ = stream.set_write_timeout(Some(batas_io));
+    let permintaan = format!(
+        "GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nAccept: application/json\r\nConnection: close\r\n\r\n"
+    );
+    stream
+        .write_all(permintaan.as_bytes())
+        .map_err(|error| format!("gagal mengirim permintaan: {error}"))?;
+
+    let mut mentah = Vec::new();
+    let mut buf = [0u8; 4096];
+    loop {
+        match stream.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => {
+                mentah.extend_from_slice(&buf[..n]);
+                if mentah.len() >= 8192 {
+                    break;
+                }
+            }
+            Err(error)
+                if error.kind() == std::io::ErrorKind::WouldBlock
+                    || error.kind() == std::io::ErrorKind::TimedOut =>
+            {
+                break
+            }
+            Err(error) => return Err(format!("gagal membaca jawaban: {error}")),
+        }
+    }
+    if mentah.is_empty() {
+        return Err("tidak ada jawaban".to_string());
+    }
+    let teks = String::from_utf8_lossy(&mentah).to_string();
+    let Some((kepala, badan)) = teks.split_once("\r\n\r\n") else {
+        return Err("jawaban bukan HTTP".to_string());
+    };
+    let status = kepala
+        .lines()
+        .next()
+        .and_then(|baris| baris.split_whitespace().nth(1))
+        .and_then(|kode| kode.parse::<u16>().ok())
+        .ok_or_else(|| "status HTTP tidak terbaca".to_string())?;
+    let badan = if kepala
+        .to_ascii_lowercase()
+        .contains("transfer-encoding: chunked")
+    {
+        lepas_chunk(badan)
+    } else {
+        badan.to_string()
+    };
+    Ok((status, badan))
+}
+
+/// Jawaban `Transfer-Encoding: chunked` dibongkar seadanya; Spring Actuator
+/// kadang memakainya untuk body pendek.
+fn lepas_chunk(badan: &str) -> String {
+    let mut hasil = String::new();
+    let mut sisa = badan;
+    while let Some((ukuran, ekor)) = sisa.split_once("\r\n") {
+        let Ok(panjang) = usize::from_str_radix(ukuran.trim(), 16) else {
+            break;
+        };
+        if panjang == 0 || ekor.len() < panjang {
+            break;
+        }
+        hasil.push_str(&ekor[..panjang]);
+        sisa = ekor[panjang..]
+            .strip_prefix("\r\n")
+            .unwrap_or(&ekor[panjang..]);
+    }
+    hasil
+}
+
+/// Aturan sehat sama dengan gate: 2xx **dan** JSON dengan `status` `ok`/`UP`
+/// (tanpa beda huruf besar/kecil).
+fn body_sehat(body: &str) -> bool {
+    let Ok(nilai) = serde_json::from_str::<serde_json::Value>(body.trim()) else {
+        return false;
+    };
+    match nilai.get("status").and_then(|status| status.as_str()) {
+        Some(status) => matches!(status.to_ascii_lowercase().as_str(), "ok" | "up"),
+        None => false,
+    }
+}
+
+pub(crate) fn cek_health_sekali(port: u16, path: &str, batas: Duration) -> HasilHealth {
+    match get_http(port, path, batas) {
+        Ok((status, body)) if (200..300).contains(&status) => {
+            if body_sehat(&body) {
+                HasilHealth::Sehat {
+                    path: path.to_string(),
+                    body: potong(&body),
+                }
+            } else {
+                HasilHealth::BodyTidakSah {
+                    path: path.to_string(),
+                    status,
+                    body: potong(&body),
+                }
+            }
+        }
+        Ok((status, _)) => HasilHealth::TidakMenjawab {
+            path: path.to_string(),
+            alasan: format!("HTTP {status}"),
+        },
+        Err(alasan) => HasilHealth::TidakMenjawab {
+            path: path.to_string(),
+            alasan,
+        },
+    }
+}
+
+/// Ulangi sampai sehat atau batas habis, seperti gate yang mencoba 10 kali.
+/// Jawaban yang salah body tetap diulang: saat boot, app bisa sempat menjawab
+/// halaman sementara sebelum route health siap.
+pub(crate) fn tunggu_health(port: u16, path: &str, batas: Duration, jeda: Duration) -> HasilHealth {
+    let mulai = std::time::Instant::now();
+    loop {
+        let hasil = cek_health_sekali(port, path, Duration::from_secs(2).min(batas));
+        if matches!(hasil, HasilHealth::Sehat { .. }) {
+            return hasil;
+        }
+        let lewat = mulai.elapsed();
+        if lewat >= batas {
+            return hasil;
+        }
+        std::thread::sleep(jeda.min(batas.saturating_sub(lewat)));
+    }
+}
+
+/// Pemeriksa berjalan di thread sendiri: `compose up --watch` memblokir, jadi
+/// hasil tidak boleh ditunggu di jalur utama.
+pub(crate) fn mulai_pemeriksa_health<F>(
+    port: u16,
+    path: String,
+    batas: Duration,
+    jeda: Duration,
+    lapor: F,
+) where
+    F: FnOnce(HasilHealth) + Send + 'static,
+{
+    std::thread::spawn(move || {
+        let hasil = tunggu_health(port, &path, batas, jeda);
+        lapor(hasil);
+    });
+}
+
+fn potong(body: &str) -> String {
+    let bersih = body.trim().replace(['\n', '\r'], " ");
+    let bersih = bersih.split_whitespace().collect::<Vec<_>>().join(" ");
+    if bersih.chars().count() > 120 {
+        format!("{}…", bersih.chars().take(120).collect::<String>())
+    } else {
+        bersih
+    }
+}
+
+/// Peringatan, bukan error: `autore dev` tidak pernah gagal karena health.
+fn laporkan_health(hasil: &HasilHealth, port: u16) {
+    match hasil {
+        HasilHealth::Sehat { path, body } => {
+            println!(
+                "\n{} Pintu kesehatan menjawab: {path} → {body}",
+                "✔".green().bold()
+            );
+        }
+        HasilHealth::BodyTidakSah { path, status, body } => {
+            eprintln!(
+                "\n{} Pintu kesehatan menjawab HTTP {status} tapi body tidak sah: {path}",
+                "✘".red().bold()
+            );
+            eprintln!("  body: {body}");
+            eprintln!(
+                "  Body wajib JSON {{\"status\":\"ok\"}} atau {{\"status\":\"UP\"}} — Jenkins akan menolak deploy ini."
+            );
+            eprintln!(
+                "  Ini peringatan, bukan error: aplikasi tetap jalan di http://localhost:{port}."
+            );
+        }
+        HasilHealth::TidakMenjawab { path, alasan } => {
+            eprintln!(
+                "\n{} Pintu kesehatan belum menjawab: {path} ({alasan})",
+                "✘".red().bold()
+            );
+            eprintln!(
+                "  Ini peringatan, bukan error: aplikasi tetap jalan di http://localhost:{port}."
+            );
+            eprintln!("  Perbaiki salah satu:");
+            eprintln!("    • tambahkan route health (contoh per stack: docs → Health check)");
+            eprintln!("    • kalau path-mu lain: autore dev --health-path /status/live");
+            eprintln!("  Uji manual: curl -i http://127.0.0.1:{port}{path}");
+            eprintln!(
+                "  Hasil ini dari pemeriksaan saat dev dinyalakan; setelah kode diubah, jalankan ulang autore dev."
+            );
+        }
+    }
+}
 
 /// Nama project Compose: `--project-name` apa adanya; kalau kosong
 /// `autore-dev-<nama-app>-<pid>`, dipotong agar tetap ≤63 karakter. PID
@@ -724,6 +999,7 @@ fn run_compose_watch_with(
         app_name,
         project_name,
         no_watch,
+        health_path,
     } = options;
     if !no_watch {
         check_version()?;
@@ -756,6 +1032,16 @@ fn run_compose_watch_with(
     println!("  • project : {project_id}\n");
     for file in generated_files {
         println!("  • dibuat: {}", file.display());
+    }
+
+    if let Some(path) = health_path {
+        mulai_pemeriksa_health(
+            host_port,
+            path,
+            BATAS_HEALTH_DEV,
+            JEDA_HEALTH_DEV,
+            move |hasil| laporkan_health(&hasil, host_port),
+        );
     }
 
     let up: &[&str] = if no_watch {
@@ -895,6 +1181,7 @@ mod tests {
                 app_name: "watch-project".to_string(),
                 project_name: None,
                 no_watch: false,
+                health_path: None,
             },
             || {
                 version_events.borrow_mut().push("version".to_string());
@@ -978,6 +1265,7 @@ mod tests {
                 app_name: "watch-project".to_string(),
                 project_name: None,
                 no_watch: false,
+                health_path: None,
             },
             || Err("Compose too old".to_string()),
             || {},
@@ -1012,6 +1300,7 @@ mod tests {
                 app_name: "watch-project".to_string(),
                 project_name: None,
                 no_watch: false,
+                health_path: None,
             },
             || Ok(()),
             || {},
@@ -1072,6 +1361,7 @@ mod tests {
                 app_name: "watch-project".to_string(),
                 project_name: None,
                 no_watch: false,
+                health_path: None,
             },
             || Ok(()),
             || {},
@@ -1105,6 +1395,7 @@ mod tests {
                 app_name: "watch-project".to_string(),
                 project_name: None,
                 no_watch: false,
+                health_path: None,
             },
             || Ok(()),
             || {},
@@ -1602,6 +1893,7 @@ mod tests {
                 app_name: "tes-dari-nol".to_string(),
                 project_name: None,
                 no_watch: false,
+                health_path: None,
             },
             || Ok(()),
             || {},
@@ -1745,6 +2037,7 @@ mod tests {
                 app_name: "watch-project".to_string(),
                 project_name: None,
                 no_watch: true,
+                health_path: None,
             },
             || panic!("version gate harus dilewati"),
             || {},
@@ -1760,5 +2053,145 @@ mod tests {
         assert_eq!(code, 0);
         assert_eq!(up_args[7], "up");
         assert_eq!(up_args[8..], ["--build", "--remove-orphans"]);
+    }
+
+    /// Server HTTP kecil untuk tes: menjawab sekali dengan teks mentah.
+    fn server_sekali(jawaban: &'static str) -> u16 {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            if let Ok((mut stream, _)) = listener.accept() {
+                // Permintaan wajib dibaca dulu: menutup socket dengan data
+                // masuk yang belum dibaca membuat kernel mengirim RST, dan
+                // klien melihat "connection reset" alih-alih jawaban.
+                let mut buf = [0u8; 1024];
+                let _ = stream.read(&mut buf);
+                let _ = stream.write_all(jawaban.as_bytes());
+                let _ = stream.flush();
+            }
+        });
+        port
+    }
+
+    fn jawaban_http(status: &str, body: &str) -> String {
+        format!(
+            "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        )
+    }
+
+    #[test]
+    fn path_health_repo_memakai_healthpath_jenkinsfile() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join("Jenkinsfile"),
+            "pipeline {\n  environment {\n    healthPath: '/actuator/health'\n  }\n}\n",
+        )
+        .unwrap();
+        assert_eq!(path_health_repo(dir.path()), "/actuator/health");
+    }
+
+    #[test]
+    fn path_health_repo_fallback_ke_health_tanpa_jenkinsfile() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(path_health_repo(dir.path()), "/health");
+    }
+
+    #[test]
+    fn path_health_repo_abaikan_healthpath_tidak_sah() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("Jenkinsfile"), "healthPath: 'health'\n").unwrap();
+        assert_eq!(
+            path_health_repo(dir.path()),
+            "/health",
+            "path tanpa '/' harus ditolak, bukan dipakai apa adanya"
+        );
+    }
+
+    #[test]
+    fn cek_health_menerima_status_ok_dan_up() {
+        for body in ["{\"status\":\"ok\"}", "{\"status\":\"UP\"}"] {
+            let port = server_sekali(Box::leak(jawaban_http("200 OK", body).into_boxed_str()));
+            let hasil = cek_health_sekali(port, "/health", Duration::from_secs(2));
+            assert!(
+                matches!(hasil, HasilHealth::Sehat { .. }),
+                "body {body} harus sehat, dapat {hasil:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn cek_health_menolak_body_down_walau_http_200() {
+        let port = server_sekali(Box::leak(
+            jawaban_http("200 OK", "{\"status\":\"DOWN\"}").into_boxed_str(),
+        ));
+        let hasil = cek_health_sekali(port, "/health", Duration::from_secs(2));
+        match hasil {
+            HasilHealth::BodyTidakSah { status, .. } => assert_eq!(status, 200),
+            lain => panic!("200 + DOWN harus BodyTidakSah, dapat {lain:?}"),
+        }
+    }
+
+    #[test]
+    fn cek_health_404_bukan_sehat() {
+        let port = server_sekali(Box::leak(
+            jawaban_http("404 Not Found", "tidak ada").into_boxed_str(),
+        ));
+        let hasil = cek_health_sekali(port, "/health", Duration::from_secs(2));
+        match hasil {
+            HasilHealth::TidakMenjawab { alasan, .. } => {
+                assert!(alasan.contains("404"), "{alasan}")
+            }
+            lain => panic!("404 harus TidakMenjawab, dapat {lain:?}"),
+        }
+    }
+
+    #[test]
+    fn tunggu_health_berhenti_saat_batas_habis_tanpa_server() {
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        drop(listener);
+        let mulai = std::time::Instant::now();
+        let hasil = tunggu_health(
+            port,
+            "/health",
+            Duration::from_millis(300),
+            Duration::from_millis(50),
+        );
+        assert!(
+            matches!(hasil, HasilHealth::TidakMenjawab { .. }),
+            "{hasil:?}"
+        );
+        assert!(
+            mulai.elapsed() < Duration::from_secs(5),
+            "pemeriksaan harus berhenti sendiri, bukan menggantung"
+        );
+    }
+
+    #[test]
+    fn tunggu_health_menunggu_container_siap() {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(400));
+            if let Ok((mut stream, _)) = listener.accept() {
+                let mut buf = [0u8; 1024];
+                let _ = stream.read(&mut buf);
+                let _ = stream.write_all(jawaban_http("200 OK", "{\"status\":\"ok\"}").as_bytes());
+                let _ = stream.flush();
+            }
+        });
+        let hasil = tunggu_health(
+            port,
+            "/health",
+            Duration::from_secs(5),
+            Duration::from_millis(100),
+        );
+        assert!(
+            matches!(hasil, HasilHealth::Sehat { .. }),
+            "app yang siap setelah 400 ms harus lulus, dapat {hasil:?}"
+        );
     }
 }

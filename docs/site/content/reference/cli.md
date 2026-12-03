@@ -14,7 +14,7 @@ Binary: `autore`. Every subcommand has `--help`.
 
 ```bash
 autore init      --app-name NAME --stack STACK --app-port PORT [--force]
-autore dev       [--app-name NAME] [--stack STACK] [--app-port PORT] [--port PORT] [--no-watch]
+autore dev       [--app-name NAME] [--stack STACK] [--app-port PORT] [--port PORT] [--no-watch] [--health-path PATH]
 autore quick-start --app-name NAME --stack STACK [--kode contoh|kosong] [--org ORG] [--health-path PATH]
 autore connect   --repo OWNER/REPO [--branch BR] [--resume]
 ```
@@ -23,8 +23,16 @@ autore connect   --repo OWNER/REPO [--branch BR] [--resume]
 no hot reload. A non-zero Compose exit prints the exit code and the local test command;
 Autore does not run `down`, so check `docker ps` before assuming the app stopped.
 
+Once the container is up, `dev` probes the health endpoint and prints **one**
+line: pass, wrong body, or no answer. The path comes from `healthPath` in your
+`Jenkinsfile` first, then detection from the code, then `/health`; `--health-path`
+overrides all three. The rule is the deploy gate's rule — `2xx` with a body that is
+not JSON `status: ok`/`UP` counts as **not healthy** — so a green line in `dev`
+means the same thing as a green gate in Jenkins. The probe never fails the run and
+never stops the container.
+
 All of the above accept `--deploy-port`, `--kunci ringan|penuh`, and
-`--wajib-review N`. `init` adds `--output-dir` and `--force`; `init` and
+`--wajib-review N`. `init` adds `--output-dir` and `--force`; `init`, `dev`, and
 `quick-start` add `--health-path` (default: detected from code, fallback
 `/health`).
 

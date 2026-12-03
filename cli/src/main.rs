@@ -970,6 +970,11 @@ enum Commands {
         /// Jalankan tanpa Compose Watch (build + up biasa); berguna di Compose < 2.23.0
         #[arg(long)]
         no_watch: bool,
+
+        /// Path endpoint health yang diperiksa setelah container naik
+        /// (default: `healthPath` di Jenkinsfile, lalu deteksi dari kode, lalu /health)
+        #[arg(long)]
+        health_path: Option<String>,
     },
 
     /// Jalankan Security Gate: Static Guard + Gitleaks + Trivy (via Docker).
@@ -1666,6 +1671,7 @@ fn execute_command(
             port,
             project_name,
             no_watch,
+            health_path,
         } => dev::jalankan(dev::DevArgs {
             app_name,
             stack,
@@ -1673,6 +1679,7 @@ fn execute_command(
             port,
             project_name,
             no_watch,
+            health_path,
         }),
 
         Commands::Scan {

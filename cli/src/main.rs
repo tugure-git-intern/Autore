@@ -122,6 +122,61 @@ pub fn peringatkan_folder_kosong(dir: &std::path::Path) {
     }
 }
 
+/// Keputusan soal kode contoh: dari flag, atau perlu ditanya karena folder kosong.
+#[derive(Debug, PartialEq, Eq)]
+enum KeputusanKode {
+    Tulis,
+    Lewati,
+    Tanya,
+}
+
+/// Aturan tanpa interaksi: flag menang; tanpa flag hanya bertanya kalau folder memang
+/// belum berisi kode aplikasi dan sesi ini boleh bertanya (TTY). Sesi non-interaktif
+/// (skrip/CI) tidak boleh menggantung menunggu jawaban yang tak akan datang.
+fn putuskan_kode_contoh(
+    pilihan: Option<&str>,
+    boleh_tanya: bool,
+    folder_kosong: bool,
+) -> Result<KeputusanKode, String> {
+    if let Some(p) = pilihan {
+        return match p.trim().to_lowercase().as_str() {
+            "contoh" => Ok(KeputusanKode::Tulis),
+            "kosong" => Ok(KeputusanKode::Lewati),
+            lain => Err(format!(
+                "Pilihan kode '{lain}' tidak dikenal. Pakai: contoh atau kosong"
+            )),
+        };
+    }
+    if boleh_tanya && folder_kosong {
+        Ok(KeputusanKode::Tanya)
+    } else {
+        Ok(KeputusanKode::Lewati)
+    }
+}
+
+/// Tulis kode contoh kalau dipilih atau dijawab ya. `tulis_kode_contoh` tidak pernah
+/// menimpa berkas yang sudah ada, jadi folder berisi aplikasi sendiri tetap aman.
+fn tawarkan_kode_contoh(
+    dir: &std::path::Path,
+    stack: TechStack,
+    pilihan: Option<&str>,
+    boleh_tanya: bool,
+) -> Result<Vec<&'static str>, String> {
+    let keputusan = putuskan_kode_contoh(pilihan, boleh_tanya, tanpa_kode_aplikasi(dir))?;
+    let tulis = match keputusan {
+        KeputusanKode::Tulis => true,
+        KeputusanKode::Lewati => false,
+        KeputusanKode::Tanya => ui_ask_confirm(
+            "Folder ini belum berisi kode aplikasi. Buatkan sekalian kode contoh yang sudah punya pintu health?",
+            true,
+        ) == Some(true),
+    };
+    if !tulis {
+        return Ok(Vec::new());
+    }
+    templates::tulis_kode_contoh(dir, stack).map_err(|e| format!("Gagal menulis kode contoh: {e}"))
+}
+
 pub const PERINGATAN_HEALTH: &str = "Repo ini belum punya endpoint health yang dikenal Autore (/actuator/health, /healthz, /health, /ping). Deploy akan gagal di tahap 10 sampai aplikasi menjawab path health dengan JSON status \"ok\" (Spring Actuator: \"UP\") di port bawaan stack. Tambahkan route health di aplikasi, atau jalankan init dengan --health-path <path> kalau path-mu lain. Uji manual: curl -i http://127.0.0.1:<port>/health.";
 
 const EKSTENSI_KODE: [&str; 9] = ["py", "js", "jsx", "ts", "tsx", "mjs", "cjs", "java", "go"];
@@ -634,6 +689,7 @@ fn commands_for(index: usize) -> Commands {
             output_dir: PathBuf::from("."),
             force: false,
             health_path: None,
+            kode: None,
         },
         2 => Commands::DeleteProject,
         3 => Commands::Scan {
@@ -941,6 +997,11 @@ enum Commands {
         /// Path endpoint health aplikasi (default: dideteksi dari kode, fallback /health)
         #[arg(long)]
         health_path: Option<String>,
+
+        /// Tulis kode contoh (`contoh`) atau biarkan folder apa adanya (`kosong`).
+        /// Tanpa flag ini, ditanya sekali kalau folder belum berisi kode aplikasi
+        #[arg(long)]
+        kode: Option<String>,
     },
 
     /// Jalankan project di laptop ini: buat Dockerfile kalau belum ada, build, lalu
@@ -1436,6 +1497,7 @@ fn execute_command(
             output_dir,
             force,
             health_path,
+            kode,
         } => {
             let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
             let resolved_name = match app_name {
@@ -1584,6 +1646,14 @@ fn execute_command(
                         for f in files {
                             println!("  • File pipeline  : {}", f.display());
                         }
+                        match tawarkan_kode_contoh(&project_dir, cfg.stack, None, bisa_tanya()) {
+                            Ok(dibuat) if !dibuat.is_empty() => println!(
+                                "  • Kode contoh    : {} ditulis — ganti dengan kodemu",
+                                dibuat.join(", ")
+                            ),
+                            Ok(_) => {}
+                            Err(e) => eprintln!("{} {}", "ERROR:".red().bold(), e),
+                        }
                         println!("  • Satpam Git     : aktif ({})", hook_path.display());
                         workspace::catat_port(
                             &workspace,
@@ -1653,6 +1723,28 @@ fn execute_command(
                         println!(
                             "  • Production  : http://localhost:{production_port} (setelah promotion disetujui)"
                         );
+                        match tawarkan_kode_contoh(
+                            &output_dir,
+                            cfg.stack,
+                            kode.as_deref(),
+                            bisa_tanya(),
+                        ) {
+                            Ok(dibuat) if !dibuat.is_empty() => {
+                                println!(
+                                    "  • Kode contoh : {} ditulis — ganti dengan kodemu",
+                                    dibuat.join(", ")
+                                );
+                                println!(
+                                    "  • Pintu health: {} → {{\"status\":\"ok\"}}",
+                                    path_health
+                                );
+                            }
+                            Ok(_) => {}
+                            Err(e) => {
+                                eprintln!("{} {}", "ERROR:".red().bold(), e);
+                                return 1;
+                            }
+                        }
                         peringatkan_folder_kosong(&output_dir);
                         0
                     }
@@ -2700,6 +2792,7 @@ mod tests {
             output_dir: dir.to_path_buf(),
             force: true,
             health_path: None,
+            kode: None,
         }
     }
 
@@ -3290,5 +3383,85 @@ mod tests {
         assert_eq!(b.url, a.url);
         assert_eq!(c.url, a.url);
         assert!(parse_repo_arg("file:///etc/passwd").is_err());
+    }
+}
+
+#[cfg(test)]
+mod tes_kode_contoh_init {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn flag_menentukan_tanpa_tanya() {
+        assert_eq!(
+            putuskan_kode_contoh(Some("contoh"), true, true).unwrap(),
+            KeputusanKode::Tulis
+        );
+        assert_eq!(
+            putuskan_kode_contoh(Some("KOSONG"), true, true).unwrap(),
+            KeputusanKode::Lewati
+        );
+        assert!(putuskan_kode_contoh(Some("ngawur"), false, false).is_err());
+    }
+
+    #[test]
+    fn tanpa_flag_hanya_tanya_kalau_folder_kosong_dan_bisa_tanya() {
+        assert_eq!(
+            putuskan_kode_contoh(None, true, true).unwrap(),
+            KeputusanKode::Tanya
+        );
+        // Folder sudah berisi kode aplikasi: jangan ganggu dengan pertanyaan.
+        assert_eq!(
+            putuskan_kode_contoh(None, true, false).unwrap(),
+            KeputusanKode::Lewati
+        );
+        // Sesi non-interaktif tidak boleh menggantung menunggu jawaban.
+        assert_eq!(
+            putuskan_kode_contoh(None, false, true).unwrap(),
+            KeputusanKode::Lewati
+        );
+    }
+
+    #[test]
+    fn kode_contoh_membuat_folder_tidak_lagi_kosong() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        fs::write(tmp.path().join("Dockerfile"), "x\n").unwrap();
+        assert!(tanpa_kode_aplikasi(tmp.path()));
+
+        let dibuat =
+            tawarkan_kode_contoh(tmp.path(), TechStack::Python, Some("contoh"), false).unwrap();
+
+        assert!(dibuat.contains(&"app.py"), "dibuat: {dibuat:?}");
+        assert!(!tanpa_kode_aplikasi(tmp.path()));
+    }
+
+    #[test]
+    fn kode_contoh_tidak_menimpa_berkas_yang_sudah_ada() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        fs::write(tmp.path().join("app.py"), "kode saya\n").unwrap();
+
+        let dibuat =
+            tawarkan_kode_contoh(tmp.path(), TechStack::Python, Some("contoh"), false).unwrap();
+
+        assert!(
+            !dibuat.contains(&"app.py"),
+            "app.py tidak boleh ditulis ulang"
+        );
+        assert_eq!(
+            fs::read_to_string(tmp.path().join("app.py")).unwrap(),
+            "kode saya\n"
+        );
+    }
+
+    #[test]
+    fn kode_kosong_tidak_menulis_apa_pun() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        fs::write(tmp.path().join("Dockerfile"), "x\n").unwrap();
+
+        let dibuat =
+            tawarkan_kode_contoh(tmp.path(), TechStack::Python, Some("kosong"), true).unwrap();
+
+        assert!(dibuat.is_empty());
+        assert!(tanpa_kode_aplikasi(tmp.path()));
     }
 }

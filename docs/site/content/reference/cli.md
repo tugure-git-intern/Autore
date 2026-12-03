@@ -13,11 +13,17 @@ Binary: `autore`. Every subcommand has `--help`.
 ## Creating & connecting projects
 
 ```bash
-autore init      --app-name NAME --stack STACK --app-port PORT [--force]
+autore init      --app-name NAME --stack STACK --app-port PORT [--force] [--kode contoh|kosong]
 autore dev       [--app-name NAME] [--stack STACK] [--app-port PORT] [--port PORT] [--no-watch] [--health-path PATH]
 autore quick-start --app-name NAME --stack STACK [--kode contoh|kosong] [--org ORG] [--health-path PATH]
 autore connect   --repo OWNER/REPO [--branch BR] [--resume]
 ```
+
+`init` writes only `Dockerfile`, `Jenkinsfile`, and `.dockerignore`: no git
+repository, no GitHub repo, no Jenkins job. When the folder has no application code
+yet, it asks once whether to also write a sample app whose `/health` route already
+answers (default yes); `--kode contoh` and `--kode kosong` answer that question
+without a prompt. Existing files are never overwritten.
 
 `--no-watch` skips Compose Watch and its 2.23.0 version check: plain build + `up`,
 no hot reload. A non-zero Compose exit prints the exit code and the local test command;

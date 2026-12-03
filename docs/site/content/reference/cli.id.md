@@ -13,11 +13,17 @@ Binary: `autore`. Semua subcommand punya `--help`.
 ## Membuat & menyambungkan project
 
 ```bash
-autore init      --app-name NAME --stack STACK --app-port PORT [--force]
+autore init      --app-name NAME --stack STACK --app-port PORT [--force] [--kode contoh|kosong]
 autore dev       [--app-name NAME] [--stack STACK] [--app-port PORT] [--port PORT] [--no-watch] [--health-path PATH]
 autore quick-start --app-name NAME --stack STACK [--kode contoh|kosong] [--org ORG] [--health-path PATH]
 autore connect   --repo OWNER/REPO [--branch BR] [--resume]
 ```
+
+`init` hanya menulis `Dockerfile`, `Jenkinsfile`, dan `.dockerignore`: tanpa
+repository git, tanpa repo GitHub, tanpa job Jenkins. Kalau folder belum berisi kode
+aplikasi, ia bertanya sekali apakah sekalian dibuatkan kode contoh yang route
+`/health`-nya sudah menjawab (bawaan: ya); `--kode contoh` dan `--kode kosong`
+menjawab pertanyaan itu tanpa prompt. Berkas yang sudah ada tidak pernah ditimpa.
 
 `--no-watch` melewati Compose Watch dan pemeriksaan versi 2.23.0: build + `up` biasa,
 tanpa hot reload. Compose berhenti non-zero → Autore mencetak kode keluar dan perintah tes

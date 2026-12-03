@@ -69,6 +69,18 @@ Artinya: app yang lolos staging di `/actuator/health` akan dipromosikan dan
 di-rollback lewat `/actuator/health`, walaupun `/health` tidak pernah ada di app
 itu.
 
+### Diperiksa lebih awal, di laptop
+
+`autore dev` memeriksa endpoint yang sama setelah container naik dan mencetak satu
+baris: lulus, body salah, atau tidak menjawab. Path diambil dari `healthPath` di
+`Jenkinsfile` repo dulu, jadi laptop memeriksa apa yang akan diperiksa Jenkins.
+`2xx` dengan body yang bukan JSON `status: ok`/`UP` dilaporkan **tidak sehat**,
+bukan sebagai peringatan lain.
+
+Ini pemeriksaan kebaikan, bukan gate: `dev` tetap jalan dan exit code tidak
+berubah. Gate deploy dan kontrak promosi/rollback tetap satu-satunya yang
+menentukan rilis boleh maju atau tidak.
+
 ### Yang perlu dilihat di log job
 
 Promosi:

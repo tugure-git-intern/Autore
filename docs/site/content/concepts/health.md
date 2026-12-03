@@ -66,6 +66,18 @@ staging (health_check_url is recorded)
 So an app that passed staging on `/actuator/health` is promoted and rolled back
 through `/actuator/health`, even when `/health` never existed in that app.
 
+### Checked earlier, on the laptop
+
+`autore dev` probes the same endpoint after the container is up and prints one
+line: pass, wrong body, or no answer. The path is taken from `healthPath` in the
+repo's `Jenkinsfile` first, so the laptop checks what Jenkins will check. A `2xx`
+whose body is not JSON `status: ok`/`UP` is reported as **not healthy**, not as a
+warning about something else.
+
+This is a courtesy check, not a gate: `dev` keeps running and the exit code does
+not change. The deploy gate and the promotion/rollback contract are still the only
+things that decide whether a release moves forward.
+
 ### What to look for in the job log
 
 Promotion:

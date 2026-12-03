@@ -14,7 +14,7 @@ Binary: `autore`. Semua subcommand punya `--help`.
 
 ```bash
 autore init      --app-name NAME --stack STACK --app-port PORT [--force]
-autore dev       [--app-name NAME] [--stack STACK] [--app-port PORT] [--port PORT] [--no-watch]
+autore dev       [--app-name NAME] [--stack STACK] [--app-port PORT] [--port PORT] [--no-watch] [--health-path PATH]
 autore quick-start --app-name NAME --stack STACK [--kode contoh|kosong] [--org ORG] [--health-path PATH]
 autore connect   --repo OWNER/REPO [--branch BR] [--resume]
 ```
@@ -23,8 +23,16 @@ autore connect   --repo OWNER/REPO [--branch BR] [--resume]
 tanpa hot reload. Compose berhenti non-zero → Autore mencetak kode keluar dan perintah tes
 lokal; Autore tidak menjalankan `down`, jadi cek `docker ps` dulu sebelum menganggap app mati.
 
+Setelah container naik, `dev` memeriksa endpoint health dan mencetak **satu**
+baris: lulus, body salah, atau tidak menjawab. Path diambil dari `healthPath` di
+`Jenkinsfile` dulu, lalu deteksi dari kode, lalu `/health`; `--health-path`
+mengalahkan ketiganya. Aturannya sama dengan gate deploy — `2xx` dengan body yang
+bukan JSON `status: ok`/`UP` dihitung **tidak sehat** — jadi baris hijau di `dev`
+berarti hal yang sama dengan gate hijau di Jenkins. Pemeriksaan ini tidak pernah
+menggagalkan `dev` dan tidak menghentikan container.
+
 Semua perintah di atas menerima `--deploy-port`, `--kunci ringan|penuh`, dan
-`--wajib-review N`. `init` menambah `--output-dir` dan `--force`; `init` dan
+`--wajib-review N`. `init` menambah `--output-dir` dan `--force`; `init`, `dev`, dan
 `quick-start` menambah `--health-path` (default: dideteksi dari kode, fallback
 `/health`).
 

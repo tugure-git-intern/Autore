@@ -649,16 +649,14 @@ impl Drop for LockGuard {
 /// bukan `AlreadyExists`. Tanpa perlakuan ini, penulisan ledger paralel gagal acak di
 /// Windows padahal di Linux lulus — persis yang membuat gate CI merah sesekali.
 fn kunci_sibuk(e: &std::io::Error) -> bool {
-    if e.kind() == std::io::ErrorKind::AlreadyExists {
-        return true;
-    }
     #[cfg(windows)]
     {
-        matches!(e.raw_os_error(), Some(5) | Some(32))
+        e.kind() == std::io::ErrorKind::AlreadyExists
+            || matches!(e.raw_os_error(), Some(5) | Some(32))
     }
     #[cfg(not(windows))]
     {
-        false
+        e.kind() == std::io::ErrorKind::AlreadyExists
     }
 }
 

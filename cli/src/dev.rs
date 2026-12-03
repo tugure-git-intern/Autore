@@ -2176,7 +2176,12 @@ mod tests {
         let port = listener.local_addr().unwrap().port();
         std::thread::spawn(move || {
             std::thread::sleep(Duration::from_millis(400));
-            if let Ok((mut stream, _)) = listener.accept() {
+            // Layani SEMUA percobaan, bukan hanya yang pertama: pemeriksa mencoba
+            // berulang, dan satu percobaan yang keburu ditutup tidak boleh membuat
+            // listener hilang lalu sisanya ditolak (connection refused) — itu yang
+            // dulu membuat tes ini gagal acak saat suite berjalan paralel.
+            for koneksi in listener.incoming().take(50) {
+                let Ok(mut stream) = koneksi else { continue };
                 let mut buf = [0u8; 1024];
                 let _ = stream.read(&mut buf);
                 let _ = stream.write_all(jawaban_http("200 OK", "{\"status\":\"ok\"}").as_bytes());

@@ -3,7 +3,7 @@
 import { Loader2, Plus } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { goToLogin } from "@/lib/actions-client";
-import { STACK, namaSah, orgSah, runQuickStart, type Kode, type Stack } from "@/lib/quick-start-client";
+import { STACK, namaSah, orgSah, runQuickStart, type Stack } from "@/lib/quick-start-client";
 import { useBahasa } from "@/components/bahasa-provider";
 import { Toast, type JenisToast } from "@/components/toast";
 import { Button } from "@/components/ui/button";
@@ -28,7 +28,6 @@ export function QuickStartDialog({ onSelesai }: { onSelesai?: () => void }) {
   const [terbuka, setTerbuka] = useState(false);
   const [nama, setNama] = useState("");
   const [stack, setStack] = useState<Stack>("nodejs");
-  const [kode, setKode] = useState<Kode>("contoh");
   const [org, setOrg] = useState("");
   const [langkah, setLangkah] = useState<1 | 2>(1);
   const [konfirmasi, setKonfirmasi] = useState("");
@@ -63,7 +62,7 @@ export function QuickStartDialog({ onSelesai }: { onSelesai?: () => void }) {
   async function kirim() {
     setPending(true);
     setToast(null);
-    const hasil = await runQuickStart({ nama: namaBersih, stack, kode, org: orgBersih });
+    const hasil = await runQuickStart({ nama: namaBersih, stack, kode: "contoh", org: orgBersih });
     setPending(false);
     setToast({
       jenis: hasil.ok ? "sukses" : "gagal",
@@ -166,14 +165,7 @@ export function QuickStartDialog({ onSelesai }: { onSelesai?: () => void }) {
                 </p>
               </div>
 
-              <label className="flex items-center gap-2 text-sm text-ink">
-                <input
-                  type="checkbox"
-                  checked={kode === "contoh"}
-                  onChange={(e) => setKode(e.target.checked ? "contoh" : "kosong")}
-                />
-                {t("buat.kodeContoh")}
-              </label>
+              <p className="text-xs text-muted">{t("buat.kodeBantuan")}</p>
 
               <div className="flex justify-end gap-2">
                 <Button onClick={tutup}>{t("aksi.batal")}</Button>
@@ -207,7 +199,7 @@ export function QuickStartDialog({ onSelesai }: { onSelesai?: () => void }) {
                 </div>
                 <div className="flex gap-2">
                   <dt className="w-28 text-muted">{t("buat.labelIsiKode")}</dt>
-                  <dd className="text-ink">{t(kode === "contoh" ? "buat.kodeContohNilai" : "buat.repoKosong")}</dd>
+                  <dd className="text-ink">{t("buat.kodeContohNilai")}</dd>
                 </div>
               </dl>
 

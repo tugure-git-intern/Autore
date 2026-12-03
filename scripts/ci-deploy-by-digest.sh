@@ -62,21 +62,25 @@ IMAGE_ID=""
 ACTIVE_AFTER_ID=""
 ACTIVE_AFTER_DIGEST=""
 
-# Smoke sebenarnya: 2xx saja tidak cukup. Untuk /health, body harus JSON
-# dengan status "ok"; path lain cukup menjawab 2xx (app lama tanpa /health).
+# Smoke sebenarnya: 2xx saja tidak cukup. Path health utama harus menjawab JSON
+# dengan status "ok" atau "UP" (Spring Actuator memakai UP); tanpa HEALTH_ENDPOINT
+# (app lama) path "/" cukup menjawab 2xx.
 health_at() {
-  local port="$1" i path body
+  local port="$1" i path body utama
+  utama="${HEALTH_PATHS[0]}"
   for i in {1..10}; do
-    # /health adalah kontrak utama: kalau menjawab, body WAJIB JSON status "ok".
-    # Jangan jatuh ke path lain saat body salah, itu justru meloloskan app rusak.
-    if body="$(curl -fsS --max-time 2 "http://127.0.0.1:${port}/health" 2>/dev/null)"; then
-      if printf '%s' "$body" | python3 -c 'import json, sys; sys.exit(0 if json.load(sys.stdin).get("status") == "ok" else 1)' 2>/dev/null; then
+    # Path health utama (dari Jenkinsfile) adalah kontrak: kalau menjawab, body
+    # WAJIB JSON status "ok"/"UP". Jangan jatuh ke path lain saat body salah, itu
+    # justru meloloskan app rusak.
+    if body="$(curl -fsS --max-time 2 "http://127.0.0.1:${port}${utama}" 2>/dev/null)"; then
+      # Tanpa HEALTH_ENDPOINT (app lama) path utamanya "/": cukup 2xx.
+      [[ "$utama" == "/" ]] && return 0
+      if printf '%s' "$body" | python3 -c 'import json, sys; sys.exit(0 if str(json.load(sys.stdin).get("status", "")).lower() in ("ok", "up") else 1)' 2>/dev/null; then
         return 0
       fi
     else
-      # App lama tanpa /health: cukup 2xx di path yang disepakati.
-      for path in "${HEALTH_PATHS[@]}"; do
-        [[ "$path" == "/health" ]] && continue
+      # Path cadangan hanya dipakai kalau path utama tidak menjawab sama sekali.
+      for path in "${HEALTH_PATHS[@]:1}"; do
         curl -fsS --max-time 2 "http://127.0.0.1:${port}${path}" >/dev/null 2>&1 && return 0
       done
     fi

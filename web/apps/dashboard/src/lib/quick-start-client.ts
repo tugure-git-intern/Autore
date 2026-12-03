@@ -8,6 +8,7 @@ import { firstLine } from "./actions-client";
 
 export const STACK = ["python", "nodejs", "java", "go"] as const;
 export type Stack = (typeof STACK)[number];
+/** Kontrak API tetap dua nilai; dashboard selalu mengirim "contoh" (repo kosong = build pertama gagal). */
 export type Kode = "contoh" | "kosong";
 
 /** Cermin `validate_app_name` CLI: huruf kecil/angka di awal, 1-63 karakter. */

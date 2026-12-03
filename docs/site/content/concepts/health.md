@@ -7,23 +7,33 @@ deploy stops at gate 10 — not "yellow, then skipped".
 
 | Item | Value |
 |---|---|
-| Path | `/health` |
+| Path | configurable, default `/health` (see below) |
 | Method | `GET` |
-| Body | JSON `{"status":"ok"}` |
+| Body | JSON `{"status":"ok"}` or `{"status":"UP"}` (case-insensitive) |
 | Status | `200` |
 | Content-Type | `application/json` |
 | Port | the stack's internal port (`--app-port`), not the host port |
 
-A `200` with any other body is rejected: the body must be exactly
-`{"status":"ok"}`. The app must listen on `0.0.0.0`, not only on `127.0.0.1` — the
+A `200` with any other body is rejected — `DOWN`, `OUT_OF_SERVICE`, or no JSON at
+all fails the gate. The app must listen on `0.0.0.0`, not only on `127.0.0.1` — the
 probe reaches it through the container's network.
+
+## The path
+
+`init`, `quick-start`, and `connect` read the code and pick the first path the app
+already serves, in this order: `/actuator/health`, `/healthz`, `/health`, `/ping`.
+The chosen path is written into the generated `Jenkinsfile` as `healthPath`, and
+the deploy gate probes exactly that path — so a Spring Boot app with Actuator does
+not need an extra `/health` mapping. Override the detection with
+`--health-path /status/live` on `init` or `quick-start`; `connect` always follows
+the cloned repo. With no match, the default is `/health`.
 
 ## When it is checked
 
 Two places, and both must pass:
 
 1. **Gate 10** — after the container comes up from the verified digest, the
-   pipeline calls `/health` until it answers. If it never answers, the deploy fails
+   pipeline calls the app's health path until it answers. If it never answers, the deploy fails
    and the container is cleaned up.
 2. **Watchdog** — while production is live, the same probe repeats every minute.
    After `AUTORE_WATCHDOG_AMBANG` consecutive failures (default 3), the release is
@@ -164,8 +174,9 @@ server. Default internal ports: Python `8000`, Node.js `3000`, Java `8080`, Go
     ```
 
 !!! note "Spring Boot Actuator"
-    `/actuator/health` answers `{"status":"UP"}` at a different path, so it does not
-    satisfy the contract. Add the `/health` mapping above.
+    Already covered: Autore detects `/actuator/health` and accepts its
+    `{"status":"UP"}` body. Keep `management.endpoint.health.show-details` as you
+    like — only `status` is read.
 
 ### Verify manually
 
@@ -186,10 +197,12 @@ Expected: `HTTP/1.1 200`, `Content-Type: application/json`, and a body of exactl
 `autore init`, `dev`, `quick-start`, and `connect` detect this and print:
 
 ```text
-PERINGATAN_HEALTH: Repo ini belum punya endpoint /health. Deploy akan gagal di
-tahap 10 sampai aplikasi menjawab /health dengan JSON {"status":"ok"} di port
-bawaan stack.
+PERINGATAN_HEALTH: Repo ini belum punya endpoint health yang dikenal Autore
+(/actuator/health, /healthz, /health, /ping). ...
 ```
+
+Autore prints the detected path when it is not `/health`, so you can confirm what
+the gate will probe before pushing.
 
 The dashboard shows it as a warning, not an error — the repo can still be
 registered, it just cannot deploy yet.

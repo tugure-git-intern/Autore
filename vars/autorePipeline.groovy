@@ -27,7 +27,9 @@ def call(Map config = [:]) {
     // Pipeline Autore sendiri memanggil `autorePipeline()` tanpa argumen; tanpa
     // penjaga ini ia akan mengaku sebagai aplikasi dan menggembungkan registry.
     def appReported = config.appName ?: ''
-    def healthEndpoint = releaseEnvironment ? '/health' : ''
+    // Path health milik aplikasi (Jenkinsfile mengirim healthPath). Default /health
+    // supaya repo lama tetap jalan; app Spring bisa memakai /actuator/health.
+    def healthEndpoint = releaseEnvironment ? (config.healthPath ?: '/health') : ''
 
     // Kutip satu argumen shell dengan aman: author/pesan commit bisa berisi spasi, <, >, dan apostrof.
     def q = { String v -> "'" + (v ?: '').replace("'", "'\\''") + "'" }

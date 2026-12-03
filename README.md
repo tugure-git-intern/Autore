@@ -109,11 +109,41 @@ The authoritative CI/CD pipeline definition is maintained in the administrative 
 | 9 | **Push to Nexus & Verify Remote Digest** | Uploads the image to the private Nexus repository under the `ALLOW_ONCE` immutability policy (tag overwrite refused), then verifies the digest that actually landed remotely and records it in `.verified-image-digest`. |
 | 10 | **Deploy by Verified Digest** | Deploys containers strictly referencing `@sha256:<digest>` verified in Stage 9, preventing image spoofing. |
 
-### The `/health` requirement (Stage 10)
+### The health requirement (Stage 10)
 
-Stage 10 starts the new container and probes `http://127.0.0.1:<port>/health` before switching traffic to it. The endpoint must answer HTTP 200 with the JSON body `{"status":"ok"}`; a 200 with any other body is rejected, and there is no fallback to `/`. The port is the stack default (Python 8000, Node.js 3000, Java 8080, Go 8080).
+Stage 10 starts the new container and probes the app's health endpoint before switching traffic to it. The endpoint must answer HTTP 200 with the JSON body `{"status":"ok"}`; a 200 with any other body is rejected. The port is the stack default (Python 8000, Node.js 3000, Java 8080, Go 8080).
 
-`init`, `quick-start`, and `connect` print a warning up front when the repository has no `/health` endpoint, so the failure is known before the build runs. For a working reference, generate the sample app (`--kode contoh`) — it already answers `/health` on the stack default port. To check an app manually: `curl -i http://127.0.0.1:<port>/health`.
+**The path is configurable per app.** `init`, `quick-start`, and `connect` detect it from the code — `/actuator/health`, `/healthz`, `/health`, `/ping`, in that priority — and write `healthPath` into the generated `Jenkinsfile`; `--health-path` overrides the detection. Default is `/health`. A Spring Boot app that already exposes `/actuator/health` therefore needs no extra code, and the deploy gate checks the same path the CLI found (no more "warning passed, deploy failed").
+
+If the app has no health route yet, add one — three lines in most frameworks:
+
+```js
+// Node.js / Express
+app.get("/health", (_req, res) => res.json({ status: "ok" }));
+```
+
+```python
+# Python / FastAPI
+@app.get("/health")
+def health():
+    return {"status": "ok"}
+```
+
+```java
+// Java / Spring Boot
+@GetMapping("/health")
+Map<String, String> health() { return Map.of("status", "ok"); }
+```
+
+```go
+// Go (net/http)
+http.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
+    w.Header().Set("Content-Type", "application/json")
+    io.WriteString(w, `{"status":"ok"}`)
+})
+```
+
+The sample app (`--kode contoh`) already answers `/health`. When no health route is found, `init`/`quick-start`/`connect` print a warning up front, so the failure is known before the build runs. To check an app manually: `curl -i http://127.0.0.1:<port>/health`.
 
 ---
 
@@ -221,11 +251,11 @@ Access the dashboard at `http://localhost:9120` (or through your assigned host/T
 | `autore runs` | — | Retrieves 7-day Jenkins pipeline run history. |
 | `autore active` | — | Lists actively running or queued pipeline jobs. |
 | `autore deploy` | `dep` | Registers application project to Jenkins CI/CD and triggers automated build. |
-| `autore quick-start` | `qs` | 1-Click workflow: scaffolds code, creates GitHub repository, configures Jenkins, runs the build, then locks the branch. Repository creation is idempotent: an existing repository is detected with a `GET` before any `POST`, so re-running a finished quick-start never attempts to create it twice. When GitHub does refuse, the message distinguishes a *secondary rate limit* from a genuine token permission problem. `--org <name>` creates the repository inside a GitHub organization (`POST /orgs/{org}/repos`); without it the repo lands in the token owner's account, unless `org_default` in `~/.config/autore/kebijakan.conf` names one for office accounts. Flags: `--kunci <ringan\|penuh>`, `--wajib-review <0-6>`. |
-| `autore connect` | `sambung` | Onboards an existing GitHub repository: clones it, adds `Dockerfile`/`Jenkinsfile` only when missing (existing ones are kept), commits and pushes, registers the Jenkins job, triggers the first build, then locks the branch. Flags: `--repo` (required; `owner/repo`, `github.com/owner/repo`, or the full URL), `--branch` (default `main`), `--app-name` (default: repo name), `--stack` (default: detected from repo contents), `--app-port`, `--deploy-port`, `--path`, `--kunci`, `--wajib-review`, `--resume` (reuse an existing checkout only when its `origin` and branch match the request — for reruns after a push where Jenkins failed). |
+| `autore quick-start` | `qs` | 1-Click workflow: scaffolds code, creates GitHub repository, configures Jenkins, runs the build, then locks the branch. Repository creation is idempotent: an existing repository is detected with a `GET` before any `POST`, so re-running a finished quick-start never attempts to create it twice. When GitHub does refuse, the message distinguishes a *secondary rate limit* from a genuine token permission problem. `--org <name>` creates the repository inside a GitHub organization (`POST /orgs/{org}/repos`); without it the repo lands in the token owner's account, unless `org_default` in `~/.config/autore/kebijakan.conf` names one for office accounts. Flags: `--kunci <ringan\|penuh>`, `--wajib-review <0-6>`, `--health-path <path>` (default: detected from code, fallback `/health`). |
+| `autore connect` | `sambung` | Onboards an existing GitHub repository: clones it, adds `Dockerfile`/`Jenkinsfile` only when missing (existing ones are kept), commits and pushes, registers the Jenkins job, triggers the first build, then locks the branch. Flags: `--repo` (required; `owner/repo`, `github.com/owner/repo`, or the full URL), `--branch` (default `main`), `--app-name` (default: repo name), `--stack` (default: detected from repo contents), `--app-port`, `--deploy-port`, `--path`, `--kunci`, `--wajib-review`, `--resume` (reuse an existing checkout only when its `origin` and branch match the request — for reruns after a push where Jenkins failed). The health path is detected from the cloned repo, so existing `/actuator/health` apps need no change. |
 | `autore kunci-repo` | `kunci` | Locks an existing repository without cloning, pushing or building: resolves the token owner, reads the default branch from GitHub when `--branch` is omitted, then applies branch protection + secret scanning. Only ever tightens — a repo already in `penuh` is never downgraded to `ringan`. Flags: `--repo` (required), `--branch`, `--kunci`, `--wajib-review`. |
 | `autore hapus-app` | — | Removes an application from the server: its container, Jenkins jobs (`<app>`, `<app>-rollback`, `<app>-promote`), `registry.tsv` row, `environments.json` entry, and app folder. Requires `--konfirmasi <nama>` typed exactly like the app name. The GitHub repository is **not** touched, but the Jenkins build history is lost together with the job. |
-| `autore init` | `in` | Generates standardized `Dockerfile`, `Jenkinsfile`, and `.dockerignore` for python, nodejs, java, or go. In non-TTY runs, omitted app name defaults to the folder name, stack is detected from project files, and app port defaults to the stack port. If stack cannot be detected, specify `--stack`. |
+| `autore init` | `in` | Generates standardized `Dockerfile`, `Jenkinsfile`, and `.dockerignore` for python, nodejs, java, or go. In non-TTY runs, omitted app name defaults to the folder name, stack is detected from project files, and app port defaults to the stack port. If stack cannot be detected, specify `--stack`. `--health-path` overrides the auto-detected health route (default `/health`). |
 | `autore dev` | — | Runs the current folder locally without GitHub or Jenkins: watches project changes with Docker Compose 2.23.0+. Python/Node ordinary edits sync and restart without rebuilding; dependency/Dockerfile changes rebuild; Java/Go changes rebuild the project. The first image build may take minutes. `Ctrl+C` stops this run and removes its Compose resources. Leftover `autore-dev-<app>-<pid>` projects from this folder whose PID is already dead (terminal closed by force) are removed before starting; projects of live runs are left alone. Writes `Dockerfile`/`.dockerignore` only when missing. On a non-zero Compose exit, prints the exit code and the local test command to check; it does not run `docker compose down`, so check `docker ps` before assuming the app stopped. Flags: `--app-name` (default: folder name), `--project-name` (default: `autore-dev-<app-name>-<pid>`; shown in startup output), `--stack` (default: detected from folder contents), `--app-port` (default: stack port), `--port` (default: first free port in 8300-8400), `--no-watch` (skip Compose Watch and its 2.23.0 version check; plain build + `up`, no hot reload). |
 | `autore doctor` | `doc` | Diagnoses health of Runner, Docker daemon, Java runtime, and Jenkins connection. |
 | `autore scan` | — | Pre-build security scan: Static Byte Guard + Gitleaks + Trivy. Supports `--no-docker` fast mode. |

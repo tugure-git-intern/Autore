@@ -53,6 +53,69 @@ closed when it is missing. Two consequences worth knowing:
   staging deployment recorded no health URL keep the legacy `/health` probe; if
   even that does not answer, the promotion fails instead of slipping through.
 
+## Proof and how it is used in production
+
+The health path follows one chain and is never guessed again at each stage:
+
+```text
+staging (health_check_url is recorded)
+   └─ promote  → path is taken from that release's staging deployment
+        └─ rollback → path is taken from the deployment being rolled back to
+```
+
+So an app that passed staging on `/actuator/health` is promoted and rolled back
+through `/actuator/health`, even when `/health` never existed in that app.
+
+### What to look for in the job log
+
+Promotion:
+
+```text
+Memeriksa health kandidat pada http://127.0.0.1:8415/actuator/health...
+Verifikasi akhir port 8315/actuator/health...
+SUKSES: deployment <app>-production-<n> berjalan dari ...@sha256:...
+```
+
+Rollback:
+
+```text
+Mode rollback: mengembalikan port 8315 ke ...@sha256:... (digantikan: <active deployment>)
+SUKSES: rollback <app>-production-<n> aktif di port 8315 dari ...@sha256:...
+```
+
+The job summary also prints `Health: /actuator/health`. If that line points at the
+wrong path, the path from the deployment was not readable — inspect that
+deployment's `health_check_url` instead of patching it with the default.
+
+### Verified end to end
+
+This contract was proven with a Spring app that deliberately only serves
+`/actuator/health` and answers `404` on `/`:
+
+- production promotion succeeded, and `Health:` in the log pointed at
+  `/actuator/health`;
+- production rollback returned the active port to the target digest, and the
+  image running afterwards was the target digest — not whatever digest happened
+  to still be around;
+- `curl /actuator/health` answered `200 {"status":"UP"}` while `curl /` answered
+  `404`, so the deploy cannot have passed because of the front page.
+
+### Rollback is not fail-safe
+
+Promotion runs a candidate on a separate port, so an unhealthy candidate never
+touches production. Rollback does not work that way: the active container is
+stopped and replaced first, and only then is health checked. If the target image
+turns out to be unhealthy, the production port can be left empty and needs manual
+intervention.
+
+Before a production rollback:
+
+- make sure the target image still exists in the registry (the target deployment
+  is still recorded as healthy in the ledger);
+- have a manual way back ready: the digest of the deployment that is active now;
+- do not treat rollback as a fix for an app whose dependency (DB, cache) is
+  broken — the target will fail its health check too.
+
 ## Add it to an existing repo
 
 Pick the snippet for your stack and put it in the file that starts your HTTP

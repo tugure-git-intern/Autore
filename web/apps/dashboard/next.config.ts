@@ -38,6 +38,7 @@ const nextConfig: NextConfig = {
   transpilePackages: ["@autore/contracts"],
   async rewrites() {
     return [
+      { source: "/api/version", destination: `${API_ASAL}/api/version` },
       { source: "/api/status", destination: `${API_ASAL}/api/status` },
       { source: "/api/runs", destination: `${API_ASAL}/api/runs` },
       { source: "/api/active", destination: `${API_ASAL}/api/active` },

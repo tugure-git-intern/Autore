@@ -12,6 +12,15 @@ async function rewrites() {
 }
 
 describe("rewrites /api ke unit Hono", () => {
+  it("meneruskan /api/version ke API loopback", async () => {
+    // Tanpa entri ini sidebar jatuh ke angka build dan menampilkan "(build)",
+    // walau binary yang terpasang sudah versi baru.
+    expect(await rewrites()).toContainEqual({
+      source: "/api/version",
+      destination: "http://127.0.0.1:9121/api/version",
+    });
+  });
+
   it("meneruskan /api/sbom/:app ke API loopback", async () => {
     const daftar = await rewrites();
 
@@ -41,6 +50,7 @@ describe("rewrites /api ke unit Hono", () => {
 
     expect(sumber).toEqual(
       expect.arrayContaining([
+        "/api/version",
         "/api/status",
         "/api/runs",
         "/api/active",

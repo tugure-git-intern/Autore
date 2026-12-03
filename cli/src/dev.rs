@@ -1050,10 +1050,29 @@ fn run_compose_watch_with(
         &["up", "--build", "--watch", "--remove-orphans"]
     };
     let up_args = compose_watch_args(&project_id, project_dir, compose_file.path(), up);
-    match run(&up_args, project_dir, compose_file.path())? {
+    let mut hasil = run(&up_args, project_dir, compose_file.path())?;
+    // Mode `--watch` yang berhenti dengan kode 0 tanpa Ctrl+C bukan "selesai normal":
+    // pemantau berkas mati sendiri (di Windows kerap `context canceled`) setelah
+    // container lama terlanjur dimatikan (exit 137). Tinggalkan pengguna dengan
+    // aplikasi mati? Tidak — lanjutkan sekali tanpa pemantau.
+    let mut tanpa_pemantau = no_watch;
+    if !no_watch {
+        if let ComposeRunResult::Exited(0) = &hasil {
+            eprintln!("{}", pesan_pemantau_berhenti(&project_id));
+            tanpa_pemantau = true;
+            let lanjut = compose_watch_args(
+                &project_id,
+                project_dir,
+                compose_file.path(),
+                &["up", "--build", "--remove-orphans"],
+            );
+            hasil = run(&lanjut, project_dir, compose_file.path())?;
+        }
+    }
+    match hasil {
         ComposeRunResult::Exited(code) => {
             compose_file.cleanup()?;
-            if let Some(pesan) = ringkasan_keluar(stack, &project_id, code, no_watch) {
+            if let Some(pesan) = ringkasan_keluar(stack, &project_id, code, tanpa_pemantau) {
                 eprintln!("{pesan}");
             }
             Ok(code)
@@ -1073,6 +1092,24 @@ fn run_compose_watch_with(
             Ok(130)
         }
     }
+}
+
+/// Pesan saat `docker compose up --watch` berhenti sendiri dengan kode 0.
+///
+/// Kode 0 dari Compose tidak berarti "selesai baik-baik": pemantau berkas bisa
+/// mati di tengah jalan (di Windows Docker Desktop kerap menjawab
+/// `context canceled`), dan container lama sudah terlanjur dimatikan sehingga
+/// muncul `app-1 exited with code 137`. Pengguna perlu tahu bahwa 137 itu bukan
+/// aplikasinya crash, dan bahwa Autore melanjutkan tanpa pemantau.
+fn pesan_pemantau_berhenti(project_id: &str) -> String {
+    format!(
+        "autore dev: pemantau berkas berhenti sendiri (kode 0), bukan aplikasimu yang selesai.\n  \
+         • `exited with code 137` di atas = container lama dimatikan saat mau restart; wajar di mode watch.\n  \
+         • penyebab umum: Docker Desktop tersendat (di Windows sering `context canceled`).\n  \
+         • Autore lanjut sekali tanpa pemantau supaya aplikasi tetap hidup.\n  \
+         • mulai berikutnya: `autore dev --no-watch` (ubah kode = Ctrl+C lalu jalankan lagi)\n  \
+         • project : {project_id}"
+    )
 }
 
 fn ringkasan_keluar(
@@ -1315,6 +1352,122 @@ mod tests {
 
         assert!(error.contains("8301"), "{error}");
         assert!(!compose_called.get());
+    }
+
+    fn opsi_watch(no_watch: bool) -> ComposeWatchOptions {
+        ComposeWatchOptions {
+            stack: TechStack::Python,
+            app_port: 8000,
+            requested_port: Some(8301),
+            app_name: "watch-project".to_string(),
+            project_name: None,
+            no_watch,
+            health_path: None,
+        }
+    }
+
+    #[test]
+    fn pemantau_mati_kode_0_lanjut_sekali_tanpa_pemantau() {
+        let project = tempfile::tempdir().unwrap();
+        let calls = std::cell::RefCell::new(Vec::new());
+        let code = run_compose_watch_with(
+            project.path(),
+            opsi_watch(false),
+            || Ok(()),
+            || {},
+            || Ok(Vec::new()),
+            |_| true,
+            |args, _, file| {
+                assert!(file.is_file());
+                calls.borrow_mut().push(args.to_vec());
+                if calls.borrow().len() == 1 {
+                    // pemantau berkas mati sendiri: Compose keluar dengan kode 0
+                    Ok(ComposeRunResult::Exited(0))
+                } else {
+                    Ok(ComposeRunResult::Interrupted)
+                }
+            },
+        )
+        .unwrap();
+
+        assert_eq!(code, 130, "Ctrl+C pada putaran kedua tetap dilaporkan 130");
+        let calls = calls.into_inner();
+        // putaran 1: up --watch, putaran 2: up tanpa pemantau, lalu `down` saat Ctrl+C
+        assert_eq!(
+            calls.len(),
+            3,
+            "pemantau mati harus memicu tepat satu putaran tanpa pemantau, lalu down: {calls:?}"
+        );
+        assert!(
+            calls[0].iter().any(|arg| arg == "--watch"),
+            "putaran pertama memakai pemantau: {:?}",
+            calls[0]
+        );
+        assert!(
+            !calls[1].iter().any(|arg| arg == "--watch"),
+            "putaran kedua tidak boleh memakai pemantau: {:?}",
+            calls[1]
+        );
+        assert_eq!(calls[1][7], "up");
+        assert_eq!(calls[1][8..], ["--build", "--remove-orphans"]);
+        assert_eq!(calls[2][7], "down", "Ctrl+C tetap membersihkan project");
+    }
+
+    #[test]
+    fn pemantau_mati_lalu_putaran_tanpa_pemantau_kode_0_tetap_dilaporkan() {
+        let project = tempfile::tempdir().unwrap();
+        let calls = std::cell::RefCell::new(Vec::new());
+        let code = run_compose_watch_with(
+            project.path(),
+            opsi_watch(false),
+            || Ok(()),
+            || {},
+            || Ok(Vec::new()),
+            |_| true,
+            |args, _, _| {
+                calls.borrow_mut().push(args.to_vec());
+                Ok(ComposeRunResult::Exited(0))
+            },
+        )
+        .unwrap();
+
+        assert_eq!(code, 0);
+        assert_eq!(
+            calls.borrow().len(),
+            2,
+            "jatuh ke mode tanpa pemantau tidak boleh berulang tanpa batas"
+        );
+    }
+
+    #[test]
+    fn tanpa_pemantau_kode_0_tidak_dijalankan_dua_kali() {
+        let project = tempfile::tempdir().unwrap();
+        let calls = std::cell::RefCell::new(Vec::new());
+        let code = run_compose_watch_with(
+            project.path(),
+            opsi_watch(true),
+            || Ok(()),
+            || {},
+            || Ok(Vec::new()),
+            |_| true,
+            |args, _, _| {
+                calls.borrow_mut().push(args.to_vec());
+                Ok(ComposeRunResult::Exited(0))
+            },
+        )
+        .unwrap();
+
+        assert_eq!(code, 0);
+        assert_eq!(calls.borrow().len(), 1, "mode tanpa pemantau tidak diulang");
+    }
+
+    #[test]
+    fn pesan_pemantau_berhenti_menjelaskan_137_dan_jalan_keluar() {
+        let pesan = pesan_pemantau_berhenti("autore-dev-a-1");
+        assert!(pesan.contains("137"), "{pesan}");
+        assert!(pesan.contains("autore dev --no-watch"), "{pesan}");
+        assert!(pesan.contains("autore-dev-a-1"), "{pesan}");
+        assert!(pesan.contains("context canceled"), "{pesan}");
     }
 
     #[test]

@@ -35,6 +35,12 @@ kodenya bisa dikompilasi.
 tanpa hot reload. Compose berhenti non-zero → Autore mencetak kode keluar dan perintah tes
 lokal; Autore tidak menjalankan `down`, jadi cek `docker ps` dulu sebelum menganggap app mati.
 
+Kalau Compose Watch mati sendiri (kode keluar 0 tanpa Ctrl+C — di Windows Docker Desktop
+kerap menjawab `context canceled` setelah `app-1 exited with code 137`), `dev` memberi tahu
+dan lanjut **sekali** tanpa pemantau, bukan meninggalkanmu dengan container mati. Angka
+`137` itu container lama yang dimatikan untuk restart, bukan aplikasimu crash. Sesi
+berikutnya mulai dengan `--no-watch`.
+
 Setelah container naik, `dev` memeriksa endpoint health dan mencetak **satu**
 baris: lulus, body salah, atau tidak menjawab. Path diambil dari `healthPath` di
 `Jenkinsfile` dulu, lalu deteksi dari kode, lalu `/health`; `--health-path`

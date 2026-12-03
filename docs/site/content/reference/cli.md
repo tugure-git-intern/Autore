@@ -34,6 +34,12 @@ it if you prefer your own tests: the build then only verifies that the code comp
 no hot reload. A non-zero Compose exit prints the exit code and the local test command;
 Autore does not run `down`, so check `docker ps` before assuming the app stopped.
 
+If Compose Watch dies on its own (exit code 0 without Ctrl+C — on Windows Docker
+Desktop often answers `context canceled` after `app-1 exited with code 137`), `dev`
+says so and continues **once** without the watcher instead of leaving you with a dead
+container. That `137` is the old container being killed for a restart, not your
+application crashing. Start the next session with `--no-watch`.
+
 Once the container is up, `dev` probes the health endpoint and prints **one**
 line: pass, wrong body, or no answer. The path comes from `healthPath` in your
 `Jenkinsfile` first, then detection from the code, then `/health`; `--health-path`

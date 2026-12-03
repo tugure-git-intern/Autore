@@ -444,7 +444,11 @@ pub fn generate_project_files_dengan_health(
 /// Kode contoh minimal yang langsung bisa dibuka (endpoint `/` + `/health`).
 /// Isinya sama dengan yang dipakai sandbox, jadi satu sumber kebenaran.
 pub const CONTOH_APP_PY: &str = include_str!("../../sandbox/dummy-app/app.py");
-pub const CONTOH_TEST_PY: &str = include_str!("../../sandbox/dummy-app/test_app.py");
+// Contoh tes untuk developer: mengetuk aplikasi dari luar (HTTP), bukan
+// mengimpor isi `app.py`. Dengan begitu contoh ini tetap hijau walau developer
+// menulis ulang aplikasinya — satu-satunya hal yang diuji adalah kontrak yang
+// juga dipakai gate deploy: `python app.py` jalan dan `/health` menjawab ok.
+pub const CONTOH_TEST_PY: &str = include_str!("../../sandbox/contoh-kontrak/test_app.py");
 
 /// Contoh Node.js juga datang dari sandbox supaya tidak ada dua versi contoh.
 /// `package.json`-nya memakai `npm start` + `npm test` (`node --test`), jadi
@@ -682,6 +686,22 @@ mod tests {
         assert_eq!(
             fs::read_to_string(dir.join("app.py")).unwrap(),
             "punya saya"
+        );
+    }
+
+    #[test]
+    fn tes_contoh_tidak_menempel_ke_isi_kode_aplikasi() {
+        // Jebakan lama: `from app import make_server` membuat build gagal begitu
+        // developer menulis ulang app.py — padahal aplikasinya benar. Contoh tes
+        // harus mengetuk dari luar, seperti gate deploy.
+        let isi = CONTOH_TEST_PY;
+        assert!(
+            !isi.contains("from app import") && !isi.contains("import app"),
+            "tes contoh tidak boleh mengimpor isi app.py:\n{isi}"
+        );
+        assert!(
+            isi.contains("subprocess") && isi.contains("/health"),
+            "tes contoh harus menjalankan aplikasi lalu mengetuk /health"
         );
     }
 

@@ -25,6 +25,11 @@ yet, it asks once whether to also write a sample app whose `/health` route alrea
 answers (default yes); `--kode contoh` and `--kode kosong` answer that question
 without a prompt. Existing files are never overwritten.
 
+The sample also writes `test_app.py`. It starts `python app.py` and taps `/health`
+over HTTP instead of importing the app's internals, so it keeps passing after you
+rewrite the application — it checks the same contract the deploy gate checks. Delete
+it if you prefer your own tests: the build then only verifies that the code compiles.
+
 `--no-watch` skips Compose Watch and its 2.23.0 version check: plain build + `up`,
 no hot reload. A non-zero Compose exit prints the exit code and the local test command;
 Autore does not run `down`, so check `docker ps` before assuming the app stopped.

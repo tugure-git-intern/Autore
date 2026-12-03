@@ -25,6 +25,12 @@ aplikasi, ia bertanya sekali apakah sekalian dibuatkan kode contoh yang route
 `/health`-nya sudah menjawab (bawaan: ya); `--kode contoh` dan `--kode kosong`
 menjawab pertanyaan itu tanpa prompt. Berkas yang sudah ada tidak pernah ditimpa.
 
+Kode contoh juga menulis `test_app.py`. Tes itu menjalankan `python app.py` lalu
+mengetuk `/health` lewat HTTP, bukan mengimpor isi kode aplikasi — jadi tetap hijau
+walau aplikasinya kamu tulis ulang, karena yang diuji sama dengan yang diperiksa
+gate deploy. Hapus saja kalau kamu mau tes sendiri: build lalu hanya memastikan
+kodenya bisa dikompilasi.
+
 `--no-watch` melewati Compose Watch dan pemeriksaan versi 2.23.0: build + `up` biasa,
 tanpa hot reload. Compose berhenti non-zero → Autore mencetak kode keluar dan perintah tes
 lokal; Autore tidak menjalankan `down`, jadi cek `docker ps` dulu sebelum menganggap app mati.

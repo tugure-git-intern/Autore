@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
 import type { ApiStatusResponse } from "@/lib/contracts";
+import { fetchVersiCli } from "@/lib/versi-client";
 import { useCurrentUser, useStatus } from "./app-shell";
 import type { KunciTerjemah } from "@/lib/i18n";
 import { useBahasa } from "./bahasa-provider";
@@ -16,6 +18,39 @@ import { isActiveHref, navItemsUntuk } from "./nav-items";
  */
 export function versiAutore(): string {
   return process.env.NEXT_PUBLIC_APP_VERSION || "v0.0.0-dev";
+}
+
+export type SumberVersi = "api" | "build" | "memuat";
+
+/**
+ * Angka versi di footer: tanya API dulu (versi biner yang sedang terpasang),
+ * jatuh ke angka build kalau API tak menjawab. `autore update` tidak menyentuh
+ * dashboard, jadi angka build bisa basi — karena itu sumbernya ikut dibawa dan
+ * UI menandainya, bukan menampilkan angka lama seolah-olah versi sekarang.
+ */
+export function useVersiCli(): { versi: string; sumber: SumberVersi } {
+  const [hasil, setHasil] = useState<{ versi: string; sumber: SumberVersi }>({
+    versi: versiAutore(),
+    sumber: "memuat",
+  });
+
+  useEffect(() => {
+    const ctrl = new AbortController();
+    let hidup = true;
+    fetchVersiCli(ctrl.signal)
+      .then((jawaban) => {
+        if (hidup) setHasil({ versi: jawaban.data.cli, sumber: "api" });
+      })
+      .catch(() => {
+        if (hidup) setHasil({ versi: versiAutore(), sumber: "build" });
+      });
+    return () => {
+      hidup = false;
+      ctrl.abort();
+    };
+  }, []);
+
+  return hasil;
 }
 
 export type ToneServer = "green" | "amber" | "red" | "neutral";
@@ -58,6 +93,7 @@ export function Sidebar({ terbuka }: { terbuka: boolean }) {
   // hidup di dalam AppShell yang sudah memegang user.
   const { role } = useCurrentUser();
   const { t } = useBahasa();
+  const { versi, sumber } = useVersiCli();
   const menu = navItemsUntuk(role);
   const { tone, label, pulse } = indikatorServer({ state, failed, loading });
 
@@ -132,8 +168,17 @@ export function Sidebar({ terbuka }: { terbuka: boolean }) {
           />
           <span className="text-sm font-medium text-gray-900 dark:text-white">{t(label)}</span>
         </div>
-        <span className="font-mono text-xs text-gray-600 dark:text-gray-400">
-          {versiAutore()}
+        <span
+          data-testid="versi-cli"
+          data-sumber={sumber}
+          title={
+            sumber === "build"
+              ? "API tidak menjawab — angka ini dari build dashboard terakhir"
+              : undefined
+          }
+          className="font-mono text-xs text-gray-600 dark:text-gray-400"
+        >
+          {sumber === "build" ? `${versi} (build)` : versi}
         </span>
       </div>
     </aside>

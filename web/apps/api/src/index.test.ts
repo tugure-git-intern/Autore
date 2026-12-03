@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { mkdtemp, mkdir } from "node:fs/promises";
+import { chmod, mkdtemp, mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { encode } from "@auth/core/jwt";
@@ -303,6 +303,61 @@ describe("GET /api/active", () => {
     expect(body.stale).toBe(true);
     expect(body.data.active).toEqual([]);
     expect(body.data.counts).toEqual({ running: 0, queued: 0 });
+  });
+});
+
+describe("GET /api/version", () => {
+  /** Biner palsu: tes tidak boleh bergantung pada `autore` yang terpasang di mesin. */
+  async function binerPalsu(keluaran: string) {
+    const dir = await mkdtemp(join(tmpdir(), "autore-versi-"));
+    const bin = join(dir, "autore-palsu");
+    await writeFile(bin, `#!/bin/sh\necho '${keluaran}'\n`);
+    await chmod(bin, 0o755);
+    return bin;
+  }
+
+  async function denganBin(bin: string, jalankan: () => Promise<void>) {
+    const asli = process.env.AUTORE_BIN;
+    process.env.AUTORE_BIN = bin;
+    try {
+      await jalankan();
+    } finally {
+      if (asli === undefined) delete process.env.AUTORE_BIN;
+      else process.env.AUTORE_BIN = asli;
+    }
+  }
+
+  it("menjawab versi dari biner yang benar-benar terpasang", async () => {
+    const bin = await binerPalsu("autore 9.9.9");
+
+    await denganBin(bin, async () => {
+      const app = await testApp();
+      const response = await app.request("http://localhost/api/version");
+
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ data: { cli: "v9.9.9" }, stale: false });
+    });
+  });
+
+  it("503 saat biner tidak bisa dijalankan dan belum ada simpanan", async () => {
+    await denganBin("/tidak/ada/autore", async () => {
+      const app = await testApp();
+      const response = await app.request("http://localhost/api/version");
+
+      expect(response.status).toBe(503);
+      expect(await response.json()).toEqual({ error: "Autore version unavailable" });
+    });
+  });
+
+  it("tidak butuh sesi: halaman read-only tetap bisa membaca versi", async () => {
+    const bin = await binerPalsu("autore 9.9.9");
+
+    await denganBin(bin, async () => {
+      const app = await testApp();
+      const response = await app.request("http://localhost/api/version");
+
+      expect(response.status).toBe(200);
+    });
   });
 });
 

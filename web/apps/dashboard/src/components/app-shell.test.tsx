@@ -56,6 +56,7 @@ const balas = (over: { runs?: () => Promise<Response> } = {}) =>
     if (url === "/api/status") return response(STATUS);
     if (url === "/api/runs") return over.runs ? over.runs() : response({ data: RUNS, stale: false });
     if (url === "/api/active") return response({ data: ACTIVE, stale: false });
+    if (url === "/api/version") return response({ data: { cli: "v9.9.9" }, stale: false });
     throw new Error(`permintaan tidak terduga: ${url}`);
   });
 
@@ -79,13 +80,15 @@ describe("AppShell — tombol Sync", () => {
     );
 
     // Tiga sumber sudah ditarik saat mount — bukan cuma /api/status.
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
-    expect(jalur(fetchMock)).toEqual(new Set(["/api/status", "/api/runs", "/api/active"]));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
+    expect(jalur(fetchMock)).toEqual(
+      new Set(["/api/status", "/api/runs", "/api/active", "/api/version"]),
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "Sinkronkan" }));
     expect(screen.getByRole("button", { name: "Sinkronkan" })).toBeDisabled();
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(6));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(7));
     for (const url of ["/api/status", "/api/runs", "/api/active"]) {
       expect(fetchMock.mock.calls.filter((c) => c[0] === url)).toHaveLength(2);
     }
@@ -107,7 +110,7 @@ describe("AppShell — tombol Sync", () => {
         <div />
       </AppShell>,
     );
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
 
     fireEvent.click(screen.getByRole("button", { name: "Sinkronkan" }));
 
@@ -138,16 +141,16 @@ describe("AppShell — tombol Sync", () => {
         <div />
       </AppShell>,
     );
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
 
     tahan = true;
     const tombol = screen.getByRole("button", { name: "Sinkronkan" });
     fireEvent.click(tombol);
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(6));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(7));
     fireEvent.click(tombol);
     fireEvent.click(tombol);
 
-    expect(fetchMock).toHaveBeenCalledTimes(6);
+    expect(fetchMock).toHaveBeenCalledTimes(7);
 
     await act(async () => {
       lepas.forEach((r) => r());
@@ -236,7 +239,7 @@ describe("AppShell — kerangka mobile", () => {
     expect(isi.className).toContain("pb-24");
     expect(isi.className).toContain("sm:pt-4");
     expect(isi.className).toContain("lg:pt-6");
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
   });
 
   it("halaman tanpa kerangka (login) tidak menampilkan bar bawah", async () => {
@@ -251,6 +254,7 @@ describe("AppShell — kerangka mobile", () => {
     );
 
     expect(screen.queryByRole("navigation", { name: "Navigasi bawah" })).toBeNull();
+    // Tanpa Sidebar tidak ada `/api/version`: hanya tiga sumber data.
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
   });
 
@@ -267,7 +271,7 @@ describe("AppShell — kerangka mobile", () => {
     // Satu-satunya navigasi di luar sidebar adalah bar bawah — topbar bersih.
     expect(within(screen.getByRole("banner")).queryByRole("navigation")).toBeNull();
     expect(screen.getByRole("navigation", { name: "Navigasi bawah" })).toBeInTheDocument();
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
   });
 });
 
@@ -284,7 +288,7 @@ describe("AppShell — Smart Adaptive Polling", () => {
         </AppShell>,
       );
 
-      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
 
       await act(async () => {
         vi.advanceTimersByTime(10_000);
@@ -320,6 +324,7 @@ describe("AppShell — Smart Adaptive Polling", () => {
         if (url === "/api/status") return response(runningStatus);
         if (url === "/api/runs") return response({ data: RUNS, stale: false });
         if (url === "/api/active") return response({ data: ACTIVE, stale: false });
+        if (url === "/api/version") return response({ data: { cli: "v9.9.9" }, stale: false });
         throw new Error(`unexpected ${url}`);
       });
       vi.stubGlobal("fetch", fetchMock);
@@ -330,7 +335,7 @@ describe("AppShell — Smart Adaptive Polling", () => {
         </AppShell>,
       );
 
-      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
       await waitFor(() => expect(screen.getByRole("button", { name: "Sinkronkan" })).toBeEnabled());
 
       await act(async () => {
@@ -354,7 +359,7 @@ describe("AppShell — Smart Adaptive Polling", () => {
         </AppShell>,
       );
 
-      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
 
       Object.defineProperty(document, "visibilityState", {
         configurable: true,

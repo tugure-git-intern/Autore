@@ -4,6 +4,7 @@ import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { pathToFileURL } from "node:url";
 import { hatchActions, spawnAutore, type ActionResult, type Actions } from "./actions";
 import { loadDashboardStatus, runAutore, type RunAutore } from "./status";
+import { loadVersiCli } from "./version";
 import { roleAtLeast, roleFor, type ActivePayload, type RunsPayload, type SbomResult, type UsersSaveBody } from "@autore/contracts";
 import { getRuns } from "./runs";
 import { getActive } from "./active";
@@ -299,6 +300,20 @@ export function createApp(
     } catch {
       c.header("Cache-Control", "no-store");
       return c.json({ error: "Autore status unavailable" }, 503);
+    }
+  });
+
+  // Versi CLI yang benar-benar terpasang, bukan angka yang dicetak saat dashboard
+  // di-build. `autore update` mengganti biner tanpa menyentuh dashboard, jadi
+  // angka build bisa basi; route ini yang membuat footer selalu jujur.
+  app.get("/api/version", async (c) => {
+    try {
+      const hasil = await loadVersiCli();
+      c.header("Cache-Control", "no-store");
+      return c.json(hasil);
+    } catch {
+      c.header("Cache-Control", "no-store");
+      return c.json({ error: "Autore version unavailable" }, 503);
     }
   });
 

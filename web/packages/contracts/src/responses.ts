@@ -24,6 +24,18 @@ export type ApiRunsResponse = { data: RunsPayload; stale: boolean };
 export type ApiActiveResponse = { data: ActivePayload; stale: boolean };
 
 /**
+ * Isi `/api/version`: satu angka, versi CLI yang **benar-benar terpasang** di
+ * mesin ini — bukan angka yang dicetak saat dashboard di-build.
+ */
+export type ApiVersionPayload = { cli: string };
+
+export type ApiVersionResponse = { data: ApiVersionPayload; stale: boolean };
+
+export function isApiVersionPayload(value: unknown): value is ApiVersionPayload {
+  return hasKeys(value, ["cli"]) && typeof value.cli === "string" && value.cli.length > 0;
+}
+
+/**
  * Amplop `/api/*` divalidasi ketat: `stale` boolean, `data` sesuai kontrak,
  * `stale_reason` opsional khusus status, tidak ada kunci lain. Payload rusak
  * ditolak di klien, bukan dirender.

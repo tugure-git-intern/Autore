@@ -85,6 +85,12 @@ cargo build --release --manifest-path cli/Cargo.toml
 npm run build:dashboard
 ```
 
+Versi yang tampil di sidebar **tidak** dipanggang saat build: dashboard menanya
+`/api/version`, dan API menjalankan `autore --version` di mesin itu (disimpan 60
+detik). Jadi `autore update` sudah cukup untuk mengubah angkanya — dashboard
+tidak perlu di-build ulang. Nilai build (`NEXT_PUBLIC_APP_VERSION`) hanya
+cadangan, dan ditampilkan dengan penanda `(build)` saat API tidak menjawab.
+
 Install and start (as `tugure`):
 
 ```bash

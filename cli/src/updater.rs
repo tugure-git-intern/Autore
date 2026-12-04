@@ -527,6 +527,7 @@ mod tests {
     }
 
     /// Server "GitHub" palsu di direktori temp: `latest` + biner + SHA256SUMS.
+    #[cfg(unix)]
     fn server_palsu(tmp: &Path, tag: &str) -> (String, String) {
         let api_dir = tmp.join("repos/tugure-git-intern/Autore/releases");
         let dl_dir = tmp.join(format!("dl/v{tag}"));

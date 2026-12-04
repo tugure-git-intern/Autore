@@ -427,7 +427,7 @@ pub fn rapikan_turunan(repo: Option<&Path>, versi: &str) -> Vec<String> {
 }
 
 fn home_dir() -> Option<PathBuf> {
-    if let Some(home) = sudo_user_home() {
+    if let Some((_, home, _)) = sudo_caller() {
         return Some(home);
     }
     std::env::var_os("HOME")
@@ -435,24 +435,26 @@ fn home_dir() -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
-/// `sudo` mengganti HOME jadi /root, sehingga unit akan tersalin ke folder root.
-/// Home pemanggil asli diambil dari SUDO_USER lewat /etc/passwd.
+/// Pemanggil asli saat dijalankan lewat `sudo`: (nama, home, uid).
+/// `sudo` mengganti HOME jadi /root, jadi data asli dibaca dari SUDO_USER.
 #[cfg(unix)]
-fn sudo_user_home() -> Option<PathBuf> {
+fn sudo_caller() -> Option<(String, PathBuf, u32)> {
     let user = std::env::var("SUDO_USER").ok()?;
+    let user = user.trim();
     let passwd = fs::read_to_string("/etc/passwd").ok()?;
-    home_dari_passwd(&passwd, user.trim()).filter(|h| h.is_dir())
+    let (home, uid) = passwd_entry(&passwd, user)?;
+    home.is_dir().then(|| (user.to_string(), home, uid))
 }
 
 #[cfg(not(unix))]
-fn sudo_user_home() -> Option<PathBuf> {
+fn sudo_caller() -> Option<(String, PathBuf, u32)> {
     None
 }
 
-/// Home untuk `user` menurut isi `/etc/passwd`. `root` sengaja ditolak: kalau
-/// SUDO_USER berisi root, tidak ada pemanggil non-root yang perlu dilayani.
+/// Baris `user` di `/etc/passwd` → (home, uid). `root` ditolak: kalau SUDO_USER
+/// berisi root, tidak ada pemanggil non-root yang perlu dilayani.
 #[cfg(unix)]
-fn home_dari_passwd(isi: &str, user: &str) -> Option<PathBuf> {
+fn passwd_entry(isi: &str, user: &str) -> Option<(PathBuf, u32)> {
     if user.is_empty() || user == "root" {
         return None;
     }
@@ -461,7 +463,12 @@ fn home_dari_passwd(isi: &str, user: &str) -> Option<PathBuf> {
         if kolom.next()? != user {
             return None;
         }
-        kolom.nth(4).filter(|h| !h.is_empty()).map(PathBuf::from)
+        let _sandi = kolom.next()?;
+        let uid: u32 = kolom.next()?.parse().ok()?;
+        let _gid = kolom.next()?;
+        let _gecos = kolom.next()?;
+        let home = kolom.next()?;
+        (!home.is_empty()).then(|| (PathBuf::from(home), uid))
     })
 }
 
@@ -500,17 +507,40 @@ fn rapikan_unit(home: &Path, repo: &Path, versi: &str) -> Vec<String> {
     }
     // systemctl hanya ada di Linux; di Windows tak ada yang perlu di-reload.
     #[cfg(target_os = "linux")]
-    match Command::new("systemctl")
-        .args(["--user", "daemon-reload"])
-        .status()
     {
-        Ok(s) if s.success() => {}
-        Ok(s) => gagal.push(format!("systemctl daemon-reload keluar dengan status {s}")),
-        Err(e) => gagal.push(format!(
-            "systemctl daemon-reload tidak bisa dijalankan: {e}"
-        )),
+        let mut perintah = perintah_reload();
+        let program = perintah.remove(0);
+        match Command::new(&program).args(&perintah).status() {
+            Ok(s) if s.success() => {}
+            Ok(s) => gagal.push(format!("{program} {} gagal: {s}", perintah.join(" "))),
+            Err(e) => gagal.push(format!("{program} tidak bisa dijalankan: {e}")),
+        }
     }
     gagal
+}
+
+/// Di bawah sudo tidak ada bus systemd milik root, jadi reload dijalankan
+/// sebagai pemanggil asli: `runuser -u NAMA -- env XDG_RUNTIME_DIR=... systemctl`.
+#[cfg(target_os = "linux")]
+fn perintah_reload() -> Vec<String> {
+    match sudo_caller() {
+        Some((nama, _, uid)) => vec![
+            "runuser".to_string(),
+            "-u".to_string(),
+            nama,
+            "--".to_string(),
+            "env".to_string(),
+            format!("XDG_RUNTIME_DIR=/run/user/{uid}"),
+            "systemctl".to_string(),
+            "--user".to_string(),
+            "daemon-reload".to_string(),
+        ],
+        None => vec![
+            "systemctl".to_string(),
+            "--user".to_string(),
+            "daemon-reload".to_string(),
+        ],
+    }
 }
 
 /// Berkas unit yang disediakan repo: `deploy/*.service` dan `deploy/systemd/*`.
@@ -559,16 +589,16 @@ mod tests {
     /// Tes yang mengubah env proses (HOME / AUTORE_UPDATE_TANPA_RAPIK) harus berurutan.
     #[cfg(unix)]
     #[test]
-    fn home_pemanggil_diambil_dari_passwd() {
+    fn passwd_memberi_home_dan_uid_pemanggil() {
         let passwd = "root:x:0:0:root:/root:/bin/bash\n\
                       tugure:x:1000:1000::/home/tugure:/bin/bash\n";
         assert_eq!(
-            home_dari_passwd(passwd, "tugure"),
-            Some(PathBuf::from("/home/tugure"))
+            passwd_entry(passwd, "tugure"),
+            Some((PathBuf::from("/home/tugure"), 1000))
         );
-        assert_eq!(home_dari_passwd(passwd, "root"), None);
-        assert_eq!(home_dari_passwd(passwd, "tidakada"), None);
-        assert_eq!(home_dari_passwd(passwd, ""), None);
+        assert_eq!(passwd_entry(passwd, "root"), None);
+        assert_eq!(passwd_entry(passwd, "tidakada"), None);
+        assert_eq!(passwd_entry(passwd, ""), None);
     }
 
     #[cfg(unix)]

@@ -278,6 +278,33 @@ pub fn run_self_update() -> Result<Option<PathBuf>, String> {
     }
 }
 
+/// Hook ditulis oleh proses yang sedang berjalan — dan proses itu masih versi lama,
+/// jadi templatnya pun templat lama. Setelah biner berganti, biner baru diminta
+/// menulis ulang hook-nya supaya isinya ikut versi yang baru dipasang.
+/// Best-effort: kegagalan hanya jadi peringatan.
+fn segarkan_hook_dengan_biner_baru(exe: &Path, repo: Option<&Path>) {
+    let Some(repo) = repo else { return };
+    if std::env::var("AUTORE_UPDATE_TANPA_RAPIK").is_ok_and(|v| v == "1")
+        || !crate::hooks::is_hook_installed(repo)
+    {
+        return;
+    }
+    match Command::new(exe)
+        .args(["hook", "install", "--repo"])
+        .arg(repo)
+        .output()
+    {
+        Ok(out) if out.status.success() => {}
+        Ok(out) => eprintln!(
+            "PERINGATAN: biner baru gagal memasang ulang hook: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        ),
+        Err(err) => {
+            eprintln!("PERINGATAN: biner baru tidak bisa dijalankan untuk memasang hook: {err}")
+        }
+    }
+}
+
 /// Perapian sesudah update berhasil; `AUTORE_UPDATE_TANPA_RAPIK=1` melewatinya.
 fn rapikan_sesudah_update(repo: Option<&Path>, versi: &str) {
     if std::env::var("AUTORE_UPDATE_TANPA_RAPIK").is_ok_and(|v| v == "1") {
@@ -394,6 +421,7 @@ pub fn run_self_update_with(
         return Ok(false);
     }
     rapikan_sesudah_update(rapikan_repo, latest_clean);
+    segarkan_hook_dengan_biner_baru(exe_path, rapikan_repo);
 
     println!(
         "\n{} Autore berhasil di-update ke v{latest_clean} di {}",
@@ -630,6 +658,37 @@ mod tests {
         )
     }
 
+    /// Sama seperti `server_palsu`, tapi "biner" yang disajikan adalah skrip shell
+    /// yang mencatat argumennya ke `argv.log` di folder yang sama.
+    #[cfg(unix)]
+    fn server_palsu_skrip(tmp: &Path, tag: &str) -> (String, String) {
+        let api_dir = tmp.join("repos/tugure-git-intern/Autore/releases");
+        let dl_dir = tmp.join(format!("dl/v{tag}"));
+        fs::create_dir_all(&api_dir).unwrap();
+        fs::create_dir_all(&dl_dir).unwrap();
+        let bin = dl_dir.join("autore-linux-x86_64-musl");
+        fs::write(
+            &bin,
+            "#!/bin/sh\nprintf '%s' \"$*\" > \"$(dirname \"$0\")/argv.log\"\n",
+        )
+        .unwrap();
+        let sha = compute_file_sha256(&bin).unwrap();
+        fs::write(
+            dl_dir.join("SHA256SUMS"),
+            format!("{sha}  autore-linux-x86_64-musl\n"),
+        )
+        .unwrap();
+        fs::write(
+            api_dir.join("latest"),
+            format!(r#"{{"tag_name":"v{tag}"}}"#),
+        )
+        .unwrap();
+        (
+            format!("file://{}", tmp.display()),
+            format!("file://{}/dl", tmp.display()),
+        )
+    }
+
     #[cfg(unix)]
     fn exe_lama(tmp: &Path) -> std::path::PathBuf {
         let exe = tmp.join("installed-autore");
@@ -690,6 +749,39 @@ mod tests {
         assert!(
             isi.contains("VERSI_PIN=\"99.0.0\""),
             "hook harus memakai versi tujuan update, bukan versi proses lama:\n{isi}"
+        );
+    }
+
+    /// Proses yang sedang jalan masih memegang templat hook versi lama, jadi biner
+    /// baru harus diminta menulis ulang. Di sini biner baru dipalsukan sebagai skrip
+    /// yang mencatat argumennya.
+    #[cfg(unix)]
+    #[test]
+    fn update_meminta_biner_baru_menulis_ulang_hook() {
+        let _kunci = KUNCI_ENV.lock().unwrap_or_else(|e| e.into_inner());
+        let tmp = TempDir::new().unwrap();
+        let repo = tmp.path().join("repo");
+        hook_dengan_versi(&repo, "0.0.1");
+        let (api_url, dl_url) = server_palsu_skrip(tmp.path(), "99.0.0");
+        std::env::set_var("HOME", tmp.path());
+
+        let hasil = run_self_update_with(
+            "linux",
+            "x86_64",
+            "0.0.1",
+            &exe_lama(tmp.path()),
+            "tugure-git-intern/Autore",
+            &api_url,
+            &dl_url,
+            Some(&repo),
+        );
+
+        assert!(hasil.unwrap(), "update harus berhasil");
+        let catatan = tmp.path().join("argv.log");
+        let isi = fs::read_to_string(&catatan).unwrap_or_default();
+        assert!(
+            isi.contains("hook install") && isi.contains("repo"),
+            "biner baru harus dipanggil untuk memasang ulang hook, dapat: {isi:?}"
         );
     }
 

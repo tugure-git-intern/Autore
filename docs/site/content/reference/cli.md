@@ -15,7 +15,16 @@ a release build inside the repo, then the system install. A build left behind in
 `cli/target/release` can be several versions old, so the installer's own binary wins.
 When the chosen binary reports a different version than the one that wrote the hook,
 the gate prints `PERINGATAN` and still scans — same policy as the Gitleaks version
-warning. Reinstall the hook after upgrading so it records the new version.
+warning. Reinstall the hook after upgrading so it records the new version — or let
+`autore update` do it.
+
+After the binary is replaced, `autore update` tidies its own derivatives: an Autore hook
+already installed in the repo is reinstalled at the new version, and unit files under
+`deploy/` are copied to `~/.config/systemd/user/` (the old ones are kept as
+`.bak-<version>`). Both are best-effort — a failed step only prints `PERINGATAN` and the
+binary update still succeeds. Repos without a hook are untouched, units absent from the
+repo are not deleted, and the dashboard is not rebuilt yet. Set
+`AUTORE_UPDATE_TANPA_RAPIK=1` to skip all of it.
 
 ## Creating & connecting projects
 

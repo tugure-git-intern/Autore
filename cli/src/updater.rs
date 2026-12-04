@@ -259,6 +259,8 @@ pub fn run_self_update() -> Result<Option<PathBuf>, String> {
         std::env::var("AUTORE_GITHUB_API").unwrap_or_else(|_| "https://api.github.com".to_string());
     let dl_base = std::env::var("AUTORE_RELEASE_BASE")
         .unwrap_or_else(|_| format!("https://github.com/{repo}/releases/download"));
+    let rapikan_repo =
+        crate::launcher::cari_web_dir().and_then(|web| web.parent().map(Path::to_path_buf));
     let updated = run_self_update_with(
         std::env::consts::OS,
         std::env::consts::ARCH,
@@ -267,6 +269,7 @@ pub fn run_self_update() -> Result<Option<PathBuf>, String> {
         &repo,
         &api_base,
         &dl_base,
+        rapikan_repo.as_deref(),
     )?;
     if updated || was_deleted_in_ram {
         Ok(Some(exe_path))
@@ -275,6 +278,19 @@ pub fn run_self_update() -> Result<Option<PathBuf>, String> {
     }
 }
 
+/// Perapian sesudah update berhasil; `AUTORE_UPDATE_TANPA_RAPIK=1` melewatinya.
+fn rapikan_sesudah_update(repo: Option<&Path>, versi: &str) {
+    if std::env::var("AUTORE_UPDATE_TANPA_RAPIK").is_ok_and(|v| v == "1") {
+        return;
+    }
+    for pesan in rapikan_turunan(repo, versi) {
+        eprintln!("PERINGATAN: {pesan}");
+    }
+}
+
+// 8 argumen: os/arch/versi/exe/repo/api/dl/repo-perapian — memecahnya jadi
+// struct hanya memindahkan kerumitan ke pemanggil.
+#[allow(clippy::too_many_arguments)]
 pub fn run_self_update_with(
     os: &str,
     arch: &str,
@@ -283,6 +299,7 @@ pub fn run_self_update_with(
     repo: &str,
     api_base: &str,
     dl_base: &str,
+    rapikan_repo: Option<&Path>,
 ) -> Result<bool, String> {
     let platform = resolve_platform_for(os, arch)?;
     cleanup_stale_old_binary(exe_path);
@@ -314,7 +331,11 @@ pub fn run_self_update_with(
         return Ok(false);
     }
 
-    let tmp_dir = std::env::temp_dir().join(format!("autore-update-{}", std::process::id()));
+    // PID saja tidak cukup: beberapa update dalam satu proses (tes paralel) saling
+    // menghapus folder sementara. Tambahkan penghitung yang naik per panggilan.
+    static URUT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let urut = URUT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let tmp_dir = std::env::temp_dir().join(format!("autore-update-{}-{urut}", std::process::id()));
     fs::create_dir_all(&tmp_dir).map_err(|e| format!("Gagal membuat folder sementara: {e}"))?;
 
     let result = (|| -> Result<bool, String> {
@@ -372,6 +393,7 @@ pub fn run_self_update_with(
     if !did_update {
         return Ok(false);
     }
+    rapikan_sesudah_update(rapikan_repo, latest_clean);
 
     println!(
         "\n{} Autore berhasil di-update ke v{latest_clean} di {}",
@@ -379,6 +401,108 @@ pub fn run_self_update_with(
         exe_path.display()
     );
     Ok(true)
+}
+
+/// Pasang ulang hook Autore yang sudah terpasang dan segarkan unit systemd dari repo.
+/// Best-effort: tiap kegagalan dikembalikan sebagai pesan, langkah lain tetap jalan.
+pub fn rapikan_turunan(repo: Option<&Path>, versi: &str) -> Vec<String> {
+    let mut gagal = Vec::new();
+    match repo {
+        Some(akar) => {
+            if crate::hooks::is_hook_installed(akar) {
+                if let Err(e) = crate::hooks::install_pre_commit_hook(akar) {
+                    gagal.push(format!("hook git tidak dipasang ulang: {e}"));
+                }
+            }
+            if let Some(home) = home_dir() {
+                gagal.extend(rapikan_unit(&home, akar, versi));
+            }
+        }
+        None => gagal.push(
+            "repo Autore tidak ditemukan; hook & unit tidak dirapikan (jalankan `autore hook install` manual)"
+                .to_string(),
+        ),
+    }
+    gagal
+}
+
+fn home_dir() -> Option<PathBuf> {
+    std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .map(PathBuf::from)
+}
+
+/// Salin unit dari `deploy/` ke `~/.config/systemd/user/`, cadangkan yang lama dulu.
+/// Unit yang tidak ada di repo tidak dihapus.
+fn rapikan_unit(home: &Path, repo: &Path, versi: &str) -> Vec<String> {
+    let tujuan = home.join(".config/systemd/user");
+    let mut gagal = Vec::new();
+    if let Err(e) = fs::create_dir_all(&tujuan) {
+        return vec![format!("folder unit systemd tidak bisa dibuat: {e}")];
+    }
+    for sumber in unit_sumber(repo) {
+        let Some(nama) = sumber.file_name() else {
+            continue;
+        };
+        let pasang = tujuan.join(nama);
+        if pasang.exists() {
+            let cadangan = tujuan.join(format!("{}.bak-{versi}", nama.to_string_lossy()));
+            if let Err(e) = fs::copy(&pasang, &cadangan) {
+                gagal.push(format!(
+                    "{} tidak bisa dicadangkan: {e}",
+                    nama.to_string_lossy()
+                ));
+                continue;
+            }
+        }
+        if let Err(e) = fs::copy(&sumber, &pasang) {
+            gagal.push(format!(
+                "{} tidak bisa dipasang: {e}",
+                nama.to_string_lossy()
+            ));
+        }
+    }
+    if !gagal.is_empty() {
+        return gagal;
+    }
+    match Command::new("systemctl")
+        .args(["--user", "daemon-reload"])
+        .status()
+    {
+        Ok(s) if s.success() => gagal,
+        Ok(s) => {
+            gagal.push(format!("systemctl daemon-reload keluar dengan status {s}"));
+            gagal
+        }
+        Err(e) => {
+            gagal.push(format!(
+                "systemctl daemon-reload tidak bisa dijalankan: {e}"
+            ));
+            gagal
+        }
+    }
+}
+
+/// Berkas unit yang disediakan repo: `deploy/*.service` dan `deploy/systemd/*`.
+fn unit_sumber(repo: &Path) -> Vec<PathBuf> {
+    let mut hasil = Vec::new();
+    for folder in [repo.join("deploy"), repo.join("deploy/systemd")] {
+        let Ok(isi) = fs::read_dir(&folder) else {
+            continue;
+        };
+        for entri in isi.flatten() {
+            let jalur = entri.path();
+            let layak = jalur.is_file()
+                && jalur
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .is_some_and(|n| n.ends_with(".service") || n.ends_with(".timer"));
+            if layak {
+                hasil.push(jalur);
+            }
+        }
+    }
+    hasil
 }
 
 #[cfg(test)]
@@ -400,6 +524,208 @@ mod tests {
         );
         assert!(resolve_platform_for("macos", "aarch64").is_err());
         assert!(resolve_platform_for("linux", "aarch64").is_err());
+    }
+
+    /// Server "GitHub" palsu di direktori temp: `latest` + biner + SHA256SUMS.
+    fn server_palsu(tmp: &Path, tag: &str) -> (String, String) {
+        let api_dir = tmp.join("repos/tugure-git-intern/Autore/releases");
+        let dl_dir = tmp.join(format!("dl/v{tag}"));
+        fs::create_dir_all(&api_dir).unwrap();
+        fs::create_dir_all(&dl_dir).unwrap();
+        let bin = dl_dir.join("autore-linux-x86_64-musl");
+        fs::write(&bin, format!("binary-v{tag}")).unwrap();
+        let sha = compute_file_sha256(&bin).unwrap();
+        fs::write(
+            dl_dir.join("SHA256SUMS"),
+            format!("{sha}  autore-linux-x86_64-musl\n"),
+        )
+        .unwrap();
+        fs::write(
+            api_dir.join("latest"),
+            format!(r#"{{"tag_name":"v{tag}"}}"#),
+        )
+        .unwrap();
+        (
+            format!("file://{}", tmp.display()),
+            format!("file://{}/dl", tmp.display()),
+        )
+    }
+
+    #[cfg(unix)]
+    fn exe_lama(tmp: &Path) -> std::path::PathBuf {
+        let exe = tmp.join("installed-autore");
+        fs::write(&exe, b"old").unwrap();
+        exe
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn update_gagal_tidak_merapikan() {
+        let tmp = TempDir::new().unwrap();
+        let repo = tmp.path().join("repo");
+        let hook = hook_dengan_versi(&repo, "0.0.1");
+
+        // alamat mati: unduhan pasti gagal
+        let hasil = run_self_update_with(
+            "linux",
+            "x86_64",
+            "0.0.1",
+            &exe_lama(tmp.path()),
+            "tugure-git-intern/Autore",
+            "file:///tidak/ada",
+            "file:///tidak/ada",
+            Some(&repo),
+        );
+
+        assert!(hasil.is_err(), "{hasil:?}");
+        let isi = fs::read_to_string(&hook).unwrap();
+        assert!(
+            isi.contains("VERSI_PIN=\"0.0.1\""),
+            "hook tidak boleh berubah"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn update_sukses_memasang_ulang_hook() {
+        let tmp = TempDir::new().unwrap();
+        let repo = tmp.path().join("repo");
+        let hook = hook_dengan_versi(&repo, "0.0.1");
+        let (api_url, dl_url) = server_palsu(tmp.path(), "99.0.0");
+        std::env::set_var("HOME", tmp.path());
+
+        let hasil = run_self_update_with(
+            "linux",
+            "x86_64",
+            "0.0.1",
+            &exe_lama(tmp.path()),
+            "tugure-git-intern/Autore",
+            &api_url,
+            &dl_url,
+            Some(&repo),
+        );
+
+        assert!(hasil.unwrap(), "update harus berhasil");
+        let isi = fs::read_to_string(&hook).unwrap();
+        assert!(
+            isi.contains(&format!("VERSI_PIN=\"{}\"", env!("CARGO_PKG_VERSION"))),
+            "hook harus dipasang ulang dengan versi biner:\n{isi}"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn update_sukses_tanpa_rapik_saat_env_dipasang() {
+        let tmp = TempDir::new().unwrap();
+        let repo = tmp.path().join("repo");
+        let hook = hook_dengan_versi(&repo, "0.0.1");
+        let (api_url, dl_url) = server_palsu(tmp.path(), "99.0.0");
+        std::env::set_var("HOME", tmp.path());
+        std::env::set_var("AUTORE_UPDATE_TANPA_RAPIK", "1");
+
+        let hasil = run_self_update_with(
+            "linux",
+            "x86_64",
+            "0.0.1",
+            &exe_lama(tmp.path()),
+            "tugure-git-intern/Autore",
+            &api_url,
+            &dl_url,
+            Some(&repo),
+        );
+        std::env::remove_var("AUTORE_UPDATE_TANPA_RAPIK");
+
+        assert!(hasil.unwrap(), "biner tetap harus ter-update");
+        let isi = fs::read_to_string(&hook).unwrap();
+        assert!(
+            isi.contains("VERSI_PIN=\"0.0.1\""),
+            "hook harus tetap lama:\n{isi}"
+        );
+    }
+
+    #[cfg(unix)]
+    fn hook_dengan_versi(repo: &Path, versi: &str) -> std::path::PathBuf {
+        fs::create_dir_all(repo.join(".git")).unwrap();
+        let hook = crate::hooks::install_pre_commit_hook(repo).unwrap();
+        let isi = fs::read_to_string(&hook)
+            .unwrap()
+            .replace(env!("CARGO_PKG_VERSION"), versi);
+        fs::write(&hook, isi).unwrap();
+        hook
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rapikan_memasang_ulang_hook_terpasang() {
+        let tmp = TempDir::new().unwrap();
+        let repo = tmp.path().join("repo");
+        let hook = hook_dengan_versi(&repo, "0.0.1");
+
+        let gagal = rapikan_turunan(Some(&repo), env!("CARGO_PKG_VERSION"));
+        assert!(gagal.is_empty(), "{gagal:?}");
+
+        let isi = fs::read_to_string(&hook).unwrap();
+        assert!(
+            isi.contains(&format!("VERSI_PIN=\"{}\"", env!("CARGO_PKG_VERSION"))),
+            "hook harus memuat versi baru:\n{isi}"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rapikan_melewati_repo_tanpa_hook() {
+        let tmp = TempDir::new().unwrap();
+        let repo = tmp.path().join("repo");
+        fs::create_dir_all(repo.join(".git")).unwrap();
+
+        rapikan_turunan(Some(&repo), "9.9.9");
+        assert!(!repo.join(".git/hooks/pre-commit").exists());
+    }
+
+    #[test]
+    fn rapikan_mencadangkan_unit_lama() {
+        let tmp = TempDir::new().unwrap();
+        let home = tmp.path().join("home");
+        let repo = tmp.path().join("repo");
+        let unit_dir = home.join(".config/systemd/user");
+        fs::create_dir_all(&unit_dir).unwrap();
+        fs::create_dir_all(repo.join("deploy")).unwrap();
+        fs::write(unit_dir.join("a.service"), "lama").unwrap();
+        fs::write(repo.join("deploy/a.service"), "baru").unwrap();
+
+        let gagal = rapikan_unit(&home, &repo, "9.9.9");
+
+        assert!(gagal.is_empty(), "{gagal:?}");
+        assert_eq!(
+            fs::read_to_string(unit_dir.join("a.service")).unwrap(),
+            "baru"
+        );
+        assert_eq!(
+            fs::read_to_string(unit_dir.join("a.service.bak-9.9.9")).unwrap(),
+            "lama"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rapikan_melaporkan_unit_yang_gagal_disalin() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = TempDir::new().unwrap();
+        let home = tmp.path().join("home");
+        let repo = tmp.path().join("repo");
+        let unit_dir = home.join(".config/systemd/user");
+        fs::create_dir_all(&unit_dir).unwrap();
+        fs::create_dir_all(repo.join("deploy")).unwrap();
+        fs::write(repo.join("deploy/a.service"), "baru").unwrap();
+        fs::write(repo.join("deploy/b.service"), "baru").unwrap();
+        // user tidak bisa menulis ke folder unit
+        fs::set_permissions(&unit_dir, fs::Permissions::from_mode(0o555)).unwrap();
+
+        let gagal = rapikan_unit(&home, &repo, "9.9.9");
+        fs::set_permissions(&unit_dir, fs::Permissions::from_mode(0o755)).unwrap();
+
+        assert_eq!(gagal.len(), 2, "{gagal:?}");
+        assert!(gagal.iter().any(|g| g.contains("a.service")), "{gagal:?}");
     }
 
     #[test]
@@ -495,6 +821,7 @@ mod tests {
             "tugure-git-intern/Autore",
             &api_url,
             &dl_url,
+            None,
         )
         .unwrap());
         assert_eq!(fs::read(&target_exe).unwrap(), b"old");
@@ -516,6 +843,7 @@ mod tests {
             "tugure-git-intern/Autore",
             &api_url,
             &dl_url,
+            None,
         )
         .unwrap());
         assert_eq!(fs::read(&target_exe).unwrap(), b"same-version-new-build");
@@ -530,6 +858,7 @@ mod tests {
             "tugure-git-intern/Autore",
             &api_url,
             &dl_url,
+            None,
         )
         .unwrap();
         assert_eq!(fs::read(&target_exe).unwrap(), b"binary-v99");
@@ -545,6 +874,7 @@ mod tests {
             "tugure-git-intern/Autore",
             &api_url,
             &dl_url,
+            None,
         )
         .is_err());
         assert_eq!(fs::read(&target_exe).unwrap(), b"untouched");

@@ -96,6 +96,7 @@ plugins:
             Connect an existing repo: Menyambungkan repo yang ada
             Create a new app: Membuat aplikasi baru
             Daily workflow: Alur kerja harian
+            Project files and what to edit: Berkas proyek dan mana yang boleh diubah
             Health checks: Health check
             Promote to production: Promosi ke production
             Rollback a release: Rollback rilis
@@ -129,6 +130,7 @@ nav:
   - How-to:
       - Connect an existing repo: howto/connect.md
       - Daily workflow: howto/daily-workflow.md
+      - Project files and what to edit: howto/project-files.md
   - Reference:
       - CLI commands: reference/cli.md
   - Runbooks:

@@ -465,22 +465,19 @@ fn rapikan_unit(home: &Path, repo: &Path, versi: &str) -> Vec<String> {
     if !gagal.is_empty() {
         return gagal;
     }
+    // systemctl hanya ada di Linux; di Windows tak ada yang perlu di-reload.
+    #[cfg(target_os = "linux")]
     match Command::new("systemctl")
         .args(["--user", "daemon-reload"])
         .status()
     {
-        Ok(s) if s.success() => gagal,
-        Ok(s) => {
-            gagal.push(format!("systemctl daemon-reload keluar dengan status {s}"));
-            gagal
-        }
-        Err(e) => {
-            gagal.push(format!(
-                "systemctl daemon-reload tidak bisa dijalankan: {e}"
-            ));
-            gagal
-        }
+        Ok(s) if s.success() => {}
+        Ok(s) => gagal.push(format!("systemctl daemon-reload keluar dengan status {s}")),
+        Err(e) => gagal.push(format!(
+            "systemctl daemon-reload tidak bisa dijalankan: {e}"
+        )),
     }
+    gagal
 }
 
 /// Berkas unit yang disediakan repo: `deploy/*.service` dan `deploy/systemd/*`.
@@ -525,6 +522,10 @@ mod tests {
         assert!(resolve_platform_for("macos", "aarch64").is_err());
         assert!(resolve_platform_for("linux", "aarch64").is_err());
     }
+
+    /// Tes yang mengubah env proses (HOME / AUTORE_UPDATE_TANPA_RAPIK) harus berurutan.
+    #[cfg(unix)]
+    static KUNCI_ENV: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
     /// Server "GitHub" palsu di direktori temp: `latest` + biner + SHA256SUMS.
     #[cfg(unix)]
@@ -589,6 +590,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn update_sukses_memasang_ulang_hook() {
+        let _kunci = KUNCI_ENV.lock().unwrap_or_else(|e| e.into_inner());
         let tmp = TempDir::new().unwrap();
         let repo = tmp.path().join("repo");
         let hook = hook_dengan_versi(&repo, "0.0.1");
@@ -617,6 +619,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn update_sukses_tanpa_rapik_saat_env_dipasang() {
+        let _kunci = KUNCI_ENV.lock().unwrap_or_else(|e| e.into_inner());
         let tmp = TempDir::new().unwrap();
         let repo = tmp.path().join("repo");
         let hook = hook_dengan_versi(&repo, "0.0.1");

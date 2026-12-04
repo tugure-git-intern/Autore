@@ -1,6 +1,6 @@
 # ─────────────────────────────────────────────────────────────
-# JANGAN DIHAPUS — Jenkins menjalankan berkas ini sebagai tahap tes.
-# Isinya boleh kamu ganti dengan tes sendiri, asal tetap ada tes yang lulus.
+# BOLEH DIGANTI / DIHAPUS — isinya tes kontrak, bukan bagian aplikasi.
+# Kalau berkas tes tidak ada, build hanya memastikan kode bisa dikompilasi.
 # ─────────────────────────────────────────────────────────────
 """Tes kontrak: mengetuk aplikasi dari luar, persis seperti yang dilakukan Jenkins.
 

@@ -30,6 +30,10 @@ Kode contoh disusun dalam tiga zona. Dua wajib tinggal; satu milikmu.
   Kontraknya ada di [Health check](../concepts/health.md).
 - **Aplikasimu** — logika, halaman, alamat tambahan. Ganti semuanya sesuka hati.
 
+Ketiga zona itu ditandai langsung di dalam berkasnya: `ZONA 1 — KERANGKA SERVER` dan
+`ZONA 2 — PINTU HEALTH` bertanda **JANGAN DIHAPUS**, sedangkan `ZONA 3 — ISIMU` bertanda
+**BOLEH DIGANTI / DIHAPUS**. Kamu tidak perlu menghafal daftar di atas.
+
 ```python
 """Aplikasimu — kerangka pipeline dari Autore, isi dari kamu."""
 

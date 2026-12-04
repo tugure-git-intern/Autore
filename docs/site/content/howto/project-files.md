@@ -30,6 +30,11 @@ The sample is organised in three zones. Two must survive; one is yours.
   rejected. The contract is in [Health checks](../concepts/health.md).
 - **Your application** — the logic, the pages, the extra routes. Replace all of it.
 
+All three zones are marked inside the files themselves: `ZONA 1 — KERANGKA SERVER` and
+`ZONA 2 — PINTU HEALTH` carry **JANGAN DIHAPUS** (do not delete), while `ZONA 3 — ISIMU`
+carries **BOLEH DIGANTI / DIHAPUS** (safe to replace or delete). No need to memorise the
+list above.
+
 ```python
 """Your app — pipeline skeleton from Autore, content from you."""
 

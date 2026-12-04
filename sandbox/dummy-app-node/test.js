@@ -1,6 +1,6 @@
 // ─────────────────────────────────────────────────────────────
-// JANGAN DIHAPUS — `npm test` menjalankan berkas ini sebagai tahap tes.
-// Isinya boleh kamu ganti dengan tes sendiri, asal tetap ada tes yang lulus.
+// BOLEH DIGANTI / DIHAPUS — isinya tes contoh, bukan bagian aplikasi.
+// Ganti dengan tesmu sendiri, atau hapus kalau belum butuh.
 // ─────────────────────────────────────────────────────────────
 "use strict";
 

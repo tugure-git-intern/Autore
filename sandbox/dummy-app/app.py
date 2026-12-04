@@ -1,42 +1,35 @@
 """Aplikasi HTTP contoh dari `autore init --kode contoh`.
 
-Dua zona di berkas ini: ZONA 1 kerangka yang dipakai Autore (jangan dihapus) dan
-ZONA 2 isi contoh yang bebas kamu ganti atau hapus.
+Tiga zona, ditandai langsung di berkas ini:
+
+  ZONA 1  kerangka server   jangan dihapus
+  ZONA 2  pintu health      jangan dihapus
+  ZONA 3  isimu             boleh diganti atau dihapus
 """
 
 # ─────────────────────────────────────────────────────────────
 # ZONA 1 — KERANGKA SERVER                          (JANGAN DIHAPUS)
-# Autore memakai tiga hal di bawah: `make_server`, jawaban `/health`, dan blok
-# `__main__`. Gate deploy mengetuk `/health` dan menunggu JSON {"status":"ok"}.
+# import, kelas Handler, _send, make_server, dan blok __main__.
+# Tanpa ini container menyala, tidak menemukan apa pun untuk dijalankan,
+# lalu mati.
 # ─────────────────────────────────────────────────────────────
 import json
 import os
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
-# ─────────────────────────────────────────────────────────────
-# ZONA 2 — ISI CONTOH                        (BOLEH DIGANTI / DIHAPUS)
-# Sapaan dan rute `/` cuma contoh. Ganti dengan isi aplikasimu sendiri, atau
-# hapus seluruh zona ini; yang penting ZONA 1 tetap utuh.
-# ─────────────────────────────────────────────────────────────
-GREETING = "Hello from Autore sandbox"
 
-
-def sapaan() -> str:
-    """GREETING plus APP_VERSION, supaya staging vs production bisa dibedakan
-    saat demo promote/rollback tanpa membuka docker inspect."""
-    versi = os.environ.get("APP_VERSION", "").strip()
-    return f"{GREETING} ({versi})" if versi else GREETING
-
-
-# ─────────────────────────────────────────────────────────────
-# ZONA 1 (lanjutan) — KERANGKA SERVER               (JANGAN DIHAPUS)
-# ─────────────────────────────────────────────────────────────
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
-        # ZONA 1 — jangan dihapus: pintu yang diperiksa gate deploy.
+        # ─────────────────────────────────────────────────────
+        # ZONA 2 — PINTU HEALTH                     (JANGAN DIHAPUS)
+        # Gate deploy mengetuk path ini dan menunggu JSON {"status":"ok"}.
+        # ─────────────────────────────────────────────────────
         if self.path == "/health":
             self._send(200, "application/json", json.dumps({"status": "ok"}))
-        # ZONA 2 — boleh diganti: rute contoh.
+        # ─────────────────────────────────────────────────────
+        # ZONA 3 — ISIMU                      (BOLEH DIGANTI / DIHAPUS)
+        # Rute contoh di bawah silakan diganti dengan punyamu.
+        # ─────────────────────────────────────────────────────
         elif self.path == "/":
             self._send(200, "text/plain; charset=utf-8", sapaan())
         else:
@@ -51,8 +44,24 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
 
+# ─────────────────────────────────────────────────────────────
+# ZONA 3 (lanjutan) — ISIMU                   (BOLEH DIGANTI / DIHAPUS)
+# Sapaan di bawah cuma contoh. Hapus seluruh zona ini pun tidak apa-apa.
+# ─────────────────────────────────────────────────────────────
+GREETING = "Hello from Autore sandbox"
+
+
+def sapaan() -> str:
+    """GREETING plus APP_VERSION, supaya staging vs production bisa dibedakan
+    saat demo promote/rollback tanpa membuka docker inspect."""
+    versi = os.environ.get("APP_VERSION", "").strip()
+    return f"{GREETING} ({versi})" if versi else GREETING
+
+
+# ─────────────────────────────────────────────────────────────
+# ZONA 1 (lanjutan) — KERANGKA SERVER               (JANGAN DIHAPUS)
+# ─────────────────────────────────────────────────────────────
 def make_server(host: str, port: int) -> HTTPServer:
-    """ZONA 1 — jangan dihapus: dipakai tes kontrak dan Autore saat memeriksa app."""
     return HTTPServer((host, port), Handler)
 
 

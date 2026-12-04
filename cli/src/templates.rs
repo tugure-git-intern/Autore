@@ -538,17 +538,22 @@ mod zona_contoh {
                 "{nama} harus menandai bagian yang wajib dipertahankan"
             );
             assert!(
-                isi.contains("BOLEH DIGANTI") || isi.contains("BOLEH DIGANTI / DIHAPUS"),
+                isi.contains("BOLEH DIGANTI / DIHAPUS"),
                 "{nama} harus menandai bagian yang boleh diubah"
             );
+            for zona in ["ZONA 1", "ZONA 2", "ZONA 3"] {
+                assert!(isi.contains(zona), "{nama} harus memuat penanda {zona}");
+            }
         }
+        // Berkas tes, kebalikannya: build tetap hijau tanpa berkas ini, jadi
+        // penandanya "BOLEH" — bukan "JANGAN".
         for (nama, isi) in [
             ("test_app.py", super::CONTOH_TEST_PY),
             ("test.js", super::CONTOH_TEST_JS),
         ] {
             assert!(
-                isi.contains("JANGAN DIHAPUS"),
-                "{nama} harus menandai bahwa berkasnya dipakai tahap tes"
+                isi.contains("BOLEH DIGANTI"),
+                "{nama} harus menandai bahwa berkasnya boleh diganti atau dihapus"
             );
         }
     }

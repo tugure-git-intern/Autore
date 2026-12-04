@@ -10,6 +10,13 @@ Binary: `autore`. Semua subcommand punya `--help`.
 | `autore update` | naikkan ke rilis stabil terbaru dari GitHub Releases |
 | `autore hook` | pasang/copot git pre-commit hook |
 
+Hook pre-commit menjalankan biner yang memasangnya: `AUTORE_BIN` kalau diisi, lalu
+build rilis di dalam repo, lalu instalasi sistem. Build yang tertinggal di
+`cli/target/release` bisa beberapa versi lebih tua, jadi biner pemasanglah yang
+didahulukan. Kalau biner terpilih melaporkan versi berbeda dari yang menulis hook,
+gate mencetak `PERINGATAN` dan tetap memindai — kebijakan yang sama dengan
+peringatan versi Gitleaks. Pasang ulang hook sesudah upgrade supaya versinya tercatat.
+
 ## Membuat & menyambungkan project
 
 ```bash

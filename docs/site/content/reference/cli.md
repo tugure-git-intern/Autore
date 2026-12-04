@@ -10,6 +10,13 @@ Binary: `autore`. Every subcommand has `--help`.
 | `autore update` | upgrade to the latest stable GitHub release |
 | `autore hook` | install/remove the git pre-commit hook |
 
+The pre-commit hook runs the binary that installed it: `AUTORE_BIN` when set, then
+a release build inside the repo, then the system install. A build left behind in
+`cli/target/release` can be several versions old, so the installer's own binary wins.
+When the chosen binary reports a different version than the one that wrote the hook,
+the gate prints `PERINGATAN` and still scans — same policy as the Gitleaks version
+warning. Reinstall the hook after upgrading so it records the new version.
+
 ## Creating & connecting projects
 
 ```bash

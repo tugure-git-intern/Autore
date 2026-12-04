@@ -156,21 +156,36 @@ if [ "${{AUTORE_HOOK_DOCKER:-0}}" = "1" ]; then
   SCAN_FLAGS=()
 fi
 
-# Binary hasil build repo diutamakan: instalasi sistem bisa tertinggal versi lama.
-if [ -x "$HOME/Autore/cli/target/release/autore" ]; then
-  "$HOME/Autore/cli/target/release/autore" scan "${{SCAN_FLAGS[@]}}" --path "."
-elif [ -x /usr/local/bin/autore ]; then
-  /usr/local/bin/autore scan "${{SCAN_FLAGS[@]}}" --path "."
-elif command -v autore >/dev/null 2>&1; then
-  autore scan "${{SCAN_FLAGS[@]}}" --path "."
-elif [ -x "$HOME/.local/bin/autore" ]; then
-  "$HOME/.local/bin/autore" scan "${{SCAN_FLAGS[@]}}" --path "."
-elif [ -n "${{USERPROFILE:-}}" ] && [ -f "$USERPROFILE/.autore/bin/autore.exe" ]; then
-  "$USERPROFILE/.autore/bin/autore.exe" scan "${{SCAN_FLAGS[@]}}" --path "."
-else
+# Biner yang memasang hook didahulukan: build lokal di folder kerja bisa tertinggal
+# versi dan membuat gate diam-diam memakai aturan lama. Versi berbeda memperingatkan,
+# tidak memblokir — sama seperti peringatan versi Gitleaks.
+VERSI_PIN="{versi}"
+KANDIDAT=(
+  "${{AUTORE_BIN:-}}"
+  "$HOME/Autore/cli/target/release/autore"
+  /usr/local/bin/autore
+  "$(command -v autore 2>/dev/null || true)"
+  "$HOME/.local/bin/autore"
+  "${{USERPROFILE:-}}/.autore/bin/autore.exe"
+)
+BIN=""
+for kandidat in "${{KANDIDAT[@]}}"; do
+  if [ -n "$kandidat" ] && [ -x "$kandidat" ]; then
+    BIN="$kandidat"
+    break
+  fi
+done
+if [ -z "$BIN" ]; then
   printf 'ERROR: binary autore tidak ditemukan di PATH.\n' >&2
   exit 1
 fi
+VERSI_BIN="$("$BIN" --version 2>/dev/null || true)"
+VERSI_BIN="${{VERSI_BIN##* }}"
+if [ -n "$VERSI_BIN" ] && [ "$VERSI_BIN" != "$VERSI_PIN" ]; then
+  printf 'PERINGATAN: gate memakai autore %s, sedangkan pemasang hook %s; temuan bisa berbeda.\n' \
+    "$VERSI_BIN" "$VERSI_PIN" >&2
+fi
+"$BIN" scan "${{SCAN_FLAGS[@]}}" --path "."
 
 {secret_gate}
 
@@ -184,6 +199,7 @@ printf '==> [Autore Pre-Commit Gate] LULUS! Commit diizinkan.\n'
         marker = HOOK_MARKER,
         backup = USER_BACKUP_NAME,
         secret_gate = SECRET_GATE_SNIPPET,
+        versi = env!("CARGO_PKG_VERSION"),
     );
 
     fs::write(&hook_path, script)
@@ -374,6 +390,140 @@ mod tests {
         env_tambahan: &[(&str, &str)],
     ) -> std::process::Output {
         jalankan_gate_dengan_git(home, repo, env_tambahan, None)
+    }
+
+    /// Biner palsu: mencatat ia dipanggil, melaporkan `versi`, lalu keluar dengan
+    /// `kode`. `--version` dijawab supaya gate bisa membandingkan versi.
+    #[cfg(unix)]
+    fn siapkan_autore_palsu(path: &Path, versi: &str, kode: i32, log: &Path) {
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(
+            path,
+            format!(
+                "#!/usr/bin/env bash\nprintf '%s\\n' \"$@\" >> '{log}'\nif [ \"${{1:-}}\" = --version ]; then printf 'autore {versi}\\n'; fi\nexit {kode}\n",
+                log = log.display()
+            ),
+        )
+        .unwrap();
+        atur_mode(path, 0o755);
+    }
+
+    /// Jalankan berkas hook hasil pemasangan seperti git melakukannya.
+    #[cfg(unix)]
+    fn jalankan_hook(
+        hook: &Path,
+        home: &Path,
+        env_tambahan: &[(&str, &str)],
+    ) -> std::process::Output {
+        let mut cmd = Shell::new("bash");
+        cmd.arg(hook)
+            .env("HOME", home)
+            .env_remove("AUTORE_HOOK_SKIP")
+            .env_remove("AUTORE_BIN");
+        for (kunci, nilai) in env_tambahan {
+            cmd.env(kunci, nilai);
+        }
+        cmd.output().unwrap()
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn hook_memilih_biner_dari_autore_bin() {
+        let home = TempDir::new().unwrap();
+        let repo = TempDir::new().unwrap();
+        fs::create_dir_all(repo.path().join(".git")).unwrap();
+        siapkan_gitleaks_palsu(home.path(), "8.21.2", 0);
+
+        let log = home.path().join("dipanggil.txt");
+        let pemberi = home.path().join("bin/autore");
+        siapkan_autore_palsu(&pemberi, env!("CARGO_PKG_VERSION"), 0, &log);
+
+        // build repo juga ada dan bisa dijalankan, tapi bukan yang menyuruh.
+        let build_repo = home.path().join("Autore/cli/target/release/autore");
+        let log_build = home.path().join("dipanggil-build.txt");
+        siapkan_autore_palsu(&build_repo, "0.0.1", 0, &log_build);
+
+        let hook = install_pre_commit_hook(repo.path()).unwrap();
+        let out = jalankan_hook(
+            &hook,
+            home.path(),
+            &[("AUTORE_BIN", pemberi.to_str().unwrap())],
+        );
+
+        assert!(out.status.success(), "{}", teks(&out));
+        let dipanggil = fs::read_to_string(&log).unwrap_or_default();
+        assert!(
+            dipanggil.contains("scan"),
+            "biner dari AUTORE_BIN harus menjalankan scan, bukan build repo: {dipanggil}"
+        );
+        assert!(
+            !log_build.exists(),
+            "build repo tidak boleh dipanggil saat AUTORE_BIN diisi"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn hook_memperingatkan_biner_beda_versi() {
+        let home = TempDir::new().unwrap();
+        let repo = TempDir::new().unwrap();
+        fs::create_dir_all(repo.path().join(".git")).unwrap();
+        siapkan_gitleaks_palsu(home.path(), "8.21.2", 0);
+
+        let log = home.path().join("dipanggil.txt");
+        let basi = home.path().join("bin/autore");
+        siapkan_autore_palsu(&basi, "0.0.1", 0, &log);
+
+        let hook = install_pre_commit_hook(repo.path()).unwrap();
+        let out = jalankan_hook(
+            &hook,
+            home.path(),
+            &[("AUTORE_BIN", basi.to_str().unwrap())],
+        );
+        let keluaran = teks(&out);
+
+        assert!(
+            out.status.success(),
+            "versi beda hanya peringatan: {keluaran}"
+        );
+        assert!(keluaran.contains("PERINGATAN"), "{keluaran}");
+        assert!(keluaran.contains("0.0.1"), "sebut versi biner: {keluaran}");
+        assert!(
+            keluaran.contains(env!("CARGO_PKG_VERSION")),
+            "sebut versi yang diharapkan: {keluaran}"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn hook_gagal_jelas_tanpa_biner() {
+        let home = TempDir::new().unwrap();
+        let repo = TempDir::new().unwrap();
+        fs::create_dir_all(repo.path().join(".git")).unwrap();
+        siapkan_gitleaks_palsu(home.path(), "8.21.2", 0);
+
+        // Kandidat absolut sistem (/usr/local/bin/autore) selalu ada di mesin uji, jadi
+        // salinannya diarahkan ke jalur mati agar cabang "tidak ada biner" teruji.
+        let hook = install_pre_commit_hook(repo.path()).unwrap();
+        let isi = fs::read_to_string(&hook)
+            .unwrap()
+            .replace("/usr/local/bin/autore", "/tidak/ada/autore");
+        let hook = home.path().join("hook-tanpa-biner.sh");
+        fs::write(&hook, isi).unwrap();
+
+        let mut cmd = Shell::new("/bin/bash");
+        let out = cmd
+            .arg(&hook)
+            .env("HOME", home.path())
+            .env("PATH", "/nonexistent")
+            .env_remove("AUTORE_BIN")
+            .env_remove("AUTORE_HOOK_SKIP")
+            .output()
+            .unwrap();
+
+        let keluaran = teks(&out);
+        assert_eq!(out.status.code(), Some(1), "{keluaran}");
+        assert!(keluaran.contains("tidak ditemukan"), "{keluaran}");
     }
 
     #[cfg(unix)]
@@ -611,7 +761,11 @@ exec /usr/bin/git "$@"
         );
         assert!(
             isi.contains("cli/target/release/autore"),
-            "hook wajib memprioritaskan binary hasil build repo:\n{isi}"
+            "hook wajib tetap mengenal binary hasil build repo:\n{isi}"
+        );
+        assert!(
+            isi.contains("AUTORE_BIN"),
+            "hook wajib memakai binary yang memasangnya lebih dulu:\n{isi}"
         );
     }
 

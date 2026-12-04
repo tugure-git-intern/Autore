@@ -410,7 +410,7 @@ pub fn rapikan_turunan(repo: Option<&Path>, versi: &str) -> Vec<String> {
     match repo {
         Some(akar) => {
             if crate::hooks::is_hook_installed(akar) {
-                if let Err(e) = crate::hooks::install_pre_commit_hook(akar) {
+                if let Err(e) = crate::hooks::install_pre_commit_hook_versi(akar, versi) {
                     gagal.push(format!("hook git tidak dipasang ulang: {e}"));
                 }
             }
@@ -611,8 +611,8 @@ mod tests {
         assert!(hasil.unwrap(), "update harus berhasil");
         let isi = fs::read_to_string(&hook).unwrap();
         assert!(
-            isi.contains(&format!("VERSI_PIN=\"{}\"", env!("CARGO_PKG_VERSION"))),
-            "hook harus dipasang ulang dengan versi biner:\n{isi}"
+            isi.contains("VERSI_PIN=\"99.0.0\""),
+            "hook harus memakai versi tujuan update, bukan versi proses lama:\n{isi}"
         );
     }
 

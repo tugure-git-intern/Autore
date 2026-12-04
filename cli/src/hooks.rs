@@ -129,6 +129,16 @@ pub fn ensure_git_repo_main(repo_root: &Path) -> Result<bool, String> {
 }
 
 pub fn install_pre_commit_hook(repo_root: &Path) -> Result<PathBuf, String> {
+    tulis_hook(repo_root, env!("CARGO_PKG_VERSION"))
+}
+
+/// Pasang hook untuk biner yang sedang jalan. `autore update` memakai versi tujuan
+/// karena perapian berjalan di proses lama — `env!` di situ masih versi sebelum update.
+pub fn install_pre_commit_hook_versi(repo_root: &Path, versi: &str) -> Result<PathBuf, String> {
+    tulis_hook(repo_root, versi)
+}
+
+fn tulis_hook(repo_root: &Path, versi: &str) -> Result<PathBuf, String> {
     let git_dir = resolve_git_dir(repo_root)?;
     let hooks_dir = git_dir.join("hooks");
     fs::create_dir_all(&hooks_dir).map_err(|e| format!("Gagal membuat folder hooks: {}", e))?;
@@ -199,7 +209,7 @@ printf '==> [Autore Pre-Commit Gate] LULUS! Commit diizinkan.\n'
         marker = HOOK_MARKER,
         backup = USER_BACKUP_NAME,
         secret_gate = SECRET_GATE_SNIPPET,
-        versi = env!("CARGO_PKG_VERSION"),
+        versi = versi,
     );
 
     fs::write(&hook_path, script)

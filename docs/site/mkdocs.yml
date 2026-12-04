@@ -84,6 +84,7 @@ plugins:
             Quickstart: Mulai Cepat
             Concepts: Konsep
             How-to: Panduan
+            Dashboard and API: Dashboard dan API
             Reference: Referensi
             Runbooks: Runbook
             Troubleshooting: Pemecahan Masalah
@@ -129,6 +130,7 @@ nav:
       - Release evidence: concepts/release-evidence.md
   - How-to:
       - Connect an existing repo: howto/connect.md
+      - Dashboard and API: howto/dashboard.md
       - Daily workflow: howto/daily-workflow.md
       - Project files and what to edit: howto/project-files.md
   - Reference:

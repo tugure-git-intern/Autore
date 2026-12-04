@@ -74,6 +74,15 @@ autore sbom --app APP_ID       # dependensi dari SBOM hasil build
 `scan --no-docker` dan `scan-image --mode-lunak` sengaja ditandai
 non-authoritative: tidak boleh dipakai sebagai bukti gate di CI.
 
+Opsi `scan`:
+
+| Flag | Efek |
+|---|---|
+| `--path DIR` | direktori yang dipindai (default: direktori sekarang) |
+| `--severity LIST` | tingkat Trivy yang diblokir (default `HIGH,CRITICAL`) |
+| `--no-docker` | hanya static guard, non-authoritative |
+| `--include-build-dirs` | ikut memindai folder hasil generate, lihat di bawah |
+
 Static guard melewati artefak hasil generate: `build`, `dist`, `target`,
 `node_modules`, `.next*`, cache. Bundel di dalamnya berisi string `exec(` hasil
 generate, bukan sumber tulisan tangan. Pakai `--include-build-dirs` untuk tetap
@@ -131,6 +140,11 @@ autore pipeline record ...
 `hapus-app` menghapus container, job Jenkins, image registry, environments, dan
 folder app — konfirmasi menuntut nama app diketik ulang. `kunci-repo` tidak clone
 dan tidak menyentuh Jenkins.
+
+`delete-project` menghapus **folder project lokal** tempat Anda berada, setelah
+menolak direktori yang bukan project Autore. Ia bertanya dulu, memindahkan shell
+ke folder induk, dan tidak menyentuh GitHub, Jenkins, maupun registry — pakai
+`hapus-app` kalau sisi remote juga harus ikut hilang.
 
 ## Kode keluar
 

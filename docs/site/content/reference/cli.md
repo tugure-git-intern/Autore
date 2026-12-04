@@ -73,6 +73,15 @@ autore sbom --app APP_ID       # dependencies from the built SBOM
 `scan --no-docker` and `scan-image --mode-lunak` are deliberately marked
 non-authoritative: never acceptable as CI gate evidence.
 
+`scan` options:
+
+| Flag | Effect |
+|---|---|
+| `--path DIR` | directory to scan (default: current directory) |
+| `--severity LIST` | Trivy severities that block (default `HIGH,CRITICAL`) |
+| `--no-docker` | static guard only, non-authoritative |
+| `--include-build-dirs` | also scan generated folders, see below |
+
 The static guard skips generated artifacts: `build`, `dist`, `target`,
 `node_modules`, `.next*`, caches. Bundles inside them contain `exec(` strings that
 are output, not hand-written source. Pass `--include-build-dirs` to scan
@@ -130,6 +139,11 @@ autore pipeline record ...
 `hapus-app` removes the container, Jenkins job, registry image, environments, and
 app folder — confirmation requires retyping the app name. `kunci-repo` does not
 clone and does not touch Jenkins.
+
+`delete-project` deletes only the **local project folder** you are in, after
+refusing anything that is not an Autore project. It asks before deleting, moves
+the shell to the parent folder, and leaves GitHub, Jenkins, and the registry
+untouched — use `hapus-app` when the remote side must go too.
 
 ## Exit codes
 

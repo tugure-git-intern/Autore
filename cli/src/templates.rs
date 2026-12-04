@@ -381,6 +381,58 @@ pub fn ensure_missing_pipeline_files_dengan_health(
     Ok(created)
 }
 
+/// Samakan angka `deployPort:` di Jenkinsfile yang sudah ada dengan port yang
+/// dipesan server. Jenkinsfile buatan `autore init` di mesin lain membawa port
+/// milik ledger mesin itu, jadi bisa bentrok dengan app lain di server ini.
+///
+/// `Ok(Some(lama))` bila angkanya diganti, `Ok(None)` bila sudah cocok atau
+/// barisnya tidak ada (pipeline kustom yang tidak memakai parameter itu).
+pub fn selaraskan_deploy_port(
+    jenkinsfile: &Path,
+    staging_port: u16,
+) -> Result<Option<u16>, String> {
+    let isi = match fs::read_to_string(jenkinsfile) {
+        Ok(isi) => isi,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(format!("Gagal membaca '{}': {e}", jenkinsfile.display())),
+    };
+
+    let kunci = "deployPort:";
+    let mut lama = None;
+    let mut hasil = String::with_capacity(isi.len() + 8);
+    for baris in isi.lines() {
+        let mut baris_baru = baris.to_string();
+        if let Some(pos) = baris.find(kunci) {
+            let setelah = &baris[pos + kunci.len()..];
+            let spasi = setelah.len() - setelah.trim_start().len();
+            let sisa = &setelah[spasi..];
+            let digit = sisa.chars().take_while(char::is_ascii_digit).count();
+            if digit > 0 {
+                if let Ok(angka) = sisa[..digit].parse::<u16>() {
+                    if angka != staging_port {
+                        lama = Some(angka);
+                        baris_baru = format!(
+                            "{}{}{}{}",
+                            &baris[..pos + kunci.len() + spasi],
+                            staging_port,
+                            &sisa[digit..],
+                            ""
+                        );
+                    }
+                }
+            }
+        }
+        hasil.push_str(&baris_baru);
+        hasil.push('\n');
+    }
+
+    if lama.is_some() {
+        fs::write(jenkinsfile, hasil)
+            .map_err(|e| format!("Gagal menulis '{}': {e}", jenkinsfile.display()))?;
+    }
+    Ok(lama)
+}
+
 fn hapus_file_baru(paths: &[PathBuf]) {
     for path in paths {
         let _ = fs::remove_file(path);
@@ -556,6 +608,71 @@ mod zona_contoh {
                 "{nama} harus menandai bahwa berkasnya boleh diganti atau dihapus"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod tes_port_jenkinsfile {
+    use super::selaraskan_deploy_port;
+    use std::fs;
+
+    fn tmp() -> tempfile::TempDir {
+        tempfile::TempDir::new().unwrap()
+    }
+
+    #[test]
+    fn port_beda_diganti_dan_dilaporkan() {
+        let dir = tmp();
+        let jf = dir.path().join("Jenkinsfile");
+        fs::write(
+            &jf,
+            "autorePipeline(\n    appName: 'x',\n    deployPort: 8300,\n)\n",
+        )
+        .unwrap();
+
+        let hasil = selaraskan_deploy_port(&jf, 8325).unwrap();
+
+        assert_eq!(hasil, Some(8300), "port lama harus dilaporkan");
+        let isi = fs::read_to_string(&jf).unwrap();
+        assert!(
+            isi.contains("deployPort: 8325,"),
+            "port harus diganti: {isi}"
+        );
+        assert!(
+            isi.contains("appName: 'x',"),
+            "baris lain tidak boleh berubah"
+        );
+    }
+
+    #[test]
+    fn port_sama_tidak_menyentuh_berkas() {
+        let dir = tmp();
+        let jf = dir.path().join("Jenkinsfile");
+        let asli = "autorePipeline(\n    deployPort: 8325,\n)\n";
+        fs::write(&jf, asli).unwrap();
+
+        assert_eq!(selaraskan_deploy_port(&jf, 8325).unwrap(), None);
+        assert_eq!(fs::read_to_string(&jf).unwrap(), asli);
+    }
+
+    #[test]
+    fn pipeline_tanpa_parameter_port_dibiarkan() {
+        let dir = tmp();
+        let jf = dir.path().join("Jenkinsfile");
+        let asli = "node { sh './build.sh' }\n";
+        fs::write(&jf, asli).unwrap();
+
+        assert_eq!(selaraskan_deploy_port(&jf, 8325).unwrap(), None);
+        assert_eq!(fs::read_to_string(&jf).unwrap(), asli);
+    }
+
+    #[test]
+    fn berkas_tidak_ada_bukan_galat() {
+        let dir = tmp();
+        assert_eq!(
+            selaraskan_deploy_port(&dir.path().join("Jenkinsfile"), 8325).unwrap(),
+            None
+        );
     }
 }
 

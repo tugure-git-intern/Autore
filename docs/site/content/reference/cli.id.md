@@ -77,6 +77,11 @@ Semua perintah di atas menerima `--deploy-port`, `--kunci ringan|penuh`, dan
 | `quick-start` | file, repo GitHub, push, job Jenkins (belum build sampai Anda push) |
 | `connect` | clone repo yang sudah ada, lalu sama seperti `quick-start` |
 
+`connect` juga menyelaraskan port: kalau `Jenkinsfile` di repo membawa
+`deployPort` dari mesin tempat `init` dijalankan (ledger mesin itu), connect
+menulis ulang satu angka itu menjadi port staging yang dipesan server ini dan
+memberi tahu — container, ledger, dan repo selalu sepakat.
+
 ## Keamanan
 
 ```bash

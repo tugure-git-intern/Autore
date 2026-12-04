@@ -358,6 +358,21 @@ pub fn jalankan(opts: &ConnectOpts, interactive: bool) -> i32 {
             return gagal_tahap("kerangka", &e);
         }
     };
+    // Jenkinsfile dari repo bisa membawa port mesin lain (hasil `autore init` di
+    // laptop). Samakan dengan port yang dipesan server, kalau tidak container
+    // mendarat di port yang bukan miliknya dan ledger jadi bohong.
+    match crate::templates::selaraskan_deploy_port(&target.join("Jenkinsfile"), staging_port) {
+        Ok(Some(lama)) => println!(
+            "  {} Port staging di Jenkinsfile disamakan: {lama} -> {staging_port} (port yang dipesan server)",
+            "2/4".green().bold()
+        ),
+        Ok(None) => {}
+        Err(e) => {
+            batalkan_entri_baru(&workspace, &nama, entri_baru);
+            return gagal_tahap("kerangka", &e);
+        }
+    }
+
     if dibuat.is_empty() {
         println!(
             "  {} Dockerfile/Jenkinsfile/.dockerignore milik repo dipakai apa adanya",

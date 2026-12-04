@@ -76,6 +76,11 @@ All of the above accept `--deploy-port`, `--kunci ringan|penuh`, and
 | `quick-start` | files, GitHub repo, push, Jenkins job (no build until you push) |
 | `connect` | clones an existing repo, then the same as `quick-start` |
 
+`connect` also reconciles ports: if the repo's `Jenkinsfile` carries a
+`deployPort` from the machine where `init` ran (its own ledger), connect rewrites
+that one number to the staging port reserved on this server and says so — the
+container, the ledger, and the repo always agree.
+
 ## Security
 
 ```bash

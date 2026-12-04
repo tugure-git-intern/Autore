@@ -427,9 +427,42 @@ pub fn rapikan_turunan(repo: Option<&Path>, versi: &str) -> Vec<String> {
 }
 
 fn home_dir() -> Option<PathBuf> {
+    if let Some(home) = sudo_user_home() {
+        return Some(home);
+    }
     std::env::var_os("HOME")
         .or_else(|| std::env::var_os("USERPROFILE"))
         .map(PathBuf::from)
+}
+
+/// `sudo` mengganti HOME jadi /root, sehingga unit akan tersalin ke folder root.
+/// Home pemanggil asli diambil dari SUDO_USER lewat /etc/passwd.
+#[cfg(unix)]
+fn sudo_user_home() -> Option<PathBuf> {
+    let user = std::env::var("SUDO_USER").ok()?;
+    let passwd = fs::read_to_string("/etc/passwd").ok()?;
+    home_dari_passwd(&passwd, user.trim()).filter(|h| h.is_dir())
+}
+
+#[cfg(not(unix))]
+fn sudo_user_home() -> Option<PathBuf> {
+    None
+}
+
+/// Home untuk `user` menurut isi `/etc/passwd`. `root` sengaja ditolak: kalau
+/// SUDO_USER berisi root, tidak ada pemanggil non-root yang perlu dilayani.
+#[cfg(unix)]
+fn home_dari_passwd(isi: &str, user: &str) -> Option<PathBuf> {
+    if user.is_empty() || user == "root" {
+        return None;
+    }
+    isi.lines().find_map(|baris| {
+        let mut kolom = baris.split(':');
+        if kolom.next()? != user {
+            return None;
+        }
+        kolom.nth(4).filter(|h| !h.is_empty()).map(PathBuf::from)
+    })
 }
 
 /// Salin unit dari `deploy/` ke `~/.config/systemd/user/`, cadangkan yang lama dulu.
@@ -524,6 +557,20 @@ mod tests {
     }
 
     /// Tes yang mengubah env proses (HOME / AUTORE_UPDATE_TANPA_RAPIK) harus berurutan.
+    #[cfg(unix)]
+    #[test]
+    fn home_pemanggil_diambil_dari_passwd() {
+        let passwd = "root:x:0:0:root:/root:/bin/bash\n\
+                      tugure:x:1000:1000::/home/tugure:/bin/bash\n";
+        assert_eq!(
+            home_dari_passwd(passwd, "tugure"),
+            Some(PathBuf::from("/home/tugure"))
+        );
+        assert_eq!(home_dari_passwd(passwd, "root"), None);
+        assert_eq!(home_dari_passwd(passwd, "tidakada"), None);
+        assert_eq!(home_dari_passwd(passwd, ""), None);
+    }
+
     #[cfg(unix)]
     static KUNCI_ENV: std::sync::Mutex<()> = std::sync::Mutex::new(());
 

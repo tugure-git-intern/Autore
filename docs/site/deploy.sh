@@ -2,30 +2,54 @@
 # Build situs dokumentasi lalu kirim ke VPS kantor (nginx, port 80).
 # Pakai: ./deploy.sh            (build + deploy)
 #        ./deploy.sh --build    (build saja, tanpa ssh)
+#
+# Build punya dua jalur dan skrip ini memilihnya sendiri:
+#   1. venv lokal (~/.venvs/mkdocs-autore) — cepat, tanpa container;
+#   2. container python:3.12-slim — dipakai kalau venv belum ada, supaya tidak
+#      ada yang mentok di "venv tidak ada" lalu memasang paket sistem.
 set -euo pipefail
 
 VENV="${AUTORE_DOCS_VENV:-$HOME/.venvs/mkdocs-autore}"
+DOCKER="${AUTORE_DOCS_DOCKER:-docker}"
+IMAGE="${AUTORE_DOCS_IMAGE:-python:3.12-slim}"
 VPS="${AUTORE_DOCS_VPS:-vps}"
 TARGET="${AUTORE_DOCS_TARGET:-/var/www/autore-docs}"
 SITE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "$SITE_DIR/../.." && pwd)"
 
 # Gate wajib sebelum build/deploy: pasangan bilingual, link, snippet, nav.
 python3 "$SITE_DIR/scripts/check-content.py" "$SITE_DIR"
 
-if [[ ! -x "$VENV/bin/mkdocs" ]]; then
+if [[ -x "$VENV/bin/mkdocs" ]]; then
+  cd "$SITE_DIR"
+  # --strict: warning (mis. target nav/route rusak) menggagalkan build.
+  "$VENV/bin/mkdocs" build --clean --strict
+  echo "build selesai (venv): $SITE_DIR/build"
+elif command -v "$DOCKER" >/dev/null 2>&1 && "$DOCKER" info >/dev/null 2>&1; then
+  # Snippet memakai base_path ke root repo (mkdocs.yml), jadi container harus
+  # melihat seluruh repo, bukan hanya docs/site. Di dalam container kita bukan
+  # root, jadi pip memasang mkdocs ke /tmp/.local — PATH diberi direktori itu.
+  echo "venv tidak ada ($VENV) — build lewat container $IMAGE"
+  "$DOCKER" run --rm \
+    --user "$(id -u):$(id -g)" \
+    -e HOME=/tmp \
+    -e PATH=/tmp/.local/bin:/usr/local/bin:/usr/bin:/bin \
+    -v "$REPO_ROOT":/work \
+    -w /work/docs/site \
+    "$IMAGE" sh -c 'pip install -q -r requirements.txt && mkdocs build --clean --strict'
+  echo "build selesai (container): $SITE_DIR/build"
+else
   echo "venv tidak ada: $VENV" >&2
-  echo "buat dulu: python3 -m venv $VENV && $VENV/bin/pip install -r $SITE_DIR/requirements.txt" >&2
+  echo "Docker juga tidak bisa dipakai: '$DOCKER info' gagal." >&2
+  echo "pilih salah satu:" >&2
+  echo "  • python3 -m venv $VENV && $VENV/bin/pip install -r $SITE_DIR/requirements.txt" >&2
+  echo "  • pasang Docker, lalu jalankan ulang skrip ini" >&2
   exit 1
 fi
-
-cd "$SITE_DIR"
-# --strict: warning (mis. target nav/route rusak) menggagalkan build.
-"$VENV/bin/mkdocs" build --clean --strict
-echo "build selesai: $SITE_DIR/build"
 
 if [[ "${1:-}" == "--build" ]]; then
   exit 0
 fi
 
-tar czf - -C build . | ssh "$VPS" "sudo -n mkdir -p $TARGET && sudo -n tar xzf - -C $TARGET && sudo -n chown -R www-data:www-data $TARGET"
+tar czf - -C "$SITE_DIR/build" . | ssh "$VPS" "sudo -n mkdir -p $TARGET && sudo -n tar xzf - -C $TARGET && sudo -n chown -R www-data:www-data $TARGET"
 echo "deploy selesai ke $VPS:$TARGET"

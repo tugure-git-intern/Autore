@@ -450,7 +450,12 @@ pub fn jalankan(opts: &ConnectOpts, interactive: bool) -> i32 {
         // supaya `--resume` (atau dashboard) tahu apa yang harus diulang.
         Err(e) => return gagal_tahap("jenkins", &e),
     };
-    workspace::catat_port(&workspace, &nama, cfg.app_port, cfg.deploy_port);
+    // Yang dicatat HARUS port staging dari ledger (`environments.json`), bukan
+    // `cfg.deploy_port`. Dua alokator itu beda rentang (workspace 8003-9000,
+    // lingkungan 8300-8399), jadi mencatat `cfg.deploy_port` membuat registry.tsv
+    // menyebut port yang tidak pernah dipakai container — dashboard lalu menautkan
+    // alamat mati dan port asli tidak tercatat sebagai terpakai.
+    workspace::catat_port(&workspace, &nama, cfg.app_port, staging_port);
 
     println!(
         "\n{} Repo '{}' tersambung & build jalan!",

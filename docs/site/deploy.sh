@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Build situs dokumentasi lalu kirim ke VPS kantor (nginx, port 80).
-# Pakai: ./deploy.sh            (build + deploy)
-#        ./deploy.sh --build    (build saja, tanpa ssh)
+# Pakai: ./deploy.sh                     (build + deploy dari laptop)
+#        ./deploy.sh --build             (build saja, tanpa kirim)
+#        AUTORE_DOCS_VPS=local ./deploy.sh  (dijalankan di server dokumentasinya)
 #
 # Build punya dua jalur dan skrip ini memilihnya sendiri:
 #   1. venv lokal (~/.venvs/mkdocs-autore) — cepat, tanpa container;
@@ -51,5 +52,21 @@ if [[ "${1:-}" == "--build" ]]; then
   exit 0
 fi
 
-tar czf - -C "$SITE_DIR/build" . | ssh "$VPS" "sudo -n mkdir -p $TARGET && sudo -n tar xzf - -C $TARGET && sudo -n chown -R www-data:www-data $TARGET"
-echo "deploy selesai ke $VPS:$TARGET"
+# Dua jalur kirim: lewat ssh (dari laptop) atau lokal (dijalankan di server
+# dokumentasinya sendiri). Di server itu hostname "vps" tidak resolve, jadi
+# tanpa cabang ini skrip berhenti dengan pesan yang membingungkan.
+if [[ "$VPS" == "local" ]]; then
+  sudo -n mkdir -p "$TARGET"
+  tar czf - -C "$SITE_DIR/build" . | sudo -n tar xzf - -C "$TARGET"
+  sudo -n chown -R www-data:www-data "$TARGET"
+  echo "deploy selesai ke $TARGET (lokal)"
+else
+  if ! ssh -o BatchMode=yes "$VPS" true 2>/dev/null; then
+    echo "tidak bisa ssh ke '$VPS'." >&2
+    echo "kalau kamu sedang di server dokumentasinya sendiri, jalankan:" >&2
+    echo "  AUTORE_DOCS_VPS=local bash deploy.sh" >&2
+    exit 1
+  fi
+  tar czf - -C "$SITE_DIR/build" . | ssh "$VPS" "sudo -n mkdir -p $TARGET && sudo -n tar xzf - -C $TARGET && sudo -n chown -R www-data:www-data $TARGET"
+  echo "deploy selesai ke $VPS:$TARGET"
+fi

@@ -88,6 +88,26 @@ pub fn load_config_from(path: &Path) -> Option<JenkinsConfig> {
     })
 }
 
+/// Pesan saat Jenkins menolak kredensial. Penyebab tersering bukan salah ketik
+/// username, melainkan token API yang sudah kedaluwarsa (kebijakan Jenkins bisa
+/// membatasi umur token). Jadi pesannya menunjuk halaman pembuatan token dan cara
+/// menyimpannya ulang, bukan menyuruh memeriksa username/password.
+pub fn pesan_tolak_jenkins(cfg: &JenkinsConfig) -> String {
+    let base = normalize_jenkins_url(&cfg.url).unwrap_or_else(|_| cfg.url.clone());
+    format!(
+        "Autentikasi Jenkins ditolak (HTTP 401/403). Token API kemungkinan sudah kedaluwarsa.\n\
+         Buat token baru di {base}/user/{user}/configure, lalu simpan ulang: jalankan `autore` \
+         (menu) dan isi ulang akses Jenkins, atau timpa baris `token=` di {}.",
+        default_config_path().display(),
+        user = cfg.user
+    )
+}
+
+/// Versi tanpa konfigurasi (mis. saat menghapus job dari kode HTTP saja).
+pub const PESAN_TOLAK_JENKINS: &str = "Autentikasi Jenkins ditolak (HTTP 401/403). \
+     Token API kemungkinan sudah kedaluwarsa; buat token baru lalu isi ulang akses Jenkins \
+     lewat menu `autore`.";
+
 pub fn xml_escape(input: &str) -> String {
     input
         .replace('&', "&amp;")
@@ -278,10 +298,7 @@ pub fn trigger_parameterized(
             &user_cfg,
         )?;
         if crumb_code == 401 || crumb_code == 403 {
-            return Err(
-                "Autentikasi Jenkins ditolak (HTTP 401/403). Periksa username/password."
-                    .to_string(),
-            );
+            return Err(pesan_tolak_jenkins(cfg));
         }
         let crumb_header = if crumb_code == 200 {
             extract_crumb_pair(&crumb_body).map(|(k, v)| format!("{k}: {v}"))
@@ -648,10 +665,7 @@ pub fn register_jenkins(
             &user_cfg,
         )?;
         if crumb_code == 401 || crumb_code == 403 {
-            return Err(
-                "Autentikasi Jenkins ditolak (HTTP 401/403). Periksa username/password."
-                    .to_string(),
-            );
+            return Err(pesan_tolak_jenkins(cfg));
         }
         let crumb_header = if crumb_code == 200 {
             extract_crumb_pair(&crumb_body).map(|(k, v)| format!("{k}: {v}"))
@@ -807,10 +821,7 @@ fn daftarkan_job(
             &user_cfg,
         )?;
         if crumb_code == 401 || crumb_code == 403 {
-            return Err(
-                "Autentikasi Jenkins ditolak (HTTP 401/403). Periksa username/password."
-                    .to_string(),
-            );
+            return Err(pesan_tolak_jenkins(cfg));
         }
         let crumb_header = if crumb_code == 200 {
             extract_crumb_pair(&crumb_body).map(|(k, v)| format!("{k}: {v}"))
@@ -836,10 +847,7 @@ fn daftarkan_job(
         )?;
 
         if check_code == 401 || check_code == 403 {
-            return Err(
-                "Autentikasi Jenkins ditolak (HTTP 401/403). Periksa username/password."
-                    .to_string(),
-            );
+            return Err(pesan_tolak_jenkins(cfg));
         }
         if check_code != 200 && check_code != 404 {
             return Err(format!(
@@ -905,9 +913,7 @@ pub fn kode_hapus_job(code: u16) -> Result<bool, String> {
     match code {
         200 | 302 => Ok(true),
         404 => Ok(false),
-        401 | 403 => Err(
-            "Autentikasi Jenkins ditolak (HTTP 401/403). Periksa username/password.".to_string(),
-        ),
+        401 | 403 => Err(PESAN_TOLAK_JENKINS.to_string()),
         lain => Err(format!("Gagal menghapus job Jenkins (HTTP {lain})")),
     }
 }
@@ -946,10 +952,7 @@ pub fn hapus_job(cfg: &JenkinsConfig, job_name: &str) -> Result<bool, String> {
             &user_cfg,
         )?;
         if crumb_code == 401 || crumb_code == 403 {
-            return Err(
-                "Autentikasi Jenkins ditolak (HTTP 401/403). Periksa username/password."
-                    .to_string(),
-            );
+            return Err(pesan_tolak_jenkins(cfg));
         }
         let crumb_header = if crumb_code == 200 {
             extract_crumb_pair(&crumb_body).map(|(k, v)| format!("{k}: {v}"))
@@ -1129,6 +1132,36 @@ mod tests {
         let author = validasi_author(Some(&panjang), Some("alif@example.com")).unwrap();
 
         assert_eq!(author.nama.chars().count(), 100);
+    }
+
+    #[test]
+    fn pesan_tolak_jenkins_menunjuk_token_bukan_username() {
+        let cfg = JenkinsConfig {
+            url: "http://100.80.3.14:8080/".into(),
+            user: "admin".into(),
+            token: "RAHASIA123".into(),
+        };
+        let pesan = pesan_tolak_jenkins(&cfg);
+        assert!(
+            pesan.contains("http://100.80.3.14:8080/user/admin/configure"),
+            "pesan harus menunjuk halaman token: {pesan}"
+        );
+        assert!(
+            pesan.contains("kedaluwarsa"),
+            "sebut sebab tersering: {pesan}"
+        );
+        assert!(
+            pesan.contains("jenkins.conf"),
+            "sebut berkas simpan: {pesan}"
+        );
+        assert!(
+            !pesan.contains("Periksa username/password"),
+            "jangan salahkan username: {pesan}"
+        );
+        assert!(
+            !pesan.contains("RAHASIA123"),
+            "token tidak boleh ikut tercetak: {pesan}"
+        );
     }
 
     #[test]

@@ -14,6 +14,12 @@ Lima langkah, berurutan, dan berhenti di kegagalan pertama:
 4. daftarkan project ke Jenkins
 5. picu build pertama
 
+!!! note "Port diselaraskan, bukan disalin mentah"
+    `Jenkinsfile` hasil `autore init` di mesin lain membawa `deployPort` mesin
+    itu. Kalau angkanya beda dengan port staging yang dipesan server ini,
+    `connect` menulis ulang satu angka itu dan memberi tahu — container, ledger,
+    dan repo selalu sepakat.
+
 !!! warning "Belum ada `/health`? Tambahkan sebelum build pertama"
     `connect` tetap mendaftarkan repo, tapi pipeline berhenti di tahap deploy
     (gate 10) sampai aplikasi menjawab `GET /health` dengan JSON `{"status":"ok"}`
@@ -59,6 +65,14 @@ hasil Dockerfile **Anda**, jadi pastikan:
 - aplikasi listen di `--app-port` yang Anda berikan
 - ada `/health` yang menjawab `{"status":"ok"}` — lihat
   [Health check](../concepts/health.md)
+
+## Kalau `connect` berhenti di tahap Jenkins (`401`)
+
+Penyebab tersering bukan salah username, melainkan token API Jenkins yang sudah
+kedaluwarsa. Buat token baru di `<url-jenkins>/user/<user-anda>/configure`, lalu
+simpan ulang: jalankan `autore` (menu) dan isi ulang akses Jenkins, atau ganti
+baris `token=` di `~/.config/autore/jenkins.conf`. Pesan errornya menyebut kedua
+jalur itu.
 
 ## Kalau repo-nya cuma mau dikunci
 

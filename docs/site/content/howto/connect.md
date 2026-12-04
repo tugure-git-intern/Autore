@@ -14,6 +14,12 @@ Five steps, in order, stopping at the first failure:
 4. register the project in Jenkins
 5. trigger the first build
 
+!!! note "Ports are reconciled, not copied blindly"
+    A `Jenkinsfile` written by `autore init` on another machine carries that
+    machine's `deployPort`. If it differs from the staging port this server
+    reserved, `connect` rewrites that one number and says so — the container, the
+    ledger, and the repo always agree.
+
 !!! warning "No `/health` yet? Add it before the first build"
     `connect` still registers the repo, but the pipeline stops at the deploy stage
     (gate 10) until the app answers `GET /health` with JSON `{"status":"ok"}` on
@@ -58,6 +64,13 @@ produces, so make sure that
 - the application listens on the `--app-port` you passed
 - there is a `/health` answering `{"status":"ok"}` — see
   [Health checks](../concepts/health.md)
+
+## If `connect` stops at the Jenkins step (`401`)
+
+The usual cause is an expired Jenkins API token, not a wrong username. Create a
+new token at `<jenkins-url>/user/<your-user>/configure`, then save it again: run
+`autore` (menu) and refill the Jenkins access, or replace the `token=` line in
+`~/.config/autore/jenkins.conf`. The error message names both paths.
 
 ## If you only want to lock the repo
 

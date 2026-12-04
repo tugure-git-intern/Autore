@@ -524,6 +524,37 @@ pub fn tulis_kode_contoh(dir: &Path, stack: TechStack) -> std::io::Result<Vec<&'
 }
 
 #[cfg(test)]
+mod zona_contoh {
+    /// Contoh kode harus menyebut sendiri apa yang boleh dan tidak boleh dihapus;
+    /// tanpa penanda itu orang menghapus kerangka server lalu bingung gate gagal.
+    #[test]
+    fn contoh_kode_memuat_penanda_zona() {
+        for (nama, isi) in [
+            ("app.py", super::CONTOH_APP_PY),
+            ("app.js", super::CONTOH_APP_JS),
+        ] {
+            assert!(
+                isi.contains("JANGAN DIHAPUS"),
+                "{nama} harus menandai bagian yang wajib dipertahankan"
+            );
+            assert!(
+                isi.contains("BOLEH DIGANTI") || isi.contains("BOLEH DIGANTI / DIHAPUS"),
+                "{nama} harus menandai bagian yang boleh diubah"
+            );
+        }
+        for (nama, isi) in [
+            ("test_app.py", super::CONTOH_TEST_PY),
+            ("test.js", super::CONTOH_TEST_JS),
+        ] {
+            assert!(
+                isi.contains("JANGAN DIHAPUS"),
+                "{nama} harus menandai bahwa berkasnya dipakai tahap tes"
+            );
+        }
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::scanner::scan_directory;

@@ -1,3 +1,7 @@
+// ─────────────────────────────────────────────────────────────
+// JANGAN DIHAPUS — `npm test` menjalankan berkas ini sebagai tahap tes.
+// Isinya boleh kamu ganti dengan tes sendiri, asal tetap ada tes yang lulus.
+// ─────────────────────────────────────────────────────────────
 "use strict";
 
 const assert = require("node:assert");

@@ -1,3 +1,7 @@
+# ─────────────────────────────────────────────────────────────
+# JANGAN DIHAPUS — Jenkins menjalankan berkas ini sebagai tahap tes.
+# Isinya boleh kamu ganti dengan tes sendiri, asal tetap ada tes yang lulus.
+# ─────────────────────────────────────────────────────────────
 """Tes kontrak: mengetuk aplikasi dari luar, persis seperti yang dilakukan Jenkins.
 
 Tes ini TIDAK mengimpor isi `app.py`. Jadi kamu bebas menulis ulang aplikasinya —

@@ -166,17 +166,18 @@ if [ "${{AUTORE_HOOK_DOCKER:-0}}" = "1" ]; then
   SCAN_FLAGS=()
 fi
 
-# Biner yang memasang hook didahulukan: build lokal di folder kerja bisa tertinggal
-# versi dan membuat gate diam-diam memakai aturan lama. Versi berbeda memperingatkan,
+# Biner terpasang didahulukan: build lokal di folder kerja bisa tertinggal versi dan
+# membuat gate diam-diam memakai aturan lama, jadi target/release hanya jadi pilihan
+# terakhir (untuk yang bekerja langsung dari sumber). Versi berbeda memperingatkan,
 # tidak memblokir — sama seperti peringatan versi Gitleaks.
 VERSI_PIN="{versi}"
 KANDIDAT=(
   "${{AUTORE_BIN:-}}"
-  "$HOME/Autore/cli/target/release/autore"
   /usr/local/bin/autore
-  "$(command -v autore 2>/dev/null || true)"
   "$HOME/.local/bin/autore"
+  "$(command -v autore 2>/dev/null || true)"
   "${{USERPROFILE:-}}/.autore/bin/autore.exe"
+  "$HOME/Autore/cli/target/release/autore"
 )
 BIN=""
 for kandidat in "${{KANDIDAT[@]}}"; do

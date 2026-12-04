@@ -51,7 +51,16 @@ bash ./deploy.sh
 `deploy.sh` tidak executable di git, jadi panggil lewat `bash`. Jangan jalankan
 baris publikasi untuk validasi lokal atau tanpa persetujuan pemilik layanan.
 
-Venv: `~/.venvs/mkdocs-autore` (bisa diubah lewat `AUTORE_DOCS_VENV`).
+Build punya dua jalur dan `deploy.sh` memilihnya sendiri. Kalau venv ada
+(`~/.venvs/mkdocs-autore`, bisa diubah lewat `AUTORE_DOCS_VENV`), mkdocs dipanggil
+langsung. Kalau venv belum ada tapi Docker hidup, build dijalankan di container
+`python:3.12-slim` (ubah lewat `AUTORE_DOCS_IMAGE` / `AUTORE_DOCS_DOCKER`) dengan
+seluruh repo di-mount ke `/work` — tidak ada paket sistem yang perlu dipasang.
+Kalau keduanya tidak ada, skrip berhenti dan mencetak dua cara memperbaikinya.
+
+Tesnya: `bash scripts/test-deploy-docs.sh` (venv dan docker palsu, tidak
+menyentuh Docker sungguhan).
+
 VPS dan target bisa diubah lewat `AUTORE_DOCS_VPS` / `AUTORE_DOCS_TARGET`.
 
 ## Catatan nginx

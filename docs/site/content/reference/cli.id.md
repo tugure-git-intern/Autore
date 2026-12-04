@@ -15,7 +15,16 @@ build rilis di dalam repo, lalu instalasi sistem. Build yang tertinggal di
 `cli/target/release` bisa beberapa versi lebih tua, jadi biner pemasanglah yang
 didahulukan. Kalau biner terpilih melaporkan versi berbeda dari yang menulis hook,
 gate mencetak `PERINGATAN` dan tetap memindai — kebijakan yang sama dengan
-peringatan versi Gitleaks. Pasang ulang hook sesudah upgrade supaya versinya tercatat.
+peringatan versi Gitleaks. Pasang ulang hook sesudah upgrade supaya versinya tercatat —
+atau biarkan `autore update` yang melakukannya.
+
+`autore update` merapikan turunannya sendiri sesudah biner berhasil diganti: hook Autore
+yang **sudah** terpasang di repo dipasang ulang dengan versi baru, dan berkas unit di
+`deploy/` disalin ke `~/.config/systemd/user/` (yang lama dicadangkan `.bak-<versi>`).
+Keduanya best-effort — gagal satu langkah hanya mencetak `PERINGATAN`, update binernya
+tetap sukses. Repo tanpa hook tidak disentuh, unit yang tidak ada di repo tidak dihapus,
+dan dashboard belum ikut dibangun ulang. Setel `AUTORE_UPDATE_TANPA_RAPIK=1` untuk
+melewati seluruh perapian.
 
 ## Membuat & menyambungkan project
 

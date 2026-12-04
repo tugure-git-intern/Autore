@@ -74,6 +74,11 @@ autore sbom --app APP_ID       # dependensi dari SBOM hasil build
 `scan --no-docker` dan `scan-image --mode-lunak` sengaja ditandai
 non-authoritative: tidak boleh dipakai sebagai bukti gate di CI.
 
+Static guard melewati artefak hasil generate: `build`, `dist`, `target`,
+`node_modules`, `.next*`, cache. Bundel di dalamnya berisi string `exec(` hasil
+generate, bukan sumber tulisan tangan. Pakai `--include-build-dirs` untuk tetap
+memindai semuanya, termasuk folder-folder itu.
+
 ## Deploy & rilis
 
 ```bash

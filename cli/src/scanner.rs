@@ -112,6 +112,12 @@ fn should_skip_dir(name: &str, opts: &ScanOptions) -> bool {
                 // contain `exec(` strings that are artifacts, not source.
                 | ".next"
                 | ".next-e2e"
+                // Artefak build statis/npm: bundelnya berisi string `exec(` hasil
+                // generate, bukan sumber. `.next-lama`/`.next-baru` = folder tukar
+                // saat build dashboard, tetap artefak.
+                | "build"
+                | ".next-lama"
+                | ".next-baru"
                 | ".worktrees"
                 | "playwright-report"
         );
@@ -714,6 +720,54 @@ mod tests {
             skip_build_dirs: true,
         };
         assert!(scan_directory_with(tmp.path(), &opts).unwrap().is_clean());
+    }
+
+    #[test]
+    fn skip_build_dirs_covers_static_site_build() {
+        let tmp = TempDir::new().unwrap();
+        let build = tmp.path().join("docs/site/build");
+        fs::create_dir_all(&build).unwrap();
+        fs::write(build.join("bundle.js"), OS_SYSTEM).unwrap();
+        fs::create_dir_all(tmp.path().join("build")).unwrap();
+        fs::write(tmp.path().join("build/x.js"), OS_SYSTEM).unwrap();
+
+        assert!(
+            !scan_directory(tmp.path()).unwrap().is_clean(),
+            "tanpa skip, artefak build tetap harus diperiksa"
+        );
+        let opts = ScanOptions {
+            skip_build_dirs: true,
+        };
+        assert!(scan_directory_with(tmp.path(), &opts).unwrap().is_clean());
+    }
+
+    #[test]
+    fn skip_build_dirs_covers_stale_next_dirs() {
+        let tmp = TempDir::new().unwrap();
+        for dir in [".next-lama", ".next-baru"] {
+            fs::create_dir_all(tmp.path().join(dir)).unwrap();
+            fs::write(tmp.path().join(dir).join("bundle.js"), OS_SYSTEM).unwrap();
+        }
+        let opts = ScanOptions {
+            skip_build_dirs: true,
+        };
+        assert!(scan_directory_with(tmp.path(), &opts).unwrap().is_clean());
+    }
+
+    #[test]
+    fn skip_build_dirs_keeps_similar_names() {
+        let tmp = TempDir::new().unwrap();
+        for dir in ["builder", "buildtools"] {
+            fs::create_dir_all(tmp.path().join(dir)).unwrap();
+            fs::write(tmp.path().join(dir).join("app.py"), OS_SYSTEM).unwrap();
+        }
+        let opts = ScanOptions {
+            skip_build_dirs: true,
+        };
+        assert!(
+            !scan_directory_with(tmp.path(), &opts).unwrap().is_clean(),
+            "hanya nama persis 'build' yang dilewati"
+        );
     }
 
     #[test]

@@ -73,6 +73,11 @@ autore sbom --app APP_ID       # dependencies from the built SBOM
 `scan --no-docker` and `scan-image --mode-lunak` are deliberately marked
 non-authoritative: never acceptable as CI gate evidence.
 
+The static guard skips generated artifacts: `build`, `dist`, `target`,
+`node_modules`, `.next*`, caches. Bundles inside them contain `exec(` strings that
+are output, not hand-written source. Pass `--include-build-dirs` to scan
+everything, including those folders.
+
 ## Deploy & release
 
 ```bash

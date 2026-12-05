@@ -1,6 +1,5 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { Menu, RefreshCw } from "lucide-react";
 import type { SessionUser } from "@/lib/current-user";
 import { AppearanceMenu } from "./appearance-menu";

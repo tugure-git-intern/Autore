@@ -336,7 +336,14 @@ mod tests {
     fn token_rusak_ditolak() {
         let m = muatan_uji();
         let t = buat_token(KUNCI, &m, sekarang() + 300);
-        let rusak = format!("{}0", &t[..t.len() - 1]);
+        // Karakter terakhir WAJIB diganti dengan yang berbeda: menempelkan "0"
+        // apa adanya membuat tes lulus secara kebetulan setiap kali tanda tangan
+        // memang berakhir dengan "0" (1 dari 16 percobaan), dan CI jadi merah
+        // acak tanpa ada perilaku yang berubah.
+        let akhir = t.chars().last().expect("token tidak kosong");
+        let pengganti = if akhir == '0' { '1' } else { '0' };
+        let rusak = format!("{}{}", &t[..t.len() - akhir.len_utf8()], pengganti);
+        assert_ne!(rusak, t);
         assert!(periksa_token(KUNCI, &m, &rusak, sekarang()).is_err());
         assert!(periksa_token(KUNCI, &m, "bukan-token", sekarang()).is_err());
         assert!(periksa_token(

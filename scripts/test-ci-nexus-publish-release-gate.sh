@@ -1,7 +1,15 @@
 #!/usr/bin/env bash
-# Test hermetik: kalau publish-release.sh gagal, pipeline harus ikut gagal.
-# Dulu pemanggilannya memakai `|| true`, jadi rilis GitHub tanpa SHA256SUMS
-# tetap tercatat sebagai build hijau.
+# Test hermetik: build rutin TIDAK boleh menulis ke GitHub Releases.
+#
+# Dulu ci-nexus-publish.sh memanggil publish-release.sh di setiap build. Langkah
+# itu menghapus aset lama lebih dulu, lalu unggahan barunya gagal (DELETE menjawab
+# 204 tanpa badan -> JSONDecodeError), sehingga SHA256SUMS lenyap dan semua
+# `autore update` gagal 404 pada v0.6.32 dan v0.6.33.
+#
+# Yang dijaga sekarang:
+#   1. publish-release.sh tidak pernah dipanggil dari pipeline (tidak ada tulisan).
+#   2. cek-rilis.sh dipanggil sebagai pemeriksaan hanya-baca.
+#   3. Kalau pemeriksaan itu gagal, build tetap hijau (hanya peringatan).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -9,6 +17,15 @@ SCRIPT="$ROOT/scripts/ci-nexus-publish.sh"
 SCRATCH="$(mktemp -d)"
 trap 'rm -rf "$SCRATCH"' EXIT
 
+gagal() { echo "GAGAL: $*" >&2; exit 1; }
+
+# ------------------------------------------------------------------ 1. statis
+if grep -q '"\${WORKSPACE}/scripts/publish-release.sh"' "$SCRIPT"; then
+  gagal "ci-nexus-publish.sh masih memanggil publish-release.sh (build rutin menulis rilis)"
+fi
+grep -q 'cek-rilis.sh' "$SCRIPT" || gagal "ci-nexus-publish.sh tidak memeriksa kelengkapan rilis"
+
+# --------------------------------------------------------------- 2. jalankan
 DIGEST="sha256:$(printf 'a%.0s' {1..64})"
 mkdir -p "$SCRATCH/bin" "$SCRATCH/cli" "$SCRATCH/scripts" "$SCRATCH/dist"
 
@@ -18,12 +35,20 @@ name = "autore"
 version = "0.0.0"
 EOF
 
+# Kalau sampai dipanggil, penanda ini muncul di keluaran.
 cat > "$SCRATCH/scripts/publish-release.sh" <<'EOF'
 #!/usr/bin/env bash
-echo "ERROR: SHA256SUMS rilis v0.0.0 tidak memuat ['autore-windows-x86_64.exe']" >&2
+echo "PANGGILAN_TERLARANG: publish-release.sh dijalankan dari pipeline" >&2
 exit 1
 EOF
 chmod +x "$SCRATCH/scripts/publish-release.sh"
+
+cat > "$SCRATCH/scripts/cek-rilis.sh" <<'EOF'
+#!/usr/bin/env bash
+echo "cek-rilis palsu: rilis belum lengkap"
+exit 1
+EOF
+chmod +x "$SCRATCH/scripts/cek-rilis.sh"
 
 cat > "$SCRATCH/bin/docker" <<STUBEOF
 #!/usr/bin/env bash
@@ -66,16 +91,12 @@ bash "$SCRIPT" > "$SCRATCH/out.txt" 2>&1
 rc=$?
 set -e
 
-if (( rc == 0 )); then
-  echo "GAGAL: publisher release gagal tapi pipeline tetap exit 0 (rilis GitHub tanpa SUMS lolos sebagai hijau)" >&2
+(( rc == 0 )) || { cat "$SCRATCH/out.txt" >&2; gagal "pipeline harus tetap hijau saat pemeriksaan rilis gagal (exit $rc)"; }
+if grep -q 'PANGGILAN_TERLARANG' "$SCRATCH/out.txt"; then
   cat "$SCRATCH/out.txt" >&2
-  exit 1
+  gagal "publish-release.sh masih dipanggil dari pipeline"
 fi
+grep -q 'PERINGATAN: rilis GitHub belum lengkap' "$SCRATCH/out.txt" \
+  || { cat "$SCRATCH/out.txt" >&2; gagal "peringatan kelengkapan rilis tidak muncul"; }
 
-if ! grep -q 'tidak memuat' "$SCRATCH/out.txt"; then
-  echo "GAGAL: pesan gagal dari publish-release.sh tidak tampil di keluaran" >&2
-  cat "$SCRATCH/out.txt" >&2
-  exit 1
-fi
-
-echo "LULUS: kegagalan publisher release menggagalkan pipeline"
+echo "LULUS: pipeline tidak menulis rilis GitHub dan hanya memperingatkan bila belum lengkap"

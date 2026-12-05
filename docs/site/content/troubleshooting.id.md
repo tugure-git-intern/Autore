@@ -80,6 +80,31 @@ Pesan `port N sedang dipakai container lain: X` berarti port itu benar-benar
 dipegang container yang tidak dikenal ledger — hentikan/rename container `X`
 lebih dulu.
 
+## `autore update` gagal 404 pada `SHA256SUMS`
+
+Rilisnya ada, tapi salah satu asetnya hilang, jadi updater tidak punya pembanding
+hash. Periksa rilisnya dari luar:
+
+```bash
+bash scripts/cek-rilis.sh v<versi>
+```
+
+Perintah itu menyebut aset mana yang hilang dan apakah hash cocok dengan berkas
+yang benar-benar terbit. Penerbitan rilis adalah langkah manual — CI tidak pernah
+menulis aset rilis:
+
+```bash
+bash scripts/build-musl-release.sh
+bash scripts/publish-release.sh dist
+bash scripts/cek-rilis.sh v<versi>   # wajib lulus sebelum bilang "sudah rilis"
+```
+
+Kalau asetnya sudah telanjur hilang, unggah ulang `SHA256SUMS` yang dihitung dari
+biner **remote** (bukan dari `dist/`, yang bisa berasal dari build berbeda).
+
+`publish-release.sh` sekarang memasang kembali aset lama kalau unggahan pengganti
+gagal, dan `ci-nexus-publish.sh` hanya *memeriksa* kelengkapan — tidak menerbitkan.
+
 ## Build pertama lambat
 
 Wajar. Image dasar belum ada di cache registry, dan 10 gate berjalan berurutan.

@@ -52,9 +52,15 @@ def get_bytes(url):
         return r.read()
 
 
+wajib = os.environ.get("AUTORE_CEK_WAJIB") == "1"
 try:
     rel = get_json(f"https://api.github.com/repos/{repo}/releases/tags/{tag}")
 except urllib.error.HTTPError as e:
+    if e.code == 404 and not wajib:
+        # Versi di Cargo.toml boleh lebih baru daripada rilis yang sudah terbit
+        # (commit versi di-push sebelum publish). Bukan kegagalan.
+        print(f"   – rilis {tag} belum terbit; pemeriksaan dilewati")
+        sys.exit(0)
     sys.exit(f"GAGAL: rilis {tag} tidak bisa dibaca (HTTP {e.code})")
 
 aset = {a["name"]: a for a in rel.get("assets", [])}

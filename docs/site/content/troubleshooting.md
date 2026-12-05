@@ -78,6 +78,36 @@ A message like `port N sedang dipakai container lain: X` means the port is
 actually held by a container the ledger does not know — stop or rename container
 `X` first.
 
+## `autore update` fails with 404 on `SHA256SUMS`
+
+The release exists but one of its assets is missing, so the updater has nothing to
+verify against. Check the release from the outside:
+
+```bash
+bash scripts/cek-rilis.sh v<version>
+```
+
+It reports which asset is missing and whether the hashes match the files that are
+actually published. Publishing is a manual step — CI never writes release assets:
+
+```bash
+bash scripts/build-musl-release.sh
+bash scripts/publish-release.sh dist
+bash scripts/cek-rilis.sh v<version>   # must pass before telling anyone it is released
+```
+
+If an asset is already gone, re-upload `SHA256SUMS` computed from the **remote**
+binaries (not from `dist/`, which may be a different build):
+
+```bash
+python3 - <<'PY'
+# download each asset with the browser_download_url, sha256 it, upload the result
+PY
+```
+
+`publish-release.sh` now restores the previous asset when a replacement upload
+fails, and `ci-nexus-publish.sh` only *checks* completeness — it does not publish.
+
 ## The first build is slow
 
 Expected. Base images are not cached in the registry yet and 10 gates run in

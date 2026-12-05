@@ -48,6 +48,10 @@ if not token:
 if not token:
     raise SystemExit("ERROR: GITHUB_TOKEN atau ~/.git-credentials tidak ditemukan")
 
+# Basis URL bisa diarahkan ke server palsu saat tes hermetik.
+API = os.environ.get("AUTORE_GITHUB_API", "{API}").rstrip("/")
+UPLOAD = os.environ.get("AUTORE_GITHUB_UPLOAD", "{UPLOAD}").rstrip("/")
+
 headers = {
     "Authorization": f"Bearer {token}",
     "Accept": "application/vnd.github+json",
@@ -59,8 +63,13 @@ def api(url, method="GET", data=None, raw=False, extra=None):
     if extra:
         h.update(extra)
     req = urllib.request.Request(url, data=data, headers=h, method=method)
-    body = urllib.request.urlopen(req).read()
-    return body if raw else json.loads(body.decode())
+    with urllib.request.urlopen(req, timeout=180) as resp:
+        body = resp.read()
+    if raw:
+        return body
+    # DELETE aset menjawab 204 tanpa badan; json.loads("") akan meledak sesudah
+    # asetnya benar-benar terhapus di GitHub (kejadian v0.6.33).
+    return json.loads(body.decode()) if body.strip() else {}
 
 
 def sha256_bytes(data):
@@ -68,7 +77,7 @@ def sha256_bytes(data):
 
 
 try:
-    rel = api(f"https://api.github.com/repos/{repo}/releases/tags/{tag}")
+    rel = api(f"{API}/repos/{repo}/releases/tags/{tag}")
 except urllib.error.HTTPError:
     payload = json.dumps({
         "tag_name": tag,
@@ -77,7 +86,7 @@ except urllib.error.HTTPError:
         "draft": False,
         "prerelease": False,
     }).encode()
-    rel = api(f"https://api.github.com/repos/{repo}/releases", method="POST",
+    rel = api(f"{API}/repos/{repo}/releases", method="POST",
               data=payload, extra={"Content-Type": "application/json"})
 
 rid = rel["id"]
@@ -124,22 +133,51 @@ if old_sums.get(SUMS, "").strip() != sums_text.strip():
     to_upload.append((SUMS, sums_bytes))
 
 def unggah(name, data):
-    """Ganti aset bernama sama: DELETE dulu (API GitHub menolak nama kembar)."""
+    """Ganti aset bernama sama: DELETE dulu (API GitHub menolak nama kembar).
+
+    DELETE yang sudah diterima GitHub tidak bisa dibatalkan. Jadi isi aset lama
+    disimpan lebih dulu dan dipasang kembali kalau unggahan baru gagal — tanpa ini
+    rilis kehilangan asetnya secara permanen (v0.6.32 dan v0.6.33 kehilangan
+    SHA256SUMS sehingga semua `autore update` gagal 404).
+    """
+    lama = remote_bytes(existing[name]) if name in existing else None
     if name in existing:
-        api(f"https://api.github.com/repos/{repo}/releases/assets/{existing[name]['id']}", method="DELETE")
-    api(
-        f"https://uploads.github.com/repos/{repo}/releases/{rid}/assets?name={name}",
-        method="POST",
-        data=data,
-        extra={"Content-Type": "application/octet-stream"},
-    )
+        api(f"{API}/repos/{repo}/releases/assets/{existing[name]['id']}", method="DELETE")
+    try:
+        api(
+            f"{UPLOAD}/repos/{repo}/releases/{rid}/assets?name={name}",
+            method="POST",
+            data=data,
+            extra={"Content-Type": "application/octet-stream"},
+        )
+    except Exception as exc:  # noqa: BLE001 - apa pun sebabnya, aset harus pulih
+        if lama is None:
+            raise SystemExit(f"ERROR: gagal mengunggah {name} ke rilis {tag}: {exc}") from exc
+        print(f"!! Gagal mengunggah {name}: {exc}")
+        print(f"==> Memasang kembali isi {name} yang lama supaya rilis tidak kehilangan aset...")
+        try:
+            api(
+                f"{UPLOAD}/repos/{repo}/releases/{rid}/assets?name={name}",
+                method="POST",
+                data=lama,
+                extra={"Content-Type": "application/octet-stream"},
+            )
+        except Exception as exc2:  # noqa: BLE001
+            raise SystemExit(
+                f"ERROR: {name} hilang dari rilis {tag} dan pemulihan gagal ({exc2}). "
+                f"Segera unggah ulang: bash scripts/publish-release.sh <dir-artefak>"
+            ) from exc2
+        raise SystemExit(
+            f"ERROR: unggahan {name} gagal; isi lama sudah dipasang kembali sehingga "
+            f"rilis {tag} tetap utuh. Coba lagi setelah masalah jaringan/izin beres."
+        ) from exc
 
 
 for name, data in to_upload:
     unggah(name, data)
 
 # Verifikasi akhir: SUMS yang beredar harus memuat setiap platform.
-final = api(f"https://api.github.com/repos/{repo}/releases/tags/{tag}")
+final = api(f"{API}/repos/{repo}/releases/tags/{tag}")
 final_sums = {a["name"]: a for a in final.get("assets", [])}[SUMS]
 published = remote_bytes(final_sums).decode()
 missing = [n for n in PLATFORM_ASSETS if n not in published]
@@ -157,7 +195,7 @@ if hilang:
             unggah(SUMS, sums_bytes)
         else:
             unggah(name, open(os.path.join(art_dir, name), "rb").read())
-    final = api(f"https://api.github.com/repos/{repo}/releases/tags/{tag}")
+    final = api(f"{API}/repos/{repo}/releases/tags/{tag}")
     sisa = [n for n in PLATFORM_ASSETS + [SUMS] if n not in {a["name"] for a in final.get("assets", [])}]
     if sisa:
         raise SystemExit(f"ERROR: aset rilis {tag} masih hilang setelah unggah ulang: {sisa}")

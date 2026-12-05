@@ -139,11 +139,15 @@ log "Digest terverifikasi secara kriptografis: ${VERIFIED_REF}"
 # 6. Unggah Artifact Raw (Binary musl, SBOM, SHA256SUMS) ke Nexus Raw Repo
 # ---------------------------------------------------------------------------
 if [[ -d "${DIST_DIR}" ]]; then
-  if [[ -f "${WORKSPACE}/cli/Cargo.toml" && -x "${WORKSPACE}/scripts/publish-release.sh" ]]; then
-    # Gagal publish = rilis GitHub tanpa SHA256SUMS/binary platform lain; installer
-    # dan `autore update` di platform itu mati. Jangan ditelan jadi build hijau.
-    log "Mempublikasikan binary Linux & Windows terbaru ke GitHub Releases..."
-    "${WORKSPACE}/scripts/publish-release.sh" "${DIST_DIR}"
+  # Rilis GitHub TIDAK diterbitkan dari build rutin. Dulu langkah ini memanggil
+  # publish-release.sh di setiap build: aset lama dihapus lebih dulu, lalu unggahan
+  # barunya gagal (DELETE menjawab 204 tanpa badan -> JSONDecodeError) sehingga
+  # SHA256SUMS lenyap dan semua `autore update` gagal 404 (v0.6.32 & v0.6.33).
+  # Rilis diterbitkan manual: bash scripts/publish-release.sh dist
+  if [[ -f "${WORKSPACE}/scripts/cek-rilis.sh" ]]; then
+    log "Memeriksa kelengkapan rilis GitHub (hanya baca, tidak mengubah aset)..."
+    bash "${WORKSPACE}/scripts/cek-rilis.sh" \
+      || log "PERINGATAN: rilis GitHub belum lengkap — terbitkan ulang dengan scripts/publish-release.sh"
   fi
 
   log "Mengunggah release artifacts dari ${DIST_DIR} ke Nexus Raw Repository..."

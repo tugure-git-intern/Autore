@@ -126,5 +126,15 @@ else
   fail "build tanpa keluaran: ${keluar@Q}"
 fi
 
+# 3) Unit API wajib menunjuk biner terpasang, bukan hasil build. `autore update`
+#    hanya memperbarui /usr/local/bin/autore, jadi pin ke cli/target/release akan
+#    membuat dashboard melaporkan — dan menjalankan — versi lama tanpa ketahuan.
+unit="${ROOT}/deploy/autore-web-api.service"
+if grep -qx 'Environment=AUTORE_BIN=/usr/local/bin/autore' "${unit}"; then
+  ok "unit API memakai biner terpasang (/usr/local/bin/autore)"
+else
+  fail "unit API menunjuk biner lain: $(grep '^Environment=AUTORE_BIN' "${unit}" || echo 'tidak ada')"
+fi
+
 printf 'dashboard: %s\n' "$([ "${GAGAL}" -eq 0 ] && echo 'semua uji lulus' || echo 'ADA YANG GAGAL')"
 exit "${GAGAL}"

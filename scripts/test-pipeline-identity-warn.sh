@@ -54,6 +54,30 @@ if [[ -x "${BIN}" && -d "${WS}" ]]; then
     *) gagal "JSON identitas untuk job tak terdaftar tidak memuat \"registered\":false (dapat: ${OUT})" ;;
   esac
   echo "cek JSON nyata: OK"
+
+  # Kasus terdaftar: regex yang dipakai groovy harus menangkap nilai yang sama
+  # dengan JSON aslinya (kalau bentuk JSON berubah, pipeline diam-diam salah baca).
+  set +e
+  OUT2="$(AUTORE_WORKSPACE="${WS}" "${BIN}" pipeline identity --job "${AUTORE_UJI_JOB:-health-smoke-java-promote}" --json 2>/dev/null)"
+  set -e
+  if [[ -n "${OUT2}" ]]; then
+    python3 - "${OUT2}" <<'PY'
+import json
+import re
+import sys
+
+mentah = sys.argv[1]
+data = json.loads(mentah)
+assert data.get("registered") is True, data
+for kunci in ("app", "appPort", "deployPort", "deployName"):
+    assert kunci in data, (kunci, data)
+app = re.search(r'"app"\s*:\s*"([a-z0-9][a-z0-9-]*)"', mentah).group(1)
+port = int(re.search(r'"deployPort"\s*:\s*(\d+)', mentah).group(1))
+assert app == data["app"], (app, data["app"])
+assert port == data["deployPort"], (port, data["deployPort"])
+print(f"cek JSON terdaftar: OK {app} deployPort={port}")
+PY
+  fi
 fi
 
 echo "OK: pipeline memakai identitas job + ledger (mode warn)."

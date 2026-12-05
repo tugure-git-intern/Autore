@@ -110,6 +110,50 @@ def call(Map config = [:]) {
                         }
                     }
                     script {
+                        // Identitas aplikasi ditentukan nama job Jenkins + ledger, BUKAN isi
+                        // Jenkinsfile. Jenkinsfile dibaca dari repo target: kalau appName/deployPort
+                        // di dalamnya dipercaya, satu repo bisa publish & deploy atas nama aplikasi
+                        // lain. Mode warn: nilai Jenkinsfile hanya dicatat sebagai peringatan,
+                        // build tidak digagalkan.
+                        def idCmd = "AUTORE_WORKSPACE=${q(workspace)} ${autoreBin} pipeline identity --job ${q(env.JOB_NAME ?: '')} --json 2>/dev/null || true"
+                        def idOut = sh(script: idCmd, returnStdout: true).trim()
+                        def ambil = { String pola ->
+                            def m = idOut =~ pola
+                            m.find() ? m.group(1) : ''
+                        }
+                        def idApp = ambil(/"app"\s*:\s*"([a-z0-9][a-z0-9-]*)"/)
+                        def idAppPort = ambil(/"appPort"\s*:\s*(\d+)/)
+                        def idDeployPort = ambil(/"deployPort"\s*:\s*(\d+)/)
+                        def idDeployName = ambil(/"deployName"\s*:\s*"([^"]*)"/)
+                        def idRegistered = idOut.contains('"registered":true')
+
+                        if (idRegistered && idApp) {
+                            def jfApp = (config.appName ?: '').toString()
+                            if (jfApp && jfApp != idApp) {
+                                echo "WARNING: Jenkinsfile mengaku appName='${jfApp}', tetapi job '${env.JOB_NAME}' milik '${idApp}'. Memakai '${idApp}'."
+                            }
+                            def jfPort = (config.deployPort ?: '').toString()
+                            if (jfPort && idDeployPort && jfPort != idDeployPort) {
+                                echo "WARNING: Jenkinsfile mengaku deployPort=${jfPort}, tetapi ledger job '${env.JOB_NAME}' menyebut ${idDeployPort}. Memakai ${idDeployPort}."
+                            }
+                            appName = idApp
+                            if (idAppPort) { appPort = idAppPort.toInteger() }
+                            if (idDeployPort) { deployPort = idDeployPort.toInteger() }
+                            deployName = idDeployName ?: idApp
+                            appReported = idApp
+                            env.APP_NAME = appName.toString()
+                            env.APP_PORT = appPort.toString()
+                            env.DEPLOY_PORT = deployPort.toString()
+                            env.DEPLOY_NAME = deployName.toString()
+                            if (!config.sonarProjectKey) {
+                                env.SONAR_PROJECT_KEY = (appName == 'autore-dummy' ? 'autore-cli' : appName.toString())
+                            }
+                            echo "Identitas job '${env.JOB_NAME}': app=${appName} appPort=${appPort} deployPort=${deployPort}"
+                        } else {
+                            echo "INFO: job '${env.JOB_NAME}' tidak terdaftar di ledger; memakai nilai Jenkinsfile (mode warn)."
+                        }
+                    }
+                    script {
                         def commit = sh(script: 'git rev-parse HEAD', returnStdout: true).trim()
                         if (!(commit ==~ /^[0-9a-f]{40}$/)) {
                             error("GIT_COMMIT wajib berupa full 40-hex SHA (dilarang SHORT_SHA atau latest): '${commit}'")

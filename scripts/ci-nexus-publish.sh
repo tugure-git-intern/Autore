@@ -144,10 +144,17 @@ if [[ -d "${DIST_DIR}" ]]; then
   # barunya gagal (DELETE menjawab 204 tanpa badan -> JSONDecodeError) sehingga
   # SHA256SUMS lenyap dan semua `autore update` gagal 404 (v0.6.32 & v0.6.33).
   # Rilis diterbitkan manual: bash scripts/publish-release.sh dist
-  if [[ -f "${WORKSPACE}/scripts/cek-rilis.sh" ]]; then
+  # Skrip pemeriksa dijalankan dari salinan admin-installed, BUKAN dari checkout
+  # yang sedang dibangun: stage ini memegang kredensial Nexus, jadi commit yang
+  # mengubah scripts/cek-rilis.sh tidak boleh ikut dieksekusi di sini.
+  CI_LIB_DIR="${AUTORE_CI_LIB_DIR:-/usr/local/lib/autore-ci}"
+  CEK_RILIS="${CI_LIB_DIR}/cek-rilis.sh"
+  if [[ -f "${CEK_RILIS}" ]]; then
     log "Memeriksa kelengkapan rilis GitHub (hanya baca, tidak mengubah aset)..."
-    bash "${WORKSPACE}/scripts/cek-rilis.sh" \
+    bash "${CEK_RILIS}" \
       || log "PERINGATAN: rilis GitHub belum lengkap — terbitkan ulang dengan scripts/publish-release.sh"
+  else
+    log "PERINGATAN: ${CEK_RILIS} tidak terpasang — pemeriksaan kelengkapan rilis dilewati"
   fi
 
   log "Mengunggah release artifacts dari ${DIST_DIR} ke Nexus Raw Repository..."

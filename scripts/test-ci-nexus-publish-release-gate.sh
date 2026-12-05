@@ -10,6 +10,8 @@
 #   1. publish-release.sh tidak pernah dipanggil dari pipeline (tidak ada tulisan).
 #   2. cek-rilis.sh dipanggil sebagai pemeriksaan hanya-baca.
 #   3. Kalau pemeriksaan itu gagal, build tetap hijau (hanya peringatan).
+#   4. Pemeriksa dijalankan dari salinan admin-installed, bukan dari checkout
+#      yang dibangun (stage ini memegang kredensial Nexus).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -43,12 +45,22 @@ exit 1
 EOF
 chmod +x "$SCRATCH/scripts/publish-release.sh"
 
+# Salinan di checkout = jebakan: kalau dieksekusi, penandanya muncul.
 cat > "$SCRATCH/scripts/cek-rilis.sh" <<'EOF'
+#!/usr/bin/env bash
+echo "PANGGILAN_TERLARANG: cek-rilis.sh dari checkout dieksekusi"
+exit 0
+EOF
+chmod +x "$SCRATCH/scripts/cek-rilis.sh"
+
+# Salinan admin-installed: ini yang harus dipakai.
+mkdir -p "$SCRATCH/lib"
+cat > "$SCRATCH/lib/cek-rilis.sh" <<'EOF'
 #!/usr/bin/env bash
 echo "cek-rilis palsu: rilis belum lengkap"
 exit 1
 EOF
-chmod +x "$SCRATCH/scripts/cek-rilis.sh"
+chmod +x "$SCRATCH/lib/cek-rilis.sh"
 
 cat > "$SCRATCH/bin/docker" <<STUBEOF
 #!/usr/bin/env bash
@@ -85,6 +97,7 @@ export NEXUS_DOCKER_REGISTRY=127.0.0.1:5000
 export NEXUS_API_URL=http://127.0.0.1:8082
 export NEXUS_RAW_URL=http://127.0.0.1:8082/repository/autore-releases
 export WORKSPACE="$SCRATCH"
+export AUTORE_CI_LIB_DIR="$SCRATCH/lib"
 
 set +e
 bash "$SCRIPT" > "$SCRATCH/out.txt" 2>&1
@@ -98,5 +111,9 @@ if grep -q 'PANGGILAN_TERLARANG' "$SCRATCH/out.txt"; then
 fi
 grep -q 'PERINGATAN: rilis GitHub belum lengkap' "$SCRATCH/out.txt" \
   || { cat "$SCRATCH/out.txt" >&2; gagal "peringatan kelengkapan rilis tidak muncul"; }
+if grep -q 'PANGGILAN_TERLARANG' "$SCRATCH/out.txt"; then
+  cat "$SCRATCH/out.txt" >&2
+  gagal "cek-rilis.sh dari checkout dieksekusi di stage berkredensial"
+fi
 
 echo "LULUS: pipeline tidak menulis rilis GitHub dan hanya memperingatkan bila belum lengkap"

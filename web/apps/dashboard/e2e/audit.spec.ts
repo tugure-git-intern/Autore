@@ -50,7 +50,7 @@ test.describe("Audit Log Feature", () => {
 
   test("nol scroll horizontal di /audit pada layar mobile", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto("/audit", { waitUntil: "networkidle" });
+    await page.goto("/audit", { waitUntil: "load" });
 
     const lebar = await page.evaluate(() => ({
       scrollWidth: document.documentElement.scrollWidth,
@@ -65,7 +65,7 @@ test.describe("Audit Log — garis timeline", () => {
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 1200 });
-    await page.goto("/audit", { waitUntil: "networkidle" });
+    await page.goto("/audit", { waitUntil: "load" });
 
     const rail = page.getByTestId("audit-rail");
     const kartu = page.locator("ol > li");
@@ -112,7 +112,7 @@ test.describe("Audit Log — garis timeline", () => {
 
   test("garis tetap kontinu di layar HP", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto("/audit", { waitUntil: "networkidle" });
+    await page.goto("/audit", { waitUntil: "load" });
 
     const kotakGaris = (await page.getByTestId("audit-rail").boundingBox())!;
     const kartu = page.locator("ol > li");

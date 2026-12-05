@@ -79,6 +79,10 @@ export default defineConfig({
   // CI: satu percobaan ulang menyerap blip jaringan host runner
   // (net::ERR_NETWORK_CHANGED) tanpa menutupi bug nyata yang tetap gagal dua kali.
   retries: process.env.CI ? 1 : 0,
+  // Jangan pakai `waitUntil: "networkidle"` di spec: Next.js meninggalkan
+  // permintaan prefetch/RSC yang menggantung, jadi "jaringan sepi" tidak pernah
+  // tercapai dan seluruh tes gagal karena alasan yang tidak ada hubungannya
+  // dengan produk. Tunggu `load` lalu elemen yang memang diuji.
   timeout: 30_000,
   reporter: [["list"], ["html", { open: "never" }]],
   // Sesi palsu yang sah: cookie `authjs.session-token` asli (encode() Auth.js)

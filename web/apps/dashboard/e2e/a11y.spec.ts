@@ -17,7 +17,7 @@ test.describe("Aksesibilitas Otomatis (WCAG 2.1 AA)", () => {
 
   for (const { nama, path } of rute) {
     test(`halaman ${nama} (${path}) bebas pelanggaran a11y`, async ({ page }) => {
-      await page.goto(path, { waitUntil: "networkidle" });
+      await page.goto(path, { waitUntil: "load" });
       const hasil = await new AxeBuilder({ page })
         .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
         .analyze();
@@ -45,7 +45,7 @@ test.describe("Aksesibilitas Otomatis (WCAG 2.1 AA)", () => {
     await context.addInitScript(() => {
       localStorage.setItem("autore-theme", "dark");
     });
-    await page.goto("/", { waitUntil: "networkidle" });
+    await page.goto("/", { waitUntil: "load" });
     await page.getByRole("button", { name: "Sinkronkan" }).click();
 
     const toast = page.getByTestId("toast");

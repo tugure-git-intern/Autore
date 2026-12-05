@@ -28,7 +28,7 @@ const paddingTopbar = (page: Page) =>
 test.describe("sidebar buka/tutup menggeser konten", () => {
   test("keadaan awal sama seperti sebelumnya: sidebar 12px, konten mulai 274px", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 720 });
-    await page.goto("/", { waitUntil: "networkidle" });
+    await page.goto("/", { waitUntil: "load" });
 
     expect((await kotakSidebar(page)).x).toBe(SIDEBAR_X);
     expect((await kotakMain(page)).x).toBe(KONTEN_TERBUKA);
@@ -41,7 +41,7 @@ test.describe("sidebar buka/tutup menggeser konten", () => {
 
   test("transisi margin konten dan transform sidebar terpasang 300ms ease-in-out", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 720 });
-    await page.goto("/", { waitUntil: "networkidle" });
+    await page.goto("/", { waitUntil: "load" });
 
     const trMain = await page.locator("main").evaluate((el) => {
       const s = getComputedStyle(el);
@@ -62,7 +62,7 @@ test.describe("sidebar buka/tutup menggeser konten", () => {
 
   test("menutup: sidebar keluar layar penuh dan konten meluncur ke 12px", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 720 });
-    await page.goto("/", { waitUntil: "networkidle" });
+    await page.goto("/", { waitUntil: "load" });
 
     await page.getByRole("button", { name: "Tutup sidebar" }).click();
 
@@ -92,7 +92,7 @@ test.describe("sidebar buka/tutup menggeser konten", () => {
 
   test("membuka lagi mengembalikan sidebar dan konten ke tempatnya", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 720 });
-    await page.goto("/", { waitUntil: "networkidle" });
+    await page.goto("/", { waitUntil: "load" });
 
     await page.getByRole("button", { name: "Tutup sidebar" }).click();
     await expect.poll(async () => (await kotakMain(page)).x, { timeout: 3_000 }).toBe(KONTEN_TERTUTUP);
@@ -110,7 +110,7 @@ test.describe("sidebar buka/tutup menggeser konten", () => {
 
   test("status buka/tutup bertahan saat berpindah halaman di dalam konten", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 720 });
-    await page.goto("/", { waitUntil: "networkidle" });
+    await page.goto("/", { waitUntil: "load" });
 
     // Konten sungguhan harus termuat dulu (tabel aplikasi), bukan skeleton.
     await page.getByRole("link", { name: "Detail" }).first().waitFor();
@@ -136,7 +136,7 @@ test.describe("sidebar buka/tutup menggeser konten", () => {
     await page.setViewportSize({ width: 1280, height: 720 });
 
     for (const rute of ["/", "/pipeline", "/applications", "/audit"]) {
-      await page.goto(rute, { waitUntil: "networkidle" });
+      await page.goto(rute, { waitUntil: "load" });
       const topbar = page.locator("header");
       await expect(topbar.getByTestId("topbar-tagline")).toBeVisible();
       await expect(topbar.getByTestId("topbar-tagline")).toHaveText("Automation Tugure");
@@ -147,7 +147,7 @@ test.describe("sidebar buka/tutup menggeser konten", () => {
 
   test("hamburger duduk di grup kiri topbar: di kanan sidebar, di kiri tagline", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 720 });
-    await page.goto("/pipeline", { waitUntil: "networkidle" });
+    await page.goto("/pipeline", { waitUntil: "load" });
 
     const tombolKotak = (await page.getByRole("button", { name: "Tutup sidebar" }).boundingBox())!;
     // Di atas area konten, bukan menabrak kartu sidebar (tepi kanannya 12 + 250).
@@ -174,7 +174,7 @@ test.describe("sidebar buka/tutup menggeser konten", () => {
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 720 });
-    await page.goto("/", { waitUntil: "networkidle" });
+    await page.goto("/", { waitUntil: "load" });
 
     const tombol = page.getByRole("button", { name: "Tutup sidebar" });
     const tagline = page.getByTestId("topbar-tagline");
@@ -268,7 +268,7 @@ test.describe("sidebar buka/tutup menggeser konten", () => {
 
     test("geseran instan: tanpa transisi, konten langsung di posisi akhir", async ({ page }) => {
       await page.setViewportSize({ width: 1280, height: 720 });
-      await page.goto("/", { waitUntil: "networkidle" });
+      await page.goto("/", { waitUntil: "load" });
 
       // transition-none mematikan transition-property (durasi utuh), jadi yang
       // menentukan "tidak beranimasi" adalah tidak adanya CSS transition aktif.

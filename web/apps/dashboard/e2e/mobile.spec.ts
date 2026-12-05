@@ -38,13 +38,13 @@ test.describe("Autore dashboard mobile contract @390x844", () => {
 
   for (const rute of RUTE) {
     test(`nol scroll horizontal di ${rute}`, async ({ page }) => {
-      await page.goto(rute, { waitUntil: "networkidle" });
+      await page.goto(rute, { waitUntil: "load" });
 
       // Dua syarat: halaman tidak menggeser, DAN tidak ada elemen yang lebih
       // lebar dari layar — tabel di dalam wadah `overflow-x-auto` tidak
       // menggeser halaman, tapi tetap memaksa jempol men-swipe menyamping.
       //
-      // Di-poll, bukan dibaca sekali: tepat setelah `networkidle` animasi masuk
+      // Di-poll, bukan dibaca sekali: tepat setelah halaman termuat animasi masuk
       // masih berjalan, dan pengukuran sekali sempat menangkap frame antara
       // (4 div 215/107 px, 4 px lewat tepi) yang hilang sendiri sepersekian
       // detik kemudian. Yang dijamin kontraknya: layout akhir tidak menggeser.
@@ -98,15 +98,21 @@ test.describe("Autore dashboard mobile contract @390x844", () => {
   });
 
   test("baris terakhir konten tidak tertutup bar bawah", async ({ page }) => {
-    await page.goto("/applications", { waitUntil: "networkidle" });
+    await page.goto("/applications", { waitUntil: "load" });
+
+    // Tunggu kartu benar-benar ter-render. Tanpa ini pengukuran bisa terjadi
+    // sebelum daftar terisi, sehingga tinggi halaman masih pendek dan hasilnya
+    // menyesatkan.
+    const kartuAplikasi = page.getByTestId("kartu-aplikasi");
+    await expect(kartuAplikasi.first()).toBeVisible();
+    await expect(kartuAplikasi.last()).toBeVisible();
 
     // Harus di-scroll ke bawah dulu: kalau tidak, kartu terakhir memang masih
     // jauh di bawah layar dan tesnya mengukur hal yang salah.
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     await page.waitForTimeout(300);
 
-    const bawahTerakhir = await page
-      .getByTestId("kartu-aplikasi")
+    const bawahTerakhir = await kartuAplikasi
       .last()
       .evaluate((el) => el.getBoundingClientRect().bottom);
     const atasBar = await page
@@ -118,7 +124,7 @@ test.describe("Autore dashboard mobile contract @390x844", () => {
   });
 
   test("daftar aplikasi jadi kartu, bukan tabel yang harus digeser", async ({ page }) => {
-    await page.goto("/applications", { waitUntil: "networkidle" });
+    await page.goto("/applications", { waitUntil: "load" });
 
     const kartu = page.getByTestId("kartu-aplikasi");
     await expect(kartu.first()).toBeVisible();
@@ -131,7 +137,7 @@ test.describe("Autore dashboard mobile contract @390x844", () => {
   });
 
   test("halaman keamanan tidak lagi melebar gara-gara digest panjang", async ({ page }) => {
-    await page.goto("/security", { waitUntil: "networkidle" });
+    await page.goto("/security", { waitUntil: "load" });
 
     const kartu = page.locator("section[class*='rounded-lg']").first();
     const kotak = await kartu.boundingBox();

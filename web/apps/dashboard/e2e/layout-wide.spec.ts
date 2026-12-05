@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 
 /**
  * Versi yang disuntik `next.config.ts` ke bundel dari `cli/Cargo.toml`. Tes ikut
@@ -30,10 +30,45 @@ const JARAK_KANAN = 12;
 const TINGGI_TOPBAR = 56;
 const JARAK_ATAS_KONTEN = 4;
 
+/**
+ * Baca warna latar elemen yang berpotensi "putih nyala" di mode gelap.
+ *
+ * Rute seperti `/login` bisa dialihkan server ke `/` saat sesi sudah ada, jadi
+ * `page.evaluate` sesekali berjalan tepat ketika konteks halaman diganti
+ * ("Execution context was destroyed"). Dulu `waitUntil: "networkidle"` menutupi
+ * ini dengan menunggu lebih lama; sekarang pengalihan ditangani secara eksplisit
+ * dengan mengulang pembacaan sampai halaman benar-benar stabil.
+ */
+async function bacaWarnaPutih(page: Page): Promise<string[]> {
+  const ambil = () =>
+    page.evaluate(() => {
+      const kandidat = Array.from(
+        document.querySelectorAll(
+          "[data-testid='page-tab-header'], thead, main, main section, table",
+        ),
+      ) as HTMLElement[];
+      return kandidat
+        .map((el) => getComputedStyle(el).backgroundColor)
+        .filter((bg) => bg === "rgb(255, 255, 255)");
+    });
+
+  let terakhir: unknown;
+  for (let percobaan = 0; percobaan < 20; percobaan += 1) {
+    try {
+      return await ambil();
+    } catch (galat) {
+      terakhir = galat;
+      await page.waitForLoadState("load").catch(() => undefined);
+      await page.waitForTimeout(100);
+    }
+  }
+  throw new Error(`halaman tidak pernah stabil: ${String(terakhir)}`);
+}
+
 test.describe("kerangka melayang di layar lebar", () => {
   test("topbar membentang ujung ke ujung dan tidak pernah tertutup sidebar", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 720 });
-    await page.goto("/", { waitUntil: "networkidle" });
+    await page.goto("/", { waitUntil: "load" });
 
     // getByRole("banner"): kartu konten juga memakai <header>, tapi hanya topbar
     // di level kerangka yang jadi banner landmark.
@@ -130,7 +165,7 @@ test.describe("kerangka melayang di layar lebar", () => {
   test("saat digulir ke bawah, kartu konten tidak ketiban topbar", async ({ page }) => {
     // Tinggi 500px supaya konten pasti melebihi tinggi kartu dan bisa di-scroll.
     await page.setViewportSize({ width: 1280, height: 500 });
-    await page.goto("/audit", { waitUntil: "networkidle" });
+    await page.goto("/audit", { waitUntil: "load" });
 
     await page.evaluate(() => {
       const main = document.querySelector("main")!;
@@ -166,7 +201,7 @@ test.describe("kerangka melayang di layar lebar", () => {
     page,
   }) => {
     await page.setViewportSize({ width: 1920, height: 1080 });
-    await page.goto("/", { waitUntil: "networkidle" });
+    await page.goto("/", { waitUntil: "load" });
 
     // Toggle lama sudah tidak ada; satu-satunya jalan adalah kebab > Penampilan.
     await expect(page.getByTestId("theme-toggle")).toHaveCount(0);
@@ -290,7 +325,7 @@ test.describe("kerangka melayang di layar lebar", () => {
     expect(warnaDark.mainBorder).toBe("rgb(80, 99, 139)");
     expect(warnaDark.h1Color).toBe("rgb(255, 255, 255)");
 
-    await page.reload({ waitUntil: "networkidle" });
+    await page.reload({ waitUntil: "load" });
     await expect(page.locator("html")).toHaveClass(/dark/);
 
     // Klik di luar panel (tepi dialog) menutup modal tanpa mengubah tema.
@@ -301,24 +336,15 @@ test.describe("kerangka melayang di layar lebar", () => {
     await expect(page.locator("html")).toHaveClass(/dark/);
 
     for (const rute of ["/applications", "/audit", "/pipeline", "/security", "/login"]) {
-      await page.goto(rute, { waitUntil: "networkidle" });
-      const putih = await page.evaluate(() => {
-        const kandidat = Array.from(
-          document.querySelectorAll(
-            "[data-testid='page-tab-header'], thead, main, main section, table",
-          ),
-        ) as HTMLElement[];
-        return kandidat
-          .map((el) => getComputedStyle(el).backgroundColor)
-          .filter((bg) => bg === "rgb(255, 255, 255)");
-      });
+      await page.goto(rute, { waitUntil: "load" });
+      const putih = await bacaWarnaPutih(page);
       expect(putih, `masih ada elemen putih nyala di ${rute}`).toEqual([]);
     }
   });
 
   test("scrollbar global tipis 8px, track transparan, thumb abu terang/gelap", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 720 });
-    await page.goto("/", { waitUntil: "networkidle" });
+    await page.goto("/", { waitUntil: "load" });
 
     // Scrollbar overlay di Chromium headless tidak memakan lebar kotak, jadi lebar
     // 8px diverifikasi dari aturan ::-webkit-scrollbar yang benar-benar diparse
@@ -371,7 +397,7 @@ test.describe("kerangka melayang di layar lebar", () => {
     expect(terang.track.every((t) => t.bg === "transparent" || t.bg === "rgba(0, 0, 0, 0)")).toBe(true);
 
     await page.evaluate(() => window.localStorage.setItem("autore-theme", "dark"));
-    await page.reload({ waitUntil: "networkidle" });
+    await page.reload({ waitUntil: "load" });
     await expect(page.locator("html")).toHaveClass(/dark/);
 
     const gelap = await ukur();
@@ -384,7 +410,7 @@ test.describe("kerangka melayang di layar lebar", () => {
   test("tombol Sync berbentuk kapsul: rounded-full, border #50638b, latar transparan", async ({
     page,
   }) => {
-    await page.goto("/", { waitUntil: "networkidle" });
+    await page.goto("/", { waitUntil: "load" });
     const sync = page.getByRole("button", { name: "Sinkronkan" });
     await expect(sync).toBeVisible();
 
@@ -423,7 +449,7 @@ test.describe("kerangka melayang di layar lebar", () => {
   test("font utama menggunakan Google Sans Flex via --font-google-sans-flex", async ({
     page,
   }) => {
-    await page.goto("/", { waitUntil: "networkidle" });
+    await page.goto("/", { waitUntil: "load" });
     const fontInfo = await page.evaluate(() => {
       const s = getComputedStyle(document.body);
       const root = getComputedStyle(document.documentElement);
@@ -453,7 +479,7 @@ test.describe("kerangka melayang di layar lebar", () => {
       localStorage.setItem("autore-theme", "dark");
     });
 
-    await page.goto("/", { waitUntil: "networkidle" });
+    await page.goto("/", { waitUntil: "load" });
     await expect(page.locator("html")).toHaveClass(/\bdark\b/);
 
     const html = page.locator("html");
@@ -661,7 +687,7 @@ test.describe("pemilih bahasa", () => {
     page,
   }) => {
     await page.setViewportSize({ width: 1920, height: 1080 });
-    await page.goto("/", { waitUntil: "networkidle" });
+    await page.goto("/", { waitUntil: "load" });
 
     const sidebar = page.locator("aside");
     const navUtama = page.locator("aside nav[aria-label]");
@@ -702,7 +728,7 @@ test.describe("pemilih bahasa", () => {
     const cookie = (await page.context().cookies()).find((c) => c.name === "autore-bahasa");
     expect(cookie?.value).toBe("en");
 
-    await page.reload({ waitUntil: "networkidle" });
+    await page.reload({ waitUntil: "load" });
     await expect(page.locator("aside nav[aria-label]")).toHaveAttribute(
       "aria-label",
       "Main navigation",

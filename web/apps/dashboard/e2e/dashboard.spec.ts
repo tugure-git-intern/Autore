@@ -510,13 +510,16 @@ test.describe("tombol Sync", () => {
     await page.route("**/api/runs", tahan);
     await page.route("**/api/active", tahan);
 
+    // Ketiga tarikan awal didaftarkan SEBELUM navigasi: kalau masih ada permintaan
+    // menggantung, Sync sengaja memakai permintaan itu alih-alih menambah hit,
+    // jadi tes ini harus berangkat dari keadaan benar-benar diam.
+    const awalSelesai = ["/api/status", "/api/runs", "/api/active"].map((jalur) =>
+      page.waitForResponse((jawaban) => new URL(jawaban.url()).pathname === jalur),
+    );
     await page.goto("/");
     const tombol = page.getByRole("button", { name: "Sinkronkan" });
     await expect(tombol).toBeEnabled();
-    // Tunggu sampai tarikan awal selesai. Kalau masih ada permintaan menggantung,
-    // Sync sengaja memakai permintaan itu alih-alih menambah hit — jadi tes ini
-    // harus berangkat dari keadaan diam supaya bisa menghitung tiga GET.
-    await page.waitForLoadState("networkidle");
+    await Promise.all(awalSelesai);
 
     // Perekaman dimulai setelah halaman siap, jadi hanya lalu lintas Sync.
     page.on("request", (permintaan) => {

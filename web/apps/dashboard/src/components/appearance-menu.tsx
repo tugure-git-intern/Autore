@@ -9,8 +9,21 @@ import type { KunciTerjemah } from "@/lib/i18n";
 
 const KUNCI_KONTRAS = "autore-high-contrast";
 
-/** Situs dokumentasi (nginx di VPS kantor): Inggris di root, Indonesia di `/id/`. */
-const URL_DOKUMENTASI = "http://192.168.0.89/";
+/** Dokumentasi baru dipasang setelah mount: alamatnya bergantung pada host browser. */
+
+/**
+ * Situs dokumentasi disajikan nginx di host yang sama (port 80): Inggris di root,
+ * Indonesia di `/id/`. Alamatnya dihitung dari host yang sedang dipakai, bukan
+ * ditanam sebagai IP kantor, supaya dashboard tetap benar di alamat mana pun.
+ */
+function urlDokumentasi(): string {
+  const u = new URL(window.location.href);
+  u.port = "";
+  u.pathname = "/";
+  u.search = "";
+  u.hash = "";
+  return u.toString();
+}
 
 type Mode = "light" | "dark" | "system";
 
@@ -115,6 +128,9 @@ export function AppearanceMenu() {
   const [modalTerbuka, setModalTerbuka] = useState(false);
   const [bahasaTerbuka, setBahasaTerbuka] = useState(false);
   const [kontrasTinggi, setKontrasTinggi] = useState(false);
+  const [dokumentasi, setDokumentasi] = useState<string | null>(null);
+  // Alamat docs hanya bisa diketahui di browser, jadi dipasang setelah mount.
+  useEffect(() => setDokumentasi(urlDokumentasi()), []);
   const menuRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const judulId = useId();
@@ -214,17 +230,19 @@ export function AppearanceMenu() {
             {t("menu.bahasa")}
           </button>
           {/* Dokumentasi di bawah Bahasa: pintu keluar ke situs docs, bukan preferensi. */}
-          <a
-            href={bahasa === "id" ? `${URL_DOKUMENTASI}id/` : URL_DOKUMENTASI}
-            target="_blank"
-            rel="noopener noreferrer"
-            role="menuitem"
-            onClick={() => setMenuTerbuka(false)}
-            className="flex min-h-11 w-full items-center gap-2 rounded px-2 text-sm text-gray-700 hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 dark:text-white dark:hover:bg-[#353b43]"
-          >
-            <BookOpen className="h-4 w-4" aria-hidden="true" />
-            {t("menu.dokumentasi")}
-          </a>
+          {dokumentasi ? (
+            <a
+              href={bahasa === "id" ? `${dokumentasi}id/` : dokumentasi}
+              target="_blank"
+              rel="noopener noreferrer"
+              role="menuitem"
+              onClick={() => setMenuTerbuka(false)}
+              className="flex min-h-11 w-full items-center gap-2 rounded px-2 text-sm text-gray-700 hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 dark:text-white dark:hover:bg-[#353b43]"
+            >
+              <BookOpen className="h-4 w-4" aria-hidden="true" />
+              {t("menu.dokumentasi")}
+            </a>
+          ) : null}
         </div>
       ) : null}
 

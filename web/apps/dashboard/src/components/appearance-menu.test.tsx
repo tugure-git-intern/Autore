@@ -141,7 +141,8 @@ describe("AppearanceMenu", () => {
     const item = screen.getAllByRole("menuitem");
     expect(item.map((i) => i.textContent?.trim())).toEqual(["Penampilan", "Bahasa", "Dokumentasi"]);
     const docs = screen.getByRole("menuitem", { name: /Dokumentasi/ });
-    expect(docs).toHaveAttribute("href", "http://192.168.0.89/id/");
+    // Alamat docs dihitung dari host browser (jsdom: localhost) tanpa port dashboard.
+    expect(docs).toHaveAttribute("href", "http://localhost/id/");
     expect(docs).toHaveAttribute("target", "_blank");
 
     fireEvent.click(screen.getByRole("menuitem", { name: /Bahasa/ }));

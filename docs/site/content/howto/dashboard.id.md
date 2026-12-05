@@ -5,7 +5,7 @@ pipeline, riwayat build, bukti rilis, dan SBOM. API di belakangnya yang dipanggi
 halaman-halaman itu.
 
 Ia layanan **internal**. Instance kantor mendengarkan di
-`http://100.80.3.14:9120` dan hanya bisa dijangkau lewat Tailscale; API
+`http://192.168.0.89:9120` dan hanya bisa dijangkau lewat Tailscale; API
 mendengarkan di `127.0.0.1:9121` dan diproksikan dashboard, jadi Anda jarang
 memanggilnya langsung.
 

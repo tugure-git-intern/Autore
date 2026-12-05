@@ -82,7 +82,7 @@ const RUNS = {
       started_at: "2026-11-04T10:06:06Z",
       commit_sha: "2dfd6ef3b42a965dd03c392095a116faf1c8a8c2",
       author: "Autore CLI <autore@tugu-re.com>",
-      url: "http://100.80.3.14:8080/job/tes-web/9",
+      url: "http://192.168.0.89:8080/job/tes-web/9",
     },
   ],
   daily: [
@@ -177,7 +177,7 @@ test("Overview menampilkan section Pipeline Aktif beserta hitungannya", async ()
                 commit_sha: "3878d9307475eb84316edde4e77f63fd0b98ae4e",
                 author: "Alif Fadlan <alif@example.test>",
                 started_at: "2026-11-05T03:23:08Z",
-                url: "http://100.80.3.14:8080/job/tes-web/42",
+                url: "http://192.168.0.89:8080/job/tes-web/42",
               },
             ],
             counts: { running: 1, queued: 0 },

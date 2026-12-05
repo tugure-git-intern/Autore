@@ -406,7 +406,7 @@ Lalu `git format-patch`, `scp`, `git am` di VPS, `git push origin main`, dan tun
 
 ## Catatan Eksekusi
 
-Dijalankan 2026-11-20 di VPS `svru-gitdock1` (100.80.3.14), user `tugure`.
+Dijalankan 2026-11-20 di VPS `svru-gitdock1` (192.168.0.89), user `tugure`.
 
 **Deploy (Step 3)**
 

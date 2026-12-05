@@ -11,7 +11,7 @@ const pipeline = (extra: Partial<ActivePipeline> = {}): ActivePipeline => ({
   commit_sha: "3878d9307475eb84316edde4e77f63fd0b98ae4e",
   author: "Alif Fadlan <alif@example.test>",
   started_at: "2026-11-05T03:23:08Z",
-  url: "http://100.80.3.14:8080/job/tes-web/42",
+  url: "http://192.168.0.89:8080/job/tes-web/42",
   ...extra,
 });
 
@@ -23,7 +23,7 @@ const antre = (extra: Partial<ActivePipeline> = {}): ActivePipeline =>
     branch: "",
     commit_sha: "",
     author: "",
-    url: "http://100.80.3.14:8080/job/ui-demo",
+    url: "http://192.168.0.89:8080/job/ui-demo",
     ...extra,
   });
 
@@ -142,7 +142,7 @@ describe("ActivePipelines", () => {
 
     const tautan = isi.getByRole("link", { name: "3878d93" });
     expect(tautan.className).toContain("font-mono");
-    expect(tautan).toHaveAttribute("href", "http://100.80.3.14:8080/job/tes-web/42");
+    expect(tautan).toHaveAttribute("href", "http://192.168.0.89:8080/job/tes-web/42");
     expect(tautan).toHaveAttribute("target", "_blank");
   });
 

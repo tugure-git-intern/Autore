@@ -75,9 +75,12 @@ E_DIGEST="$(html_escape "${SHORT_DIGEST}")"
 E_BIN_SHA="$(html_escape "${SHORT_BIN_SHA}")"
 E_SBOM="$(html_escape "${SBOM_SHORT}")"
 
-JENKINS_URL="http://100.80.3.14:8080/job/${JOB_NAME_SAFE}/${BUILD_NUMBER}/console"
-SONAR_URL="http://100.80.3.14:9000/dashboard?id=${SONAR_PROJECT_KEY}"
-NEXUS_URL="http://100.80.3.14:8082/#browse/browse:autore-releases"
+# Alamat server dilihat dari jaringan kantor (LAN), bukan tailnet pribadi.
+# Bisa diarahkan lewat AUTORE_HOST bila alamat server berubah.
+AUTORE_HOST="${AUTORE_HOST:-192.168.0.89}"
+JENKINS_URL="http://${AUTORE_HOST}:8080/job/${JOB_NAME_SAFE}/${BUILD_NUMBER}/console"
+SONAR_URL="http://${AUTORE_HOST}:9000/dashboard?id=${SONAR_PROJECT_KEY}"
+NEXUS_URL="http://${AUTORE_HOST}:8082/#browse/browse:autore-releases"
 
 if [[ "${BUILD_STATUS}" == "SUCCESS" ]]; then
   HEADLINE="✅ <b>AUTORE CI/CD — ${E_APP} (SUKSES)</b>"
@@ -91,7 +94,7 @@ if [[ "${BUILD_STATUS}" == "SUCCESS" ]]; then
 • Health: <code>HTTP 200 OK</code> (<code>127.0.0.1:${DEPLOY_PORT}/health</code>)
 
 <b>Gerbang</b>
-• Rilis build <code>#${E_BUILD}</code> menunggu persetujuan qa/admin — setujui di <a href=\"http://100.80.3.14:9120\">dashboard 9120</a>"
+• Rilis build <code>#${E_BUILD}</code> menunggu persetujuan qa/admin — setujui di <a href=\"http://${AUTORE_HOST}:9120\">dashboard 9120</a>"
 else
   HEADLINE="❌ <b>AUTORE CI/CD — ${E_APP} (GAGAL)</b>"
   if [[ -n "${GATE_REASON}" ]]; then

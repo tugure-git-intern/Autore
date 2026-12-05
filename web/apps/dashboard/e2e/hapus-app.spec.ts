@@ -42,7 +42,7 @@ async function sesiAdmin(page: Page): Promise<void> {
     maxAge: 8 * 60 * 60,
   });
   await page.context().addCookies(
-    ["127.0.0.1", "100.80.3.14"].map((domain) => ({
+    ["127.0.0.1", "192.168.0.89"].map((domain) => ({
       name: NAMA_COOKIE,
       value: nilai,
       domain,

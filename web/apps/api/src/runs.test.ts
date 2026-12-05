@@ -14,7 +14,7 @@ const PAYLOAD = {
       started_at: "2026-11-04T10:01:06Z",
       commit_sha: "2dfd6ef3b42a965dd03c392095a116faf1c8a8c2",
       author: "Autore CLI <autore@tugu-re.com>",
-      url: "http://100.80.3.14:8080/job/tes-web/8",
+      url: "http://192.168.0.89:8080/job/tes-web/8",
     },
   ],
   daily: [{ date: "2026-11-04", passed: 3, failed: 2 }],

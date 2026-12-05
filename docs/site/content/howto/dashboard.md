@@ -5,7 +5,7 @@ pipeline progress, run history, release evidence, and the SBOM. The API behind i
 is what the pages call.
 
 It is an **internal** service. The office instance listens on
-`http://100.80.3.14:9120` and is only reachable over Tailscale; the API listens on
+`http://192.168.0.89:9120` and is only reachable over Tailscale; the API listens on
 `127.0.0.1:9121` and is proxied by the dashboard, so you rarely call it directly.
 
 ## Signing in

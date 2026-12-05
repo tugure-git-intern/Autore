@@ -388,7 +388,7 @@ mod tests {
       {"id":11,"why":"Menunggu node tersedia","inQueueSince":1793849100000,"task":{"name":"ui-demo"}}
     ]}"#;
 
-    const BASE: &str = "http://100.80.3.14:8080";
+    const BASE: &str = "http://192.168.0.89:8080";
 
     #[test]
     fn hanya_build_building_yang_jadi_running() {
@@ -486,14 +486,14 @@ mod tests {
 
     #[test]
     fn url_dan_waktu_disusun_dari_base_ternormalisasi() {
-        let laporan = parse_active(JOBS, QUEUE, "http://100.80.3.14:8080/", 1_793_850_000_000)
+        let laporan = parse_active(JOBS, QUEUE, "http://192.168.0.89:8080/", 1_793_850_000_000)
             .expect("payload sah");
 
         assert_eq!(
             laporan.active[0].url,
-            "http://100.80.3.14:8080/job/tes-web/42"
+            "http://192.168.0.89:8080/job/tes-web/42"
         );
-        assert_eq!(laporan.active[1].url, "http://100.80.3.14:8080/job/ui-demo");
+        assert_eq!(laporan.active[1].url, "http://192.168.0.89:8080/job/ui-demo");
         assert_eq!(laporan.active[0].started_at, "2026-11-05T03:23:08Z");
         assert_eq!(laporan.active[1].started_at, "2026-11-05T03:25:00Z");
         assert_eq!(laporan.generated_at, "2026-11-05T03:40:00Z");

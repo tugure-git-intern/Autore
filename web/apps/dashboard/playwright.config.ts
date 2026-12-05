@@ -20,7 +20,7 @@ const FIXTURE = path.join(AKAR, "e2e", "fixtures");
 // Nilai yang juga dibaca berkas spec: host cookie dan jalur audit/workspace.
 // webServer mewarisi environment proses ini, jadi runner dan server melihat
 // jalur yang sama.
-process.env.PLAYWRIGHT_BASE_URL ??= HIDUP ? "http://100.80.3.14:9120" : `http://127.0.0.1:${PORT_WEB}`;
+process.env.PLAYWRIGHT_BASE_URL ??= HIDUP ? "http://192.168.0.89:9120" : `http://127.0.0.1:${PORT_WEB}`;
 if (!HIDUP) {
   process.env.AUTORE_WORKSPACE = TMP;
   process.env.AUTORE_AUDIT_LOG = path.join(TMP, "audit.log");
@@ -86,7 +86,7 @@ export default defineConfig({
   timeout: 30_000,
   reporter: [["list"], ["html", { open: "never" }]],
   // Sesi palsu yang sah: cookie `authjs.session-token` asli (encode() Auth.js)
-  // untuk 127.0.0.1 dan 100.80.3.14. Tanpa ini dashboard hanya menampilkan
+  // untuk 127.0.0.1 dan 192.168.0.89. Tanpa ini dashboard hanya menampilkan
   // /login, karena satu-satunya cara masuk adalah OAuth GitHub.
   globalSetup: "./e2e/global-setup.ts",
   webServer,

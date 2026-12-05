@@ -77,7 +77,7 @@ kalau working tree kotor atau belum ada HEAD → `git add .` + `git commit --no-
 
 ```
 dari internet (157.10.222.62): 9120 → 000, 9121 → 000, 9119 → 000, 22 → tertutup
-dari tailnet (100.80.3.14)   : 9120 → 200, 9121 → 000 (bind 127.0.0.1)
+dari tailnet (192.168.0.89)   : 9120 → 200, 9121 → 000 (bind 127.0.0.1)
 ```
 
 Jadi: API (9121) loopback-only, dashboard (9120) **hanya bisa dijangkau lewat tailnet**,
@@ -598,9 +598,9 @@ Yang harus terlihat:
 Lalu di browser (user, dari tailnet):
 
 ```
-http://100.80.3.14:9120/               → tombol hijau "Deploy Sekarang" di kanan atas
-http://100.80.3.14:9120/applications   → tombol "Scan Keamanan" per baris
-http://100.80.3.14:9120/pipeline?app=tes-web → tombol "Jalankan Ulang"
+http://192.168.0.89:9120/               → tombol hijau "Deploy Sekarang" di kanan atas
+http://192.168.0.89:9120/applications   → tombol "Scan Keamanan" per baris
+http://192.168.0.89:9120/pipeline?app=tes-web → tombol "Jalankan Ulang"
 ```
 
 Cek perilaku yang diminta: modal muncul sebelum aksi, tombol jadi spinner, toast

@@ -31,7 +31,7 @@ case "${1:-}" in
 esac
 
 # Alamat dengar diambil dari socket, bukan ditebak: dashboard di-bind ke IP
-# tailnet (`next start -H 100.80.3.14`), jadi 127.0.0.1 tidak selalu hidup.
+# tailnet (`next start -H 192.168.0.89`), jadi 127.0.0.1 tidak selalu hidup.
 alamat() {
   ss -ltnH "sport = :$PORT" 2>/dev/null | awk '{print $4}' | sed 's/:[^:]*$//' | head -1
 }

@@ -19,7 +19,7 @@
 - `.gitignore:31` — `web/apps/dashboard/.next/` diabaikan; `.next-baru`/`.next-lama` juga harus diabaikan (Task 1 Step 1).
 - VPS `vps`: `.next` dan `node_modules` milik `tugure:tugure`; node login `/usr/local/bin/node v22.23.4`; unit `autore-web-dashboard` `WorkingDirectory=/home/tugure/Autore/web`, `ExecStart=/usr/bin/env npm run start:dashboard`, `EnvironmentFile=-/home/tugure/Autore/web/.env`.
 - Pohon VPS `~/Autore` sempat kotor (berkas API modif tak ter-commit) — skrip wajib berhenti, bukan `reset --hard`.
-- Dashboard live: `http://100.80.3.14:9120/` → 307 ke `/login` (normal, bukan tanda mati).
+- Dashboard live: `http://192.168.0.89:9120/` → 307 ke `/login` (normal, bukan tanda mati).
 
 ## Global Constraints
 
@@ -80,8 +80,8 @@
 
 - [ ] `scp scripts/deploy-web.sh vps:/tmp/` lalu `mkdir -p ~/bin && install -m 0755 /tmp/deploy-web.sh ~/bin/autore-deploy-web`.
 - [ ] Jalankan sekali: `~/bin/autore-deploy-web` (tanpa sudo). Harapan: build jalan, dashboard restart, versi sidebar = `cli/Cargo.toml`.
-- [ ] Selama build berjalan, dari laptop: `for i in $(seq 20); do curl -s -o /dev/null -w '%{http_code} ' http://100.80.3.14:9120/login; sleep 2; done` → semua 307/200, tak ada 5xx.
-- [ ] Verifikasi versi live: `curl -s http://100.80.3.14:9120/_next/static/chunks/<chunk baru> | grep -o "v0\.[0-9]\+\.[0-9]\+"`.
+- [ ] Selama build berjalan, dari laptop: `for i in $(seq 20); do curl -s -o /dev/null -w '%{http_code} ' http://192.168.0.89:9120/login; sleep 2; done` → semua 307/200, tak ada 5xx.
+- [ ] Verifikasi versi live: `curl -s http://192.168.0.89:9120/_next/static/chunks/<chunk baru> | grep -o "v0\.[0-9]\+\.[0-9]\+"`.
 - [ ] Jalankan skrip sekali lagi → berhenti cepat "sudah versi terbaru", unit tak restart (`systemctl --user show -p ActiveEnterTimestamp` tidak berubah).
 
 ### Task 3: Buktikan aman saat gagal

@@ -13,7 +13,7 @@ const run = (number: number, extra: Partial<RunRecord> = {}): RunRecord => ({
   started_at: jamLalu(3),
   commit_sha: "2dfd6ef3b42a965dd03c392095a116faf1c8a8c2",
   author: "Autore CLI <autore@tugu-re.com>",
-  url: `http://100.80.3.14:8080/job/tes-web/${number}`,
+  url: `http://192.168.0.89:8080/job/tes-web/${number}`,
   ...extra,
 });
 
@@ -30,7 +30,7 @@ describe("RecentRuns", () => {
     render(<RecentRuns runs={[run(9)]} />);
 
     const tautan = within(rows()[0]).getByRole("link", { name: "2dfd6ef" });
-    expect(tautan).toHaveAttribute("href", "http://100.80.3.14:8080/job/tes-web/9");
+    expect(tautan).toHaveAttribute("href", "http://192.168.0.89:8080/job/tes-web/9");
     expect(tautan).toHaveAttribute("target", "_blank");
     expect(tautan).toHaveAttribute("rel", "noreferrer");
   });

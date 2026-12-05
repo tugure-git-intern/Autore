@@ -1,6 +1,6 @@
 # Plan: Section "Active Pipelines" di Overview (TDD RED-GREEN)
 
-**Tanggal:** 2026-11-05 · **Repo:** `~/Autore` (VPS `100.80.3.14`, user `tugure`) · **Status:** menunggu persetujuan, belum dieksekusi
+**Tanggal:** 2026-11-05 · **Repo:** `~/Autore` (VPS `192.168.0.89`, user `tugure`) · **Status:** menunggu persetujuan, belum dieksekusi
 
 ## Tujuan
 
@@ -81,7 +81,7 @@ Garis indeterminate (tanpa persentase) seperti Snorlx — jadi tidak perlu `esti
       "commit_sha": "3878d9307475eb8",
       "author": "Alif",
       "started_at": "2026-11-05T03:39:12Z",
-      "url": "http://100.80.3.14:8080/job/tes-web/42"
+      "url": "http://192.168.0.89:8080/job/tes-web/42"
     },
     {
       "app": "ui-demo",
@@ -91,7 +91,7 @@ Garis indeterminate (tanpa persentase) seperti Snorlx — jadi tidak perlu `esti
       "commit_sha": "",
       "author": "",
       "started_at": "",
-      "url": "http://100.80.3.14:8080/job/ui-demo"
+      "url": "http://192.168.0.89:8080/job/ui-demo"
     }
   ],
   "counts": { "running": 1, "queued": 1 }
@@ -487,7 +487,7 @@ git -C ~/Autore status --short && git -C ~/Autore log --oneline -10
 1. `cargo build --release --manifest-path cli/Cargo.toml` (unit API memakai `AUTORE_BIN=$HOME/Autore/cli/target/release/autore` = path absolut, jadi biner baru terbaca setelah restart unit). `~/.local/bin/autore` (0.5.6) **tidak berpengaruh** di jalur ini: unit systemd tidak menelusuri PATH untuk biner Autore. Tetap jangan pakai `autore` polos dari shell saat menguji manual — `~/.local/bin` lebih dulu di PATH sebagian orang, dan 0.5.6 belum punya subcommand `active` sehingga CLI akan menolak dengan pesan "perintah tidak dikenal" (bukan 503; 503 hanya muncul kalau unit yang menunjuk biner basi).
 2. `systemctl --user restart autore-web-api`
 3. `cd ~/Autore/web && npm run build:dashboard && systemctl --user restart autore-web-dashboard`
-4. Bukti: `curl -s localhost:9121/api/active | head -c 200` dan `curl -s -o /dev/null -w '%{http_code}' -H 'Host: 100.80.3.14:9120' http://127.0.0.1:9120/api/active` → `200` (bukan 404 — cek rewrite).
+4. Bukti: `curl -s localhost:9121/api/active | head -c 200` dan `curl -s -o /dev/null -w '%{http_code}' -H 'Host: 192.168.0.89:9120' http://127.0.0.1:9120/api/active` → `200` (bukan 404 — cek rewrite).
 5. Push: **sudah dilakukan** atas persetujuan user (9 commit di `main`). Catatan: `main` merah di Jenkins #139 karena Trivy menemukan HIGH/CRITICAL pada image `autore-dummy` (debian 13.7) — di luar fitur ini, tapi build berikutnya akan tetap merah sampai itu dibereskan.
 
 ## Status akhir (2026-11-05)

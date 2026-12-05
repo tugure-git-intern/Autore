@@ -1153,13 +1153,13 @@ mod tests {
     #[test]
     fn pesan_tolak_jenkins_menunjuk_token_bukan_username() {
         let cfg = JenkinsConfig {
-            url: "http://100.80.3.14:8080/".into(),
+            url: "http://192.168.0.89:8080/".into(),
             user: "admin".into(),
             token: "RAHASIA123".into(),
         };
         let pesan = pesan_tolak_jenkins(&cfg);
         assert!(
-            pesan.contains("http://100.80.3.14:8080/user/admin/configure"),
+            pesan.contains("http://192.168.0.89:8080/user/admin/configure"),
             "pesan harus menunjuk halaman token: {pesan}"
         );
         assert!(

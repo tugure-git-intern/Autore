@@ -73,7 +73,7 @@ GITHUB_SECRET=
 # Rahasia cookie sesi (openssl rand -base64 32)
 NEXTAUTH_SECRET=
 # URL dashboard dari sudut pandang browser
-NEXTAUTH_URL=http://100.80.3.14:9120
+NEXTAUTH_URL=http://192.168.0.89:9120
 # Wajib di v5 saat tidak jalan di localhost
 AUTH_TRUST_HOST=true
 # Whitelist tambahan (comma-separated). Kosong = pakai allowed-users.json
@@ -448,7 +448,7 @@ EnvironmentFile=-/home/tugure/Autore/web/.env
 
 - [ ] **Step 2: Jalankan, pastikan GAGAL** — `npm run test:e2e` (Playwright perlu browser; kalau `npx playwright install` belum ada di VPS, jalankan sekali dan catat di README).
 
-- [ ] **Step 3: Implementasi** — `global-setup.ts` menulis `e2e/.auth/state.json` berisi cookie sesi untuk `127.0.0.1:9120` + `100.80.3.14:9120`, dipakai `use: { storageState }`. Tes screenshot tetap ada (sekarang dengan sesi).
+- [ ] **Step 3: Implementasi** — `global-setup.ts` menulis `e2e/.auth/state.json` berisi cookie sesi untuk `127.0.0.1:9120` + `192.168.0.89:9120`, dipakai `use: { storageState }`. Tes screenshot tetap ada (sekarang dengan sesi).
 
 - [ ] **Step 4: Tes hijau** — `npm run test:e2e` hijau; `npx vitest run` penuh hijau; `npx tsc --noEmit` exit 0; `npm run build:dashboard` sukses.
 
@@ -460,7 +460,7 @@ EnvironmentFile=-/home/tugure/Autore/web/.env
 
 1. `.env` diisi user di `web/.env`, unit di-restart → `/usr/local/bin` tidak berubah, dua service `active`.
 2. `curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:9121/api/actions/deploy -X POST -H 'content-type: application/json' -d '{"app":"tes-web"}'` → **401** (sebelum Phase 4: 200/422). `curl -sI http://127.0.0.1:9121/api/status` → **200**.
-3. Browser (tanpa cookie) → `http://100.80.3.14:9120/` **redirect `/login`**; `/applications`, `/pipeline`, `/security` sama.
+3. Browser (tanpa cookie) → `http://192.168.0.89:9120/` **redirect `/login`**; `/applications`, `/pipeline`, `/security` sama.
 4. Login GitHub sebagai akun di whitelist → masuk ke `/`, UserMenu tampil avatar + username; tombol Keluar kembali ke `/login`.
 5. Login GitHub dengan akun **di luar** whitelist → mendarat di `/403` "Akses Ditolak", bukan masuk ke dashboard.
 6. Setelah login: tombol Deploy di halaman aplikasi jalan (200) dan build baru muncul di Recent Runs; `grep` HTML chunk tidak lagi memuat halaman dashboard dalam keadaan ter-autentikasi-lewat-bypass apa pun.

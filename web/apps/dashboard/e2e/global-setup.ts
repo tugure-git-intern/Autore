@@ -46,7 +46,7 @@ export default async function globalSetup() {
   });
 
   const state = {
-    cookies: ["127.0.0.1", "100.80.3.14"].map((domain) => ({
+    cookies: ["127.0.0.1", "192.168.0.89"].map((domain) => ({
       name: NAMA_COOKIE,
       value: nilai,
       domain,

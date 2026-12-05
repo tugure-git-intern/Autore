@@ -12,7 +12,7 @@ const PAYLOAD = {
       commit_sha: "3878d9307475eb84316edde4e77f63fd0b98ae4e",
       author: "Uji <uji@example.test>",
       started_at: "2026-11-05T03:23:08Z",
-      url: "http://100.80.3.14:8080/job/tes-web/42",
+      url: "http://192.168.0.89:8080/job/tes-web/42",
     },
   ],
   counts: { running: 1, queued: 0 },

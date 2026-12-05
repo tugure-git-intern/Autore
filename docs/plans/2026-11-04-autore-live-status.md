@@ -6,7 +6,7 @@
 
 **Current context / assumptions:**
 
-- Active Autore checkout on VPS: `~/Autore`; public dashboard runs from that checkout at `http://100.80.3.14:9120`; Hono binds only `127.0.0.1:9121`.
+- Active Autore checkout on VPS: `~/Autore`; public dashboard runs from that checkout at `http://192.168.0.89:9120`; Hono binds only `127.0.0.1:9121`.
 - `~/Autore` currently has user-owned, uncommitted Pipeline UI changes in `web/apps/dashboard/src/app/pipeline/page.tsx`, `page.test.tsx`, and `src/components/pipeline/stage-timeline.tsx`. Do not reset, reformat, stage, commit, or overwrite them.
 - Earlier commits already added a partial implementation: `cli/src/status.rs`, `Commands::Status`, Hono adapter, and live dashboard provider. Do not duplicate them. Fix contract drift and wire remaining mock page to those pieces.
 - Real CLI contract is defined by `cli/src/status.rs`: unavailable text is `""`, never `null`; `latest_pipeline.stages` is `string[]`, never objects. `latest_pipeline` is one global latest pipeline, not one pipeline per application.

@@ -15,7 +15,7 @@ const runs = (number: number): RunsPayload => ({
       started_at: "2026-11-05T03:23:08Z",
       commit_sha: "2dfd6ef3b42a965dd03c392095a116faf1c8a8c2",
       author: "Autore CLI <autore@tugu-re.com>",
-      url: `http://100.80.3.14:8080/job/tes-web/${number}`,
+      url: `http://192.168.0.89:8080/job/tes-web/${number}`,
     },
   ],
   daily: [{ date: "2026-11-05", passed: 1, failed: 0 }],

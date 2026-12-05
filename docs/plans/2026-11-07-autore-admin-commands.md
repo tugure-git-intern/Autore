@@ -2,7 +2,7 @@
 
 Status: **DIEKSEKUSI (T1–T6 hijau, 2026-11-07). Belum di-commit** — menunggu uji manual bos alif.
 Tanggal: 2026-11-07
-Repo: `~/Autore` di VPS (`vps`, tailnet `100.80.3.14`, user `tugure`), crate ada di `cli/`.
+Repo: `~/Autore` di VPS (`vps`, tailnet `192.168.0.89`, user `tugure`), crate ada di `cli/`.
 
 ## Tujuan
 

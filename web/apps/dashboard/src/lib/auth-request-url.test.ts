@@ -11,11 +11,11 @@ function minta(url: string, headers: Record<string, string> = {}, init: { method
 
 test("origin diganti jadi host yang dipakai browser", () => {
   const hasil = denganHostAsli(
-    minta("http://localhost:9120/api/auth/callback/github", { host: "100.80.3.14:9120" }),
+    minta("http://localhost:9120/api/auth/callback/github", { host: "192.168.0.89:9120" }),
   );
 
-  expect(hasil.url).toBe("http://100.80.3.14:9120/api/auth/callback/github");
-  expect(hasil.nextUrl.origin).toBe("http://100.80.3.14:9120");
+  expect(hasil.url).toBe("http://192.168.0.89:9120/api/auth/callback/github");
+  expect(hasil.nextUrl.origin).toBe("http://192.168.0.89:9120");
 });
 
 test("x-forwarded-host dipakai saat Host tidak ada", () => {
@@ -48,7 +48,7 @@ test("metode, header, dan badan POST tidak hilang", async () => {
   const hasil = denganHostAsli(
     minta(
       "http://localhost:9120/api/auth/signin/github",
-      { host: "100.80.3.14:9120", "content-type": "application/x-www-form-urlencoded" },
+      { host: "192.168.0.89:9120", "content-type": "application/x-www-form-urlencoded" },
       { method: "POST", body: "csrfToken=x&callbackUrl=%2F" },
     ),
   );

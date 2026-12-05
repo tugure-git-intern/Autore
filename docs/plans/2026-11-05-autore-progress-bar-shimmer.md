@@ -1,6 +1,6 @@
 # Plan — Progress bar "hidup" di Active Pipelines (indeterminate + shimmer)
 
-Tanggal: 2026-11-05 · Repo: `Autore` (VPS `100.80.3.14`, `~/Autore`) · Branch: `main` (HEAD `9da8f34`)
+Tanggal: 2026-11-05 · Repo: `Autore` (VPS `192.168.0.89`, `~/Autore`) · Branch: `main` (HEAD `9da8f34`)
 Peminta: bos alif · Mode: **TDD RED-GREEN**, satu commit per task, gate di pohon VPS.
 
 ---

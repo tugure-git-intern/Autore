@@ -80,7 +80,7 @@ jalankan() {
          PW_EXIT="${pw_exit}" \
          PW_SIGNAL="${PW_SIGNAL:-}" \
          E2E_LIVE=1 \
-         PLAYWRIGHT_BASE_URL="http://100.80.3.14:9120" \
+         PLAYWRIGHT_BASE_URL="http://192.168.0.89:9120" \
          WORKSPACE="${ws}" \
          PLAYWRIGHT_BROWSERS_PATH="${browsers}" \
          bash "${TARGET}" ) > "${out}" 2>&1

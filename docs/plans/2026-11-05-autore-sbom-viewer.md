@@ -1,7 +1,7 @@
 # Plan — SBOM Viewer (Autore dashboard)
 
 Status: **rencana, belum dieksekusi**. Tanggal: 2026-11-05.
-Repo: `~/Autore` (VPS `100.80.3.14`, user `tugure`). Semua perintah di plan ini dijalankan **di VPS**, bukan laptop.
+Repo: `~/Autore` (VPS `192.168.0.89`, user `tugure`). Semua perintah di plan ini dijalankan **di VPS**, bukan laptop.
 
 ---
 

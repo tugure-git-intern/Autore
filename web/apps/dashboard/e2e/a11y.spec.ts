@@ -3,7 +3,7 @@ import AxeBuilder from "@axe-core/playwright";
 
 // Cookie uji harus menempel di host yang benar-benar dibuka suite; di mode
 // hermetik host-nya 127.0.0.1, bukan VPS.
-const HOST = new URL(process.env.PLAYWRIGHT_BASE_URL ?? "http://100.80.3.14:9120").hostname;
+const HOST = new URL(process.env.PLAYWRIGHT_BASE_URL ?? "http://192.168.0.89:9120").hostname;
 
 test.describe("Aksesibilitas Otomatis (WCAG 2.1 AA)", () => {
   const rute = [

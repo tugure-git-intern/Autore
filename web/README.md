@@ -50,7 +50,7 @@ golden image diff is frozen.
 Auth is part of the contract, and OAuth cannot be driven headlessly, so
 `e2e/global-setup.ts` writes a **real** session cookie (`encode()` from Auth.js,
 same `AUTH_SECRET` and cookie name the services verify) to
-`e2e/.auth/state.json` (gitignored) for both `127.0.0.1` and `100.80.3.14`. That
+`e2e/.auth/state.json` (gitignored) for both `127.0.0.1` and `192.168.0.89`. That
 is why e2e must be started through `npm run test:e2e`, which loads `web/.env`;
 without a secret the setup fails loudly instead of silently testing `/login`.
 The `tanpa sesi` block opts out with an empty `storageState` and asserts the
@@ -278,7 +278,7 @@ grep -c . .env           # memastikan berkasnya berisi
 | --- | --- |
 | `GITHUB_ID`, `GITHUB_SECRET` | OAuth App GitHub (akun pemilik repo) |
 | `NEXTAUTH_SECRET` (atau `AUTH_SECRET`) | penandatangan cookie; `openssl rand -base64 32` |
-| `NEXTAUTH_URL` | URL yang dilihat browser, mis. `http://100.80.3.14:9120` |
+| `NEXTAUTH_URL` | URL yang dilihat browser, mis. `http://192.168.0.89:9120` |
 | `AUTH_TRUST_HOST` | `true` — wajib di belakang tailnet (host bukan localhost) |
 | `AUTORE_ALLOWED_USERS` | opsional; menimpa `allowed-users.json` (bentuk `login:role,...`) |
 | `AUTORE_ALLOWLIST_FILE` | opsional; jalur `allowed-users.json` di luar repo |
@@ -340,25 +340,25 @@ host mengikuti alamat yang dibuka user. Isi `AUTH_URL` hanya kalau dashboard
 benar-benar berada di belakang reverse proxy yang mengganti header `Host`.
 
 Callback URL di OAuth App GitHub harus sama persis dengan alamat dashboard
-dibuka, mis. `http://100.80.3.14:9120/api/auth/callback/github`.
+dibuka, mis. `http://192.168.0.89:9120/api/auth/callback/github`.
 
 Cek cepat tanpa browser, dijalankan dari VPS:
 
 ```bash
 # 1. Route auth hidup? Harus 200 JSON berisi csrfToken, bukan 404 "Not Found".
-curl -s -o /dev/null -w '%{http_code}\n' -H 'Host: 100.80.3.14:9120' http://127.0.0.1:9120/api/auth/csrf
+curl -s -o /dev/null -w '%{http_code}\n' -H 'Host: 192.168.0.89:9120' http://127.0.0.1:9120/api/auth/csrf
 
 # 2. redirect_uri yang dikirim ke GitHub memakai host mana?
 J=$(mktemp)
-T=$(curl -s -c $J -H 'Host: 100.80.3.14:9120' http://127.0.0.1:9120/api/auth/csrf | sed 's/.*csrfToken":"\([a-f0-9]*\)".*/\1/')
-curl -s -b $J -H 'Host: 100.80.3.14:9120' -H 'X-Auth-Return-Redirect: 1' \
+T=$(curl -s -c $J -H 'Host: 192.168.0.89:9120' http://127.0.0.1:9120/api/auth/csrf | sed 's/.*csrfToken":"\([a-f0-9]*\)".*/\1/')
+curl -s -b $J -H 'Host: 192.168.0.89:9120' -H 'X-Auth-Return-Redirect: 1' \
   -H 'content-type: application/x-www-form-urlencoded' --data-urlencode "csrfToken=$T" \
   http://127.0.0.1:9120/api/auth/signin/github | grep -o 'redirect_uri=[^&]*'
 rm -f $J
 ```
 
 Baris terakhir harus menampilkan
-`redirect_uri=http%3A%2F%2F100.80.3.14%3A9120%2Fapi%2Fauth%2Fcallback%2Fgithub`.
+`redirect_uri=http%3A%2F%2F192.168.0.89%3A9120%2Fapi%2Fauth%2Fcallback%2Fgithub`.
 Kalau masih `localhost`, perbaikan di `lib/auth-request-url.ts` hilang atau
 rewrite-nya kembali liar.
 
@@ -370,7 +370,7 @@ systemctl --user restart autore-web-api autore-web-dashboard
 systemctl --user is-active autore-web-api autore-web-dashboard
 ```
 
-Buka `http://100.80.3.14:9120/` → harus mendarat di `/login` → `Lanjut dengan
+Buka `http://192.168.0.89:9120/` → harus mendarat di `/login` → `Lanjut dengan
 GitHub`. Akun di whitelist masuk ke `/` dengan avatar + username di topbar
 (tombol Keluar kembali ke `/login`); akun di luar whitelist mendarat di `/403`.
 
@@ -520,7 +520,7 @@ curl -fsS http://127.0.0.1:9121/api/runs | python3 -m json.tool | head -30
         "started_at": "2026-11-04T14:21:07Z",
         "commit_sha": "2dfd6ef3b42a965dd03c392095a116faf1c8a8c2",
         "author": "Autore CLI <autore@tugu-re.com>",
-        "url": "http://100.80.3.14:8080/job/tes-web/10"
+        "url": "http://192.168.0.89:8080/job/tes-web/10"
       }
     ],
     "daily": [{ "date": "2026-11-04", "passed": 4, "failed": 1 }],

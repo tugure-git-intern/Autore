@@ -274,8 +274,8 @@ mod tests {
     #[test]
     fn url_artifact_menunjuk_build_sukses_terakhir() {
         assert_eq!(
-            url_artifact("http://100.80.3.14:8080/", "tes-web"),
-            "http://100.80.3.14:8080/job/tes-web/lastSuccessfulBuild/artifact/dist/sbom.cdx.json"
+            url_artifact("http://192.168.0.89:8080/", "tes-web"),
+            "http://192.168.0.89:8080/job/tes-web/lastSuccessfulBuild/artifact/dist/sbom.cdx.json"
         );
     }
 

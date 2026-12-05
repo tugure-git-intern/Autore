@@ -715,7 +715,7 @@ mod tests {
 
     /// Host yang dipakai `palsu()`: IP tailnet, sama dengan `ip_tailscale` bawaan.
     fn host_ikat_palsu() -> String {
-        "100.80.3.14".to_string()
+        "192.168.0.89".to_string()
     }
 
     fn palsu(pengguna: &str) -> SistemPalsu {
@@ -726,7 +726,7 @@ mod tests {
             statuses: vec!["active".to_string(), "active".to_string()],
             start_gagal: None,
             start_calls: RefCell::new(Vec::new()),
-            ip_tailscale: Some("100.80.3.14\n".to_string()),
+            ip_tailscale: Some("192.168.0.89\n".to_string()),
             ip_hostname: Some("192.168.0.89 172.18.0.1 fd7a:115c:a1e0::1\n".to_string()),
             ports: RefCell::new(HashMap::from([
                 ((host_ikat_palsu(), PORT_DASHBOARD), true),
@@ -970,25 +970,25 @@ mod tests {
     fn tailscale_dipakai_lebih_dulu() {
         assert_eq!(
             pilih_ip(
-                Some("100.80.3.14\n".to_string()),
+                Some("192.168.0.89\n".to_string()),
                 Some("192.168.0.89\n".to_string())
             ),
-            "100.80.3.14"
+            "192.168.0.89"
         );
     }
 
     #[test]
     fn tailscale_multi_baris_diambil_yang_pertama() {
         assert_eq!(
-            pilih_ip(Some("100.80.3.14\n100.66.38.79\n".to_string()), None),
-            "100.80.3.14"
+            pilih_ip(Some("192.168.0.89\n100.66.38.79\n".to_string()), None),
+            "192.168.0.89"
         );
     }
 
     #[test]
     fn hostname_i_diambil_satu_ipv4_abaikan_docker_dan_ipv6() {
         let keluaran =
-            "192.168.0.89 172.18.0.1 172.19.0.1 172.17.0.1 100.80.3.14 fd7a:115c:a1e0::1\n";
+            "192.168.0.89 172.18.0.1 172.19.0.1 172.17.0.1 192.168.0.89 fd7a:115c:a1e0::1\n";
         assert_eq!(pilih_ip(None, Some(keluaran.to_string())), "192.168.0.89");
     }
 
@@ -1012,8 +1012,8 @@ mod tests {
     #[test]
     fn url_pakai_host_ikat_tanpa_localhost() {
         assert_eq!(
-            susun_url("100.80.3.14"),
-            vec!["http://100.80.3.14:9120".to_string()]
+            susun_url("192.168.0.89"),
+            vec!["http://192.168.0.89:9120".to_string()]
         );
     }
 
@@ -1031,7 +1031,7 @@ mod tests {
         let mut keluaran = Vec::new();
         let (kode, teks) = teks(jalankan_web(&sis, &mut keluaran), &keluaran);
         assert_eq!(kode, 0, "{teks}");
-        assert!(teks.contains("http://100.80.3.14:9120"), "{teks}");
+        assert!(teks.contains("http://192.168.0.89:9120"), "{teks}");
         assert!(
             !teks.contains("http://localhost:9120"),
             "dashboard hanya mengikat IP tailnet, tautan localhost mati: {teks}"

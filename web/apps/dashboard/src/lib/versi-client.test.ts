@@ -28,4 +28,9 @@ describe("fetchVersiCli", () => {
 
     await expect(fetchVersiCli()).rejects.toThrow("invalid api response");
   });
+  it("mengarahkan ke login saat 401", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => response(false, 401, {})));
+
+    await expect(fetchVersiCli()).rejects.toThrow("sesi berakhir");
+  });
 });

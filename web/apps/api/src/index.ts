@@ -204,6 +204,17 @@ export function createApp(
   // Hanya aksi yang butuh identitas; halaman read-only tetap terbuka dan unit
   // ini hanya listen di 127.0.0.1. Semua aksi (deploy, scan, quick-start) minimum
   // role `dev`; approve/reject punya gerbang sendiri di bawah.
+  //
+  // Sejak Tahap 4 route baca ikut dijaga: unit ini memang listen di loopback,
+  // tapi dashboard mem-proxy `/api/*` dari 0.0.0.0:9120, jadi siapa pun yang
+  // bisa membuka halaman login tadinya bisa membaca riwayat build, data live,
+  // dan daftar release lewat curl. `/healthz` sengaja tetap terbuka.
+  app.use("/api/runs", requireSession(auth, "dev"));
+  app.use("/api/active", requireSession(auth, "dev"));
+  app.use("/api/releases", requireSession(auth, "dev"));
+  app.use("/api/status", requireSession(auth, "dev"));
+  app.use("/api/version", requireSession(auth, "dev"));
+
   app.use("/api/actions/*", requireSession(auth, "dev"));
   // Hapus app permanen mematikan job + container + folder: gerbang admin di sini,
   // sesudah gerbang `dev` supaya sesi berperan rendah tetap ditolak 403 (bukan 401).

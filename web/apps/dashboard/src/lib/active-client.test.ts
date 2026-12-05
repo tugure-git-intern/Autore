@@ -63,4 +63,9 @@ describe("fetchActive", () => {
 
     await expect(fetchActive()).rejects.toThrow();
   });
+  it("mengarahkan ke login saat 401", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => response(false, 401, {})));
+
+    await expect(fetchActive()).rejects.toThrow("sesi berakhir");
+  });
 });

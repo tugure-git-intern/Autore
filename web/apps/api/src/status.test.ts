@@ -1,9 +1,30 @@
+import { randomBytes } from "node:crypto";
 import { mkdtemp, readFile, writeFile, chmod } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { encode } from "@auth/core/jwt";
 import { describe, expect, it, vi } from "vitest";
 import type { DashboardStatus } from "@autore/contracts";
 import type { RunAutore } from "./status";
+
+/**
+ * `/api/status` sekarang butuh sesi (Tahap 4). Cookie di sini JWE asli dari
+ * @auth/core, jadi tes tetap melewati jalur dekripsi yang sama dengan produksi.
+ */
+const SECRET = randomBytes(40).toString("hex");
+const AUTH = { secret: SECRET, allowed: ["alif"] };
+const sesi = () =>
+  encode({ token: { login: "alif", sub: "1" }, secret: SECRET, salt: "authjs.session-token" });
+
+/** GET dengan sesi sah; `fetch`-style init dipakai untuk menyisipkan cookie. */
+async function baca(
+  app: { request: (url: string, init?: RequestInit) => Response | Promise<Response> },
+  jalur: string,
+): Promise<Response> {
+  return app.request(`http://localhost${jalur}`, {
+    headers: { cookie: `authjs.session-token=${await sesi()}` },
+  });
+}
 
 const fixture: DashboardStatus = {
   system_status: "idle",
@@ -269,11 +290,16 @@ describe("repository_health", () => {
 describe("status API", () => {
   it("returns 503 before any valid CLI response", async () => {
     const { createApp } = await freshApp();
-    const app = createApp(async () => {
-      throw new Error("offline");
-    });
+    const app = createApp(
+      async () => {
+        throw new Error("offline");
+      },
+      undefined,
+      undefined,
+      AUTH,
+    );
 
-    const response = await app.request("http://localhost/api/status");
+    const response = await baca(app, "/api/status");
 
     expect(response.status).toBe(503);
     expect(response.headers.get("Cache-Control")).toBe("no-store");
@@ -282,13 +308,13 @@ describe("status API", () => {
 
   it("serves health and current validated status without storage", async () => {
     const { createApp } = await freshApp();
-    const app = createApp(async () => JSON.stringify(fixture));
+    const app = createApp(async () => JSON.stringify(fixture), undefined, undefined, AUTH);
 
     const health = await app.request("http://localhost/healthz");
     expect(health.status).toBe(200);
     await expect(health.json()).resolves.toEqual({ ok: true });
 
-    const status = await app.request("http://localhost/api/status");
+    const status = await baca(app, "/api/status");
     expect(status.status).toBe(200);
     expect(status.headers.get("Cache-Control")).toBe("no-store");
     await expect(status.json()).resolves.toEqual({ data: fixture, stale: false });
@@ -306,18 +332,18 @@ describe("status API", () => {
       },
       undefined,
       undefined,
-      undefined,
+      AUTH,
       undefined,
       undefined,
       () => sekarang,
     );
 
-    const current = await app.request("http://localhost/api/status");
+    const current = await baca(app, "/api/status");
     await expect(current.json()).resolves.toEqual({ data: fixture, stale: false });
 
     // Cache TTL 5 detik: majukan waktu agar request kedua memicu runner yang gagal.
     sekarang += 5_000;
-    const stale = await app.request("http://localhost/api/status");
+    const stale = await baca(app, "/api/status");
     expect(stale.status).toBe(200);
     expect(stale.headers.get("Cache-Control")).toBe("no-store");
     await expect(stale.json()).resolves.toEqual({
@@ -334,11 +360,9 @@ describe("status API", () => {
       calls.push(args);
       return JSON.stringify(fixture);
     };
-    const app = createApp(run);
+    const app = createApp(run, undefined, undefined, AUTH);
 
-    const response = await app.request(
-      "http://localhost/api/status?bin=autore%3Btouch%20%2Ftmp%2Fpwned&arg=--help",
-    );
+    const response = await baca(app, "/api/status?bin=autore%3Btouch%20%2Ftmp%2Fpwned&arg=--help");
 
     expect(response.status).toBe(200);
     expect(calls).toEqual([[]]);

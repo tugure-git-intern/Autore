@@ -25,6 +25,18 @@ async function cookie() {
   return cookieSah;
 }
 
+/**
+ * GET route baca dengan sesi. Sejak Tahap 4 `/api/{runs,active,releases,status,
+ * version}` dijaga `requireSession`, jadi tes yang menguji isi payload harus
+ * membawa cookie yang sah — sama seperti dashboard memanggilnya.
+ */
+async function baca(
+  app: { request: (url: string, init?: RequestInit) => Response | Promise<Response> },
+  jalur: string,
+): Promise<Response> {
+  return app.request(`http://localhost${jalur}`, { headers: { cookie: await cookie() } });
+}
+
 const STATUS = JSON.stringify({
   system_status: "idle",
   infra: { jenkins: "active", nexus: "active" },
@@ -251,7 +263,7 @@ describe("GET /api/runs", () => {
   it("mengembalikan payload runs beserta penanda stale", async () => {
     const app = await testApp();
 
-    const response = await app.request("http://localhost/api/runs");
+    const response = await baca(app, "/api/runs");
     const body = await response.json();
 
     expect(response.status).toBe(200);
@@ -266,7 +278,7 @@ describe("GET /api/runs", () => {
       stale: true,
     }));
 
-    const response = await app.request("http://localhost/api/runs");
+    const response = await baca(app, "/api/runs");
     const body = await response.json();
 
     expect(response.status).toBe(200);
@@ -280,7 +292,7 @@ describe("GET /api/active", () => {
   it("mengembalikan kartu pipeline aktif tanpa memerlukan sesi", async () => {
     const app = await testApp();
 
-    const response = await app.request("http://localhost/api/active");
+    const response = await baca(app, "/api/active");
     const body = await response.json();
 
     expect(response.status).toBe(200);
@@ -296,7 +308,7 @@ describe("GET /api/active", () => {
       stale: true,
     }));
 
-    const response = await app.request("http://localhost/api/active");
+    const response = await baca(app, "/api/active");
     const body = await response.json();
 
     expect(response.status).toBe(200);
@@ -332,7 +344,7 @@ describe("GET /api/version", () => {
 
     await denganBin(bin, async () => {
       const app = await testApp();
-      const response = await app.request("http://localhost/api/version");
+      const response = await baca(app, "/api/version");
 
       expect(response.status).toBe(200);
       expect(await response.json()).toEqual({ data: { cli: "v9.9.9" }, stale: false });
@@ -342,21 +354,25 @@ describe("GET /api/version", () => {
   it("503 saat biner tidak bisa dijalankan dan belum ada simpanan", async () => {
     await denganBin("/tidak/ada/autore", async () => {
       const app = await testApp();
-      const response = await app.request("http://localhost/api/version");
+      const response = await baca(app, "/api/version");
 
       expect(response.status).toBe(503);
       expect(await response.json()).toEqual({ error: "Autore version unavailable" });
     });
   });
 
-  it("tidak butuh sesi: halaman read-only tetap bisa membaca versi", async () => {
+  it("menolak 401 tanpa sesi, tapi tetap melayani dengan sesi", async () => {
     const bin = await binerPalsu("autore 9.9.9");
 
     await denganBin(bin, async () => {
       const app = await testApp();
-      const response = await app.request("http://localhost/api/version");
 
-      expect(response.status).toBe(200);
+      const tanpaSesi = await app.request("http://localhost/api/version");
+      expect(tanpaSesi.status).toBe(401);
+      expect(await tanpaSesi.json()).toMatchObject({ ok: false, status: 401 });
+
+      const denganSesi = await baca(app, "/api/version");
+      expect(denganSesi.status).toBe(200);
     });
   });
 });
@@ -365,7 +381,7 @@ describe("GET /api/status dengan data tahap", () => {
   it("menerima snapshot yang membawa waktu tahap dan jumlah gerbang", async () => {
     const app = await testApp(undefined, undefined, STATUS_DENGAN_TAHAP);
 
-    const response = await app.request("http://localhost/api/status");
+    const response = await baca(app, "/api/status");
     const body = await response.json();
 
     expect(response.status).toBe(200);
@@ -378,7 +394,7 @@ describe("GET /api/status dengan data tahap", () => {
   it("tetap menerima snapshot lama yang belum punya field tahap", async () => {
     const app = await testApp();
 
-    const response = await app.request("http://localhost/api/status");
+    const response = await baca(app, "/api/status");
 
     expect(response.status).toBe(200);
   });
@@ -912,7 +928,7 @@ describe("Full Action Matrix Audit Log (quick-start, deploy, scan, jalankan-ulan
     releaseDeploy();
 
     // Panaskan cache status lalu buat aplikasi baru dan jalankan ulang deploy pada aplikasi baru tersebut
-    await app.request("http://localhost/api/status");
+    await baca(app, "/api/status");
     await post(app, "/api/actions/quick-start", {
       nama: "audit-test-app",
       stack: "nodejs",

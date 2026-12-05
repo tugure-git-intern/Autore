@@ -1,6 +1,17 @@
+import { randomBytes } from "node:crypto";
+import { encode } from "@auth/core/jwt";
 import { describe, expect, it, vi } from "vitest";
 import { createApp } from "./index";
 import { loadReleases, type ReleaseLoader } from "./releases";
+
+/** `/api/releases` butuh sesi sejak Tahap 4; cookie-nya JWE asli @auth/core. */
+const SECRET = randomBytes(40).toString("hex");
+const sesi = () =>
+  encode({ token: { login: "alif", sub: "1" }, secret: SECRET, salt: "authjs.session-token" });
+const denganSesi = async (init: RequestInit = {}): Promise<RequestInit> => ({
+  ...init,
+  headers: { ...(init.headers as Record<string, string> | undefined), cookie: `authjs.session-token=${await sesi()}` },
+});
 
 const COMMIT = "a".repeat(40);
 const DIGEST = "sha256:" + "1".repeat(64);
@@ -43,7 +54,7 @@ function appDengan(loader: ReleaseLoader) {
     async () => "{}",
     {} as never,
     undefined,
-    {},
+    { secret: SECRET, allowed: ["alif"] },
     undefined,
     undefined,
     () => 0,
@@ -77,12 +88,27 @@ describe("GET /api/releases", () => {
     ]);
   });
 
+  it("menolak 401 tanpa sesi sebelum menyentuh CLI", async () => {
+    const loader = vi.fn(async () => {
+      throw new Error("tidak boleh dipanggil");
+    });
+    const app = appDengan(loader);
+
+    const response = await app.request("http://localhost/api/releases?app=tes-testing");
+
+    expect(response.status).toBe(401);
+    expect(await response.json()).toMatchObject({ ok: false, status: 401 });
+    expect(loader).not.toHaveBeenCalled();
+  });
+
   it("mengembalikan 400 tanpa app dan 502 saat CLI gagal", async () => {
     const app = appDengan(async () => {
       throw new Error("gagal");
     });
-    expect((await app.request("http://localhost/api/releases")).status).toBe(400);
-    expect((await app.request("http://localhost/api/releases?app=tes-testing")).status).toBe(502);
+    expect((await app.request("http://localhost/api/releases", await denganSesi())).status).toBe(400);
+    expect(
+      (await app.request("http://localhost/api/releases?app=tes-testing", await denganSesi())).status,
+    ).toBe(502);
   });
 
   it("tidak menyediakan endpoint POST release", async () => {
@@ -90,7 +116,10 @@ describe("GET /api/releases", () => {
       data: { releases: [], deployments: [], environments: [], diabaikan: [] },
       stale: false,
     }));
-    const response = await app.request("http://localhost/api/releases", { method: "POST" });
+    const response = await app.request(
+      "http://localhost/api/releases",
+      await denganSesi({ method: "POST" }),
+    );
     expect(response.status).toBe(404);
   });
 });

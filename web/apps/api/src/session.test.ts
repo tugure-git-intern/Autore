@@ -300,11 +300,18 @@ describe("POST /api/actions/* dengan sesi", () => {
     expect(spawn).not.toHaveBeenCalled();
   });
 
-  it("tidak menyentuh GET /api/status dan GET /api/runs", async () => {
+  it("menjaga route baca: 401 tanpa sesi, 200 dengan sesi", async () => {
     const { app: api } = await app("read-only", { secret: SECRET });
+    const cookie = `authjs.session-token=${await sesi("alif")}`;
 
-    expect((await api.request("http://localhost/api/status")).status).toBe(200);
-    expect((await api.request("http://localhost/api/runs")).status).toBe(200);
+    for (const jalur of ["/api/status", "/api/runs", "/api/active", "/api/releases?app=tes-web", "/api/version"]) {
+      const tanpaSesi = await api.request(`http://localhost${jalur}`);
+      expect(tanpaSesi.status, `tanpa sesi: ${jalur}`).toBe(401);
+      expect(await tanpaSesi.json()).toMatchObject({ ok: false, status: 401 });
+    }
+
+    expect((await api.request("http://localhost/api/status", { headers: { cookie } })).status).toBe(200);
+    expect((await api.request("http://localhost/api/runs", { headers: { cookie } })).status).toBe(200);
   });
 
   it("meneruskan identitas sesi ke argv quick-start (audit trail)", async () => {

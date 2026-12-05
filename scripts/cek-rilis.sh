@@ -12,8 +12,15 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 REPO="${AUTORE_GITHUB_REPO:-tugure-git-intern/Autore}"
 TAG="${1:-}"
 if [[ -z "${TAG}" ]]; then
-  VERSION="$(grep -E '^version\s*=\s*"' "${ROOT_DIR}/cli/Cargo.toml" | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')"
-  TAG="v${VERSION}"
+  # Salinan admin-installed (/usr/local/lib/autore-ci) tidak punya cli/Cargo.toml;
+  # di sana yang diperiksa adalah rilis stabil terbaru, bukan versi repo.
+  CARGO="${ROOT_DIR}/cli/Cargo.toml"
+  if [[ -f "${CARGO}" ]]; then
+    VERSION="$(grep -E '^version\s*=\s*"' "${CARGO}" | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')"
+    TAG="v${VERSION}"
+  else
+    TAG="latest"
+  fi
 fi
 
 echo "==> Memeriksa rilis ${TAG} di ${REPO}..."
@@ -54,7 +61,12 @@ def get_bytes(url):
 
 wajib = os.environ.get("AUTORE_CEK_WAJIB") == "1"
 try:
-    rel = get_json(f"https://api.github.com/repos/{repo}/releases/tags/{tag}")
+    if tag == "latest":
+        rel = get_json(f"https://api.github.com/repos/{repo}/releases/latest")
+        tag = rel.get("tag_name", tag)
+        print(f"   rilis stabil terbaru: {tag}")
+    else:
+        rel = get_json(f"https://api.github.com/repos/{repo}/releases/tags/{tag}")
 except urllib.error.HTTPError as e:
     if e.code == 404 and not wajib:
         # Versi di Cargo.toml boleh lebih baru daripada rilis yang sudah terbit

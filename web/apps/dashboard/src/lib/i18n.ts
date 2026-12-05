@@ -18,6 +18,7 @@ export const BAHASA_BAWAAN: Bahasa = "id";
 
 const ID = {
   "navbar.sinkron": "Sinkronkan",
+  "navbar.terakhir": "Diperbarui",
   "navbar.bukaSidebar": "Buka sidebar",
   "navbar.tutupSidebar": "Tutup sidebar",
 
@@ -458,6 +459,7 @@ export type KunciTerjemah = keyof typeof ID;
 
 const EN: Record<KunciTerjemah, string> = {
   "navbar.sinkron": "Sync",
+  "navbar.terakhir": "Updated",
   "navbar.bukaSidebar": "Open sidebar",
   "navbar.tutupSidebar": "Close sidebar",
 

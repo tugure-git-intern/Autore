@@ -3,6 +3,7 @@
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { ArrowLeft, ShieldAlert } from "lucide-react";
 import { useSearchParams } from "next/navigation";
+import { useSinkronHalaman } from "@/components/app-shell";
 import { useBahasa } from "@/components/bahasa-provider";
 import { SbomTable } from "@/components/sbom-table";
 import { Button } from "@/components/ui/button";
@@ -72,6 +73,21 @@ function SbomDetail() {
     if (app) void muat(kontrol.signal);
     return () => kontrol.abort();
   }, [app, muat]);
+
+  // Tombol Sync topbar ikut menyegarkan daftar dependensi halaman ini, tanpa
+  // memasang skeleton: tabel yang sudah terbaca tetap di layar sampai data baru
+  // siap menggantikannya.
+  const sinkron = useCallback(async () => {
+    if (!app) return true;
+    try {
+      const payload = await fetchSbom(app);
+      setHasil({ tahap: "siap", payload });
+      return true;
+    } catch {
+      return false;
+    }
+  }, [app]);
+  useSinkronHalaman(sinkron);
 
   if (!app) {
     return (

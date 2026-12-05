@@ -28,8 +28,10 @@ export type StatusState = {
   failed: boolean;
   /** Sync sedang berjalan; tombol topbar memakainya untuk spinner + disabled. */
   refreshing: boolean;
-  /** Tarik status, runs dan active sekaligus. true = ketiganya membawa data. */
+  /** Tarik status, runs, active, dan data halaman aktif sekaligus. */
   sync: () => Promise<boolean>;
+  /** Waktu (epoch ms) tarikan terakhir yang berhasil; null = belum pernah. */
+  terakhirDiperbarui: number | null;
   /** Foreground retry for error states. */
   reload: () => void;
   runs: HasilRuns;
@@ -37,6 +39,22 @@ export type StatusState = {
   toast: { pesan: string; jenis: JenisToast } | null;
   tutupToast: () => void;
 };
+
+/**
+ * Halaman mendaftarkan penarik datanya sendiri di sini, supaya tombol Sync di
+ * topbar ikut menyegarkan apa pun yang sedang dilihat — bukan hanya tiga sumber
+ * global. Pengembaliannya fungsi pelepas; `useSinkronHalaman` memakainya
+ * sebagai cleanup sehingga halaman yang ditinggal tidak lagi ikut ditarik.
+ */
+export type PenarikHalaman = () => Promise<boolean>;
+
+const SinkronHalamanContext = createContext<(fn: PenarikHalaman) => () => void>(() => () => {});
+
+/** Daftarkan `fn` sebagai penarik data halaman ini; otomatis dilepas saat unmount. */
+export function useSinkronHalaman(fn: PenarikHalaman) {
+  const daftar = useContext(SinkronHalamanContext);
+  useEffect(() => daftar(fn), [daftar, fn]);
+}
 
 const StatusContext = createContext<StatusState | null>(null);
 
@@ -72,6 +90,8 @@ export function StatusProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [terakhirDiperbarui, setTerakhirDiperbarui] = useState<number | null>(null);
+  const penarikHalaman = useRef<Set<PenarikHalaman>>(new Set());
   const [toast, setToast] = useState<{ pesan: string; jenis: JenisToast } | null>(null);
   const { t } = useBahasa();
   const controller = useRef<AbortController | null>(null);
@@ -95,6 +115,7 @@ export function StatusProvider({ children }: { children: ReactNode }) {
       if (next.signal.aborted) return false;
       setState(result);
       setFailed(false);
+      setTerakhirDiperbarui(Date.now());
       return true;
     } catch (error) {
       if (next.signal.aborted || (error as Error)?.name === "AbortError") return false;
@@ -162,10 +183,22 @@ export function StatusProvider({ children }: { children: ReactNode }) {
    * yang sudah tiba. Satu gagal = toast gagal, tapi status/runs/active yang
    * sukses tetap terpasang di layar.
    */
+  const daftarHalaman = useCallback((fn: PenarikHalaman) => {
+    penarikHalaman.current.add(fn);
+    return () => {
+      penarikHalaman.current.delete(fn);
+    };
+  }, []);
+
   const sync = useCallback(async (): Promise<boolean> => {
     setRefreshing(true);
     try {
-      const hasil = await Promise.all([load(), refreshRuns(), refreshAktif()]);
+      // Halaman yang sedang terbuka ikut ditarik. Penarik yang melempar dihitung
+      // gagal (bukan menggagalkan seluruh sync), sama seperti tiga sumber global.
+      const halaman = [...penarikHalaman.current].map((fn) =>
+        fn().catch(() => false),
+      );
+      const hasil = await Promise.all([load(), refreshRuns(), refreshAktif(), ...halaman]);
       const sukses = hasil.every(Boolean);
       setToast(
         sukses
@@ -195,6 +228,7 @@ export function StatusProvider({ children }: { children: ReactNode }) {
           failed,
           refreshing,
           sync,
+          terakhirDiperbarui,
           reload,
           runs,
           aktif,
@@ -202,7 +236,9 @@ export function StatusProvider({ children }: { children: ReactNode }) {
           tutupToast,
         }}
       >
-        {children}
+        <SinkronHalamanContext.Provider value={daftarHalaman}>
+          {children}
+        </SinkronHalamanContext.Provider>
       </StatusContext.Provider>
     </ToastSink.Provider>
   );
@@ -228,6 +264,7 @@ function Shell({ children, user }: { children: ReactNode; user: SessionUser }) {
         <Navbar
           onSync={status.sync}
           refreshing={status.refreshing}
+          terakhirDiperbarui={status.terakhirDiperbarui}
           user={user}
           sidebarTerbuka={sidebarTerbuka}
           onToggleSidebar={() => setSidebarTerbuka((buka) => !buka)}

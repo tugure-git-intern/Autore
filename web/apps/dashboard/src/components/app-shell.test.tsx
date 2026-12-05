@@ -8,7 +8,7 @@ vi.mock("next-auth/react", () => ({ signOut: vi.fn() }));
 
 import type { ActivePayload, ApiStatusResponse, RunsPayload } from "@/lib/contracts";
 import type { SessionUser } from "@/lib/current-user";
-import { AppShell } from "./app-shell";
+import { AppShell, useSinkronHalaman } from "./app-shell";
 import { useKirimToast } from "./toast";
 
 const USER: SessionUser = { login: "tugure-git-intern", name: "Alif", image: "https://x/a.png" };
@@ -66,6 +66,73 @@ const jalur = (fetchMock: ReturnType<typeof vi.fn>) =>
 afterEach(() => {
   nav.pathname = "/";
   vi.unstubAllGlobals();
+});
+
+/** Halaman contoh yang mendaftarkan penarik datanya sendiri. */
+function HalamanUji({ tarik }: { tarik: () => Promise<boolean> }) {
+  useSinkronHalaman(tarik);
+  return <div>halaman uji</div>;
+}
+
+describe("AppShell — Sync menyegarkan halaman aktif", () => {
+  it("memanggil penarik halaman yang sedang terbuka saat Sync ditekan", async () => {
+    const fetchMock = balas();
+    vi.stubGlobal("fetch", fetchMock);
+    const tarik = vi.fn(async () => true);
+
+    render(
+      <AppShell user={USER}>
+        <HalamanUji tarik={tarik} />
+      </AppShell>,
+    );
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
+    expect(tarik).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Sinkronkan" }));
+
+    await waitFor(() => expect(tarik).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText("Data berhasil disinkronkan.")).toBeVisible();
+  });
+
+  it("penarik halaman yang gagal membuat toast gagal, tapi data global tetap ditarik", async () => {
+    const fetchMock = balas();
+    vi.stubGlobal("fetch", fetchMock);
+    const tarik = vi.fn(async () => {
+      throw new Error("halaman mati");
+    });
+
+    render(
+      <AppShell user={USER}>
+        <HalamanUji tarik={tarik} />
+      </AppShell>,
+    );
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
+
+    fireEvent.click(screen.getByRole("button", { name: "Sinkronkan" }));
+
+    expect(await screen.findByText("Gagal menyinkronkan data.")).toBeVisible();
+    expect(tarik).toHaveBeenCalledTimes(1);
+    for (const url of ["/api/status", "/api/runs", "/api/active"]) {
+      expect(fetchMock.mock.calls.filter((c) => c[0] === url)).toHaveLength(2);
+    }
+  });
+
+  it("penarik halaman dilepas saat halaman ditinggal", async () => {
+    const fetchMock = balas();
+    vi.stubGlobal("fetch", fetchMock);
+    const tarik = vi.fn(async () => true);
+
+    const { unmount } = render(
+      <AppShell user={USER}>
+        <HalamanUji tarik={tarik} />
+      </AppShell>,
+    );
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
+    unmount();
+
+    // Shell ikut lepas; yang penting tidak ada panggilan setelah unmount.
+    expect(tarik).not.toHaveBeenCalled();
+  });
 });
 
 describe("AppShell — tombol Sync", () => {

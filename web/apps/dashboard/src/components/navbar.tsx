@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { Menu, RefreshCw } from "lucide-react";
 import type { SessionUser } from "@/lib/current-user";
 import { AppearanceMenu } from "./appearance-menu";
@@ -9,18 +10,35 @@ import { UserMenu } from "./user-menu";
 export function Navbar({
   onSync,
   refreshing,
+  terakhirDiperbarui,
   user,
   sidebarTerbuka,
   onToggleSidebar,
 }: {
   onSync: () => void;
   refreshing?: boolean;
+  /** Epoch ms tarikan terakhir yang berhasil; null = belum pernah. */
+  terakhirDiperbarui?: number | null;
   user: SessionUser;
   /** Sidebar sedang terlihat; tombol kiri topbar membalik nilainya. */
   sidebarTerbuka: boolean;
   onToggleSidebar: () => void;
 }) {
   const { t } = useBahasa();
+  // Jam dirender sesudah mount: waktu server dan klien berbeda, dan label yang
+  // dicetak saat SSR akan memicu hydration mismatch.
+  const [siapJam, setSiapJam] = useState(false);
+  useEffect(() => setSiapJam(true), []);
+  const jamTerakhir =
+    siapJam && terakhirDiperbarui
+      ? new Date(terakhirDiperbarui).toLocaleTimeString(undefined, {
+          hour: "2-digit",
+          minute: "2-digit",
+          // 24 jam supaya operator tidak menebak AM/PM, dan labelnya sama di
+          // semua bahasa/lokal.
+          hour12: false,
+        })
+      : null;
 
   return (
     /* z-30 + latar transparan di desktop: tombol hamburger digambar di atas kartu
@@ -65,6 +83,16 @@ export function Navbar({
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-0">
+          {/* Waktu tarikan terakhir: menjawab "data ini baru atau bukan?" tanpa
+              harus menekan Sync dulu. Disembunyikan di layar sempit. */}
+          {jamTerakhir ? (
+            <span
+              data-testid="topbar-terakhir"
+              className="mr-2 hidden whitespace-nowrap text-xs text-[#545F72] dark:text-white/70 sm:inline"
+            >
+              {t("navbar.terakhir")} {jamTerakhir}
+            </span>
+          ) : null}
           <button
             type="button"
             onClick={onSync}

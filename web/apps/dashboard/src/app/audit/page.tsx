@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { AlertCircle, History, RefreshCw } from "lucide-react";
 import { AuditTimeline } from "@/components/audit/audit-timeline";
 import { useBahasa } from "@/components/bahasa-provider";
+import { useSinkronHalaman } from "@/components/app-shell";
 import { PageTabHeader } from "@/components/ui/page-tab-header";
 import { BATAS_AUDIT, fetchAuditLog, type AuditEntry } from "@/lib/audit-client";
 
@@ -26,6 +27,23 @@ export default function AuditPage() {
       setLoading(false);
     }
   };
+
+  /**
+   * Penarik untuk tombol Sync topbar: menyegarkan tabel audit tanpa mengosongkan
+   * layar (tidak memasang skeleton, tidak menghapus baris yang sudah terbaca).
+   */
+  const sinkron = useCallback(async () => {
+    try {
+      const res = await fetchAuditLog();
+      setEntries(res.data);
+      setError(null);
+      return true;
+    } catch (err) {
+      setError({ pesan: err instanceof Error ? err.message : "" });
+      return false;
+    }
+  }, []);
+  useSinkronHalaman(sinkron);
 
   useEffect(() => {
     let active = true;

@@ -31,6 +31,21 @@ after the service restarts, so pair a removal with `autore restart`.
 | SBOM | dependencies of a built image |
 | Settings → Users & Roles | allowlist and roles, admin only |
 
+## The Sync button
+
+The topbar button re-pulls **whatever is currently open**: system status, build
+history, active pipelines, and that page's own data (e.g. the Audit table or the
+SBOM list). The icon spins while it runs and the button is locked so it cannot be
+double-clicked; the result appears as a small success or failure notification.
+
+Next to it is the time of the last successful pull, e.g. `Updated 14:07` (24-hour
+format). If it looks old, press Sync instead of waiting.
+
+The dashboard also refreshes itself: every 5 seconds while a pipeline runs, every
+15 seconds when idle, and it stops entirely while the browser tab is hidden. A
+failed pull never replaces what is on screen; the last good data stays visible and
+the failure is reported.
+
 ## Roles
 
 `dev` can build, scan, and deploy to staging. Promotion to production needs `qa` or

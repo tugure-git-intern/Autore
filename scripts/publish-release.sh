@@ -49,8 +49,11 @@ if not token:
     raise SystemExit("ERROR: GITHUB_TOKEN atau ~/.git-credentials tidak ditemukan")
 
 # Basis URL bisa diarahkan ke server palsu saat tes hermetik.
-API = os.environ.get("AUTORE_GITHUB_API", "{API}").rstrip("/")
-UPLOAD = os.environ.get("AUTORE_GITHUB_UPLOAD", "{UPLOAD}").rstrip("/")
+# Default = GitHub asli. Heredoc ini dikutip ('PY'), jadi placeholder shell
+# seperti {API} TIDAK akan disubstitusi — dulu itu membuat rilis gagal dengan
+# "unknown url type: '{API}/repos/...'" saat dijalankan tanpa env override.
+API = os.environ.get("AUTORE_GITHUB_API", "https://api.github.com").rstrip("/")
+UPLOAD = os.environ.get("AUTORE_GITHUB_UPLOAD", "https://uploads.github.com").rstrip("/")
 
 headers = {
     "Authorization": f"Bearer {token}",

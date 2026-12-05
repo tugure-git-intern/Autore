@@ -7,6 +7,19 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+# Regresi: heredoc python di publish-release.sh dikutip ('PY'), jadi default URL
+# tidak boleh berupa placeholder shell. Tanpa env override, rilis dulu gagal
+# dengan "unknown url type: '{API}/repos/...'".
+if grep -q '"{API}"' "${ROOT_DIR}/scripts/publish-release.sh"; then
+  echo "GAGAL: publish-release.sh masih memakai placeholder {API} sebagai default" >&2
+  exit 1
+fi
+if ! grep -q 'https://api.github.com' "${ROOT_DIR}/scripts/publish-release.sh"; then
+  echo "GAGAL: default AUTORE_GITHUB_API bukan GitHub asli" >&2
+  exit 1
+fi
+
 SCRATCH="$(mktemp -d)"
 SRV_PID=""
 bersihkan() {

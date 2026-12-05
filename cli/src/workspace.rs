@@ -326,8 +326,20 @@ mod tests {
     #[test]
     fn alokasi_port_menyimpan_port_pilihan_pengguna() {
         let tmp = TempDir::new().unwrap();
-        let port = port_bebas_baru();
-        let (a1, d1) = alokasi_port(tmp.path(), "proj-custom", Some(port)).unwrap();
+        // Port yang baru dibebaskan bisa direbut proses lain sebelum dipakai lagi
+        // (jendela antara drop() dan bind ulang di pilih_port). Coba beberapa
+        // kandidat supaya tes tidak gagal acak di mesin yang sibuk.
+        let mut hasil = None;
+        let mut port = 0;
+        for _ in 0..20 {
+            let calon = port_bebas_baru();
+            if let Ok(pair) = alokasi_port(tmp.path(), "proj-custom", Some(calon)) {
+                hasil = Some(pair);
+                port = calon;
+                break;
+            }
+        }
+        let (a1, d1) = hasil.expect("tidak ada port bebas yang bisa dipakai setelah 20 percobaan");
         assert_eq!(d1, port);
         assert_eq!(a1, 8000);
         let daftar = baca_registry(tmp.path());

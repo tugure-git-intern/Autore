@@ -60,6 +60,26 @@ docker logs <container> --tail 50              # aplikasi listen di port yang be
 Kalau `/health` tidak ada sama sekali, pipeline sudah memperingatkan sejak
 `init`/`connect`: lihat [Health check](concepts/health.md).
 
+## Deploy berhenti: "Port bentrok"
+
+Penjaga port menolak sebelum container dibuat. Pesannya menyebut pemilik port,
+misalnya `port 8305 milik 'tes-initt' (staging), bukan 'app-lain'`. App lama tetap
+hidup; tidak ada yang rusak.
+
+Pilihan:
+
+1. **Pindah nomor** (disarankan): `autore connect --resume --app-name NAMA`, lalu
+   build ulang. Nomor baru dipilih dari yang kosong dan ditulis ulang ke
+   `Jenkinsfile`.
+2. **Catatan yang salah**: perbaiki `environments.json`/`registry.tsv` agar cocok
+   dengan kenyataan, lalu build ulang.
+3. **Darurat**: `AUTORE_PORT_GUARD=off` pada build itu. Log akan mencatat bahwa
+   penjaga dimatikan.
+
+Pesan `port N sedang dipakai container lain: X` berarti port itu benar-benar
+dipegang container yang tidak dikenal ledger — hentikan/rename container `X`
+lebih dulu.
+
 ## Build pertama lambat
 
 Wajar. Image dasar belum ada di cache registry, dan 10 gate berjalan berurutan.

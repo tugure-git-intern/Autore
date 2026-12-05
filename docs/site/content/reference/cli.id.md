@@ -125,6 +125,24 @@ untuk diagnosa atau rotasi credential; ikuti runbook credential. `--author-name`
 mengisi identitas commit saat aksi datang dari sesi dashboard (audit trail);
 tanpa itu dipakai bot `Autore CLI`.
 
+### Penjaga port
+
+```bash
+autore port check --app NAMA --port 8305 [--port 8405] [--env staging]
+```
+
+Dijalankan otomatis oleh skrip deploy **sebelum** Docker disentuh, jadi bentrokan
+port berhenti lebih awal dengan pesan yang menyebut pemiliknya. Yang diperiksa
+tiga lapis: `environments.json` + `registry.tsv`, container yang sedang memegang
+port itu di server, dan port kandidat (`port + 100`) yang dipakai uji kesehatan.
+
+Kode keluar: `0` aman (port tak tercatat hanya diberi peringatan), `1` port milik
+app lain, `2` ledger tidak terbaca sehingga port tidak bisa diverifikasi.
+
+Mode rollback tidak diperiksa: mengembalikan app ke versi lama tidak boleh
+dihalangi catatan port. Untuk keadaan darurat, `AUTORE_PORT_GUARD=off` melewati
+pemeriksaan — dan selalu mengumumkannya di log.
+
 ## Status & data (dipakai dashboard)
 
 | Perintah | Keluaran |

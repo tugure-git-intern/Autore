@@ -59,6 +59,25 @@ docker logs <container> --tail 50              # is the app listening on the rig
 If `/health` does not exist at all, the pipeline already warned at
 `init`/`connect` time: see [Health checks](concepts/health.md).
 
+## Deploy stopped: "Port bentrok"
+
+The port guard refuses before any container is created. Its message names the
+owner, for example `port 8305 milik 'tes-initt' (staging), bukan 'other-app'`.
+The old app keeps running; nothing is broken.
+
+Options:
+
+1. **Move the number** (recommended): `autore connect --resume --app-name NAME`,
+   then rebuild. A free number is chosen and written back to the `Jenkinsfile`.
+2. **The bookkeeping is wrong**: fix `environments.json`/`registry.tsv` so it
+   matches reality, then rebuild.
+3. **Emergency**: `AUTORE_PORT_GUARD=off` for that build. The log records that
+   the guard was disabled.
+
+A message like `port N sedang dipakai container lain: X` means the port is
+actually held by a container the ledger does not know — stop or rename container
+`X` first.
+
 ## The first build is slow
 
 Expected. Base images are not cached in the registry yet and 10 gates run in

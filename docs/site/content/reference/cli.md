@@ -124,6 +124,24 @@ diagnostics or credential rotation; follow the credential runbook instead.
 `--author-name` fills the commit identity when the action comes from a dashboard
 session (audit trail); without it the `Autore CLI` bot identity is used.
 
+### Port guard
+
+```bash
+autore port check --app NAME --port 8305 [--port 8405] [--env staging]
+```
+
+Run automatically by the deploy script **before** Docker is touched, so a port
+clash stops early with a message naming the owner. Three layers are checked:
+`environments.json` + `registry.tsv`, containers currently holding that port on
+the server, and the candidate port (`port + 100`) used for the health check.
+
+Exit codes: `0` safe (an unrecorded port only warns), `1` the port belongs to
+another app, `2` the ledger is unreadable so the port cannot be verified.
+
+Rollback mode is not checked: restoring an app to a previous version must never
+be blocked by port bookkeeping. In an emergency, `AUTORE_PORT_GUARD=off` skips
+the check — and always announces it in the log.
+
 ## Status & data (used by the dashboard)
 
 | Command | Output |

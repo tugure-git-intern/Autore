@@ -491,12 +491,67 @@ fn salurkan<R: io::Read>(mut sumber: R, log: &Log) {
     }
 }
 
-/// Buang karakter kendali yang bisa merusak layout; urutan ANSI (warna) dibiarkan.
+/// Buang karakter kendali dan urutan ANSI yang bisa menggeser kursor, mengganti
+/// judul jendela, atau menulis ke clipboard. Yang dibiarkan hanya urutan warna
+/// (SGR, `ESC [ <angka/;> m`), karena teks di sini datang dari proses luar
+/// (skrip repo, log build) dan tidak boleh bisa mengatur terminal kita.
 fn buang_kendali(baris: &str) -> String {
-    baris
-        .chars()
-        .filter(|c| *c == '\t' || *c == '\x1b' || !c.is_control())
-        .collect()
+    let mut keluar = String::with_capacity(baris.len());
+    let mut sisa = baris.chars().peekable();
+    while let Some(c) = sisa.next() {
+        match c {
+            '\t' => keluar.push('\t'),
+            '\x1b' => match sisa.peek().copied() {
+                // CSI: teruskan hanya bila bentuknya SGR (`... m`).
+                Some('[') => {
+                    sisa.next();
+                    let mut urutan = String::from("\x1b[");
+                    let mut sah = true;
+                    loop {
+                        match sisa.next() {
+                            Some(d) if d.is_ascii_digit() || d == ';' => urutan.push(d),
+                            Some('m') => {
+                                urutan.push('m');
+                                break;
+                            }
+                            _ => {
+                                sah = false;
+                                break;
+                            }
+                        }
+                    }
+                    if sah {
+                        keluar.push_str(&urutan);
+                    }
+                }
+                // OSC (`ESC ] ...`): judul jendela, clipboard, hyperlink — buang.
+                Some(']') => {
+                    sisa.next();
+                    while let Some(d) = sisa.next() {
+                        if d == '\x07' {
+                            break;
+                        }
+                        if d == '\x1b' && sisa.peek() == Some(&'\\') {
+                            sisa.next();
+                            break;
+                        }
+                    }
+                }
+                // Urutan ESC lain: buang ESC + karakter berikutnya, dan untuk
+                // pengalih charset (`ESC ( B`) satu karakter lagi.
+                Some(d) => {
+                    sisa.next();
+                    if matches!(d, '(' | ')' | '#' | '%') {
+                        sisa.next();
+                    }
+                }
+                None => {}
+            },
+            c if c.is_control() => {}
+            c => keluar.push(c),
+        }
+    }
+    keluar
 }
 
 /// Satu pertanyaan yang sedang menunggu jawaban.
@@ -1768,6 +1823,23 @@ mod tests {
         let kosong = Log::default();
         salurkan(&b"  \n"[..], &kosong);
         assert_eq!(kosong.semua(), vec!["  "]);
+    }
+
+    /// Teks dari proses luar tidak boleh bisa menggerakkan kursor, mengganti judul
+    /// jendela, atau menulis clipboard lewat log.
+    #[test]
+    fn buang_kendali_menjaga_warna_dan_membuang_urutan_lain() {
+        // Warna (SGR) tetap; hapus layar, pindah kursor, dan OSC dibuang.
+        assert_eq!(
+            buang_kendali("\x1b[2J\x1b[1;31mmerah\x1b[0m\x1b]0;judul jahat\x07aman"),
+            "\x1b[1;31mmerah\x1b[0maman"
+        );
+        // OSC yang ditutup ST (ESC \) juga dibuang seluruhnya.
+        assert_eq!(buang_kendali("a\x1b]52;c;cGF5bG9hZA==\x1b\\b"), "ab");
+        // ESC telanjang dan urutan dua karakter lain tidak lolos.
+        assert_eq!(buang_kendali("x\x1b(B\x1b=y"), "xy");
+        // Tab dipertahankan, BEL dibuang.
+        assert_eq!(buang_kendali("a\tb\x07c"), "a\tbc");
     }
 
     /// Log dibatasi LOG_MAX baris: yang paling lama dibuang duluan.

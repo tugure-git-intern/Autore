@@ -15,6 +15,7 @@ mod pipeline_identity;
 mod pipeline_record;
 mod port;
 mod progress;
+mod rahasia;
 mod release;
 mod runs;
 mod sbom;
@@ -957,18 +958,13 @@ pub(crate) fn elevation_hint(target_exe: &std::path::Path) -> String {
 }
 
 /// Push branch `main` ke `origin`. `false` = gagal (pemanggil yang memutuskan).
+///
+/// Tidak ada fallback `--force`: push yang ditolak berarti remote sudah bergerak
+/// (mis. ada commit orang lain). Menimpanya dengan force akan menghapus kerja
+/// mereka tanpa jejak, jadi kegagalan dilaporkan apa adanya.
 fn git_push_main(dir: &std::path::Path) -> bool {
-    let ok = std::process::Command::new("git")
-        .args(["push", "-q", "-u", "origin", "main"])
-        .current_dir(dir)
-        .status()
-        .map(|s| s.success())
-        .unwrap_or(false);
-    if ok {
-        return true;
-    }
     std::process::Command::new("git")
-        .args(["push", "-q", "-u", "--force", "origin", "main"])
+        .args(["push", "-q", "-u", "origin", "main"])
         .current_dir(dir)
         .status()
         .map(|s| s.success())
@@ -2168,7 +2164,7 @@ fn execute_command(
                 eprintln!(
                     "{} Gagal push ke {}. Pastikan remote bisa ditulis (misalnya token GitHub punya izin tulis ke repo itu).",
                     "ERROR:".red().bold(),
-                    resolved_git_url
+                    github::tanpa_kredensial(&resolved_git_url)
                 );
                 return 1;
             }
@@ -2181,7 +2177,10 @@ fn execute_command(
                         job_name
                     );
                     println!("  • Folder project : {}", target_dir.display());
-                    println!("  • Repo Git       : {resolved_git_url}");
+                    println!(
+                        "  • Repo Git       : {}",
+                        github::tanpa_kredensial(&resolved_git_url)
+                    );
                     println!("  • Job Jenkins    : {job_url}");
                     println!("  • Status Build   : Sedang berjalan (notifikasi hasil akan dikirim ke Telegram)");
                     0
@@ -2565,11 +2564,11 @@ fn execute_command(
                 eprintln!(
                     "{} Gagal push ke {}. Pastikan token GitHub punya izin tulis ke repo itu.",
                     "ERROR:".red().bold(),
-                    git_url
+                    github::tanpa_kredensial(&git_url)
                 );
                 return 1;
             }
-            println!("      • {} terkirim", git_url);
+            println!("      • {} terkirim", github::tanpa_kredensial(&git_url));
             progress::tahap("kirim", "selesai", "Kode terkirim ke GitHub.");
             kunci_setelah_push(&token, &full_name, "main", kunci, wajib_review);
 

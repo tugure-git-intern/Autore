@@ -44,18 +44,9 @@ pub fn save_config_to(path: &Path, cfg: &JenkinsConfig) -> Result<(), String> {
         cfg.user.trim(),
         cfg.token.trim()
     );
-    fs::write(path, body).map_err(|e| {
-        format!(
-            "Gagal menyimpan konfigurasi Jenkins ke {}: {e}",
-            path.display()
-        )
-    })?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = fs::set_permissions(path, fs::Permissions::from_mode(0o600));
-    }
-    Ok(())
+    // Token Jenkins ditulis lewat jalur rahasia: berkas dibuat 0600 sejak awal,
+    // bukan 0644 lalu di-chmod (lihat rahasia.rs).
+    crate::rahasia::tulis_rahasia(path, &body)
 }
 
 pub fn load_config_from(path: &Path) -> Option<JenkinsConfig> {

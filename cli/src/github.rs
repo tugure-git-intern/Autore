@@ -71,18 +71,33 @@ pub fn resolve_token() -> Option<String> {
 
 pub fn save_token(token: &str) -> Result<PathBuf, String> {
     let path = default_token_path();
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)
-            .map_err(|e| format!("Gagal membuat folder konfigurasi {}: {e}", parent.display()))?;
-    }
-    fs::write(&path, format!("{}\n", token.trim()))
-        .map_err(|e| format!("Gagal menyimpan token GitHub ke {}: {e}", path.display()))?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = fs::set_permissions(&path, fs::Permissions::from_mode(0o600));
-    }
+    // Token GitHub ditulis lewat jalur rahasia: 0600 sejak berkas dibuat.
+    crate::rahasia::tulis_rahasia(&path, &format!("{}\n", token.trim()))?;
     Ok(path)
+}
+
+/// Sembunyikan bagian `user:token@` pada URL sebelum URL itu dicetak ke layar,
+/// log, atau pesan error. Token yang sudah tertulis di log harus dianggap bocor,
+/// jadi semua jalur cetak wajib lewat sini.
+pub fn tanpa_kredensial(url: &str) -> String {
+    let Some(skema) = url.find("://") else {
+        // Tanpa skema (mis. `git@github.com:a/b.git`) tidak ada userinfo HTTP.
+        return url.to_string();
+    };
+    // Hanya http(s) yang bisa membawa token di URL; `ssh://git@host` bukan rahasia
+    // dan dibiarkan apa adanya supaya pesan tetap bisa dibaca.
+    let protokol = &url[..skema].to_ascii_lowercase();
+    if protokol != "http" && protokol != "https" {
+        return url.to_string();
+    }
+    let awal = skema + 3;
+    let sisa = &url[awal..];
+    let batas = sisa.find(['/', '?', '#']).unwrap_or(sisa.len());
+    let otoritas = &sisa[..batas];
+    match otoritas.rfind('@') {
+        Some(at) => format!("{}***@{}", &url[..awal], &otoritas[at + 1..]) + &sisa[batas..],
+        None => url.to_string(),
+    }
 }
 
 /// Ambil nilai string pertama dari body JSON tanpa dependency parser.
@@ -891,5 +906,34 @@ mod tests {
 
         let pesan = aktifkan_secret_scanning_dengan(&kirim, "token", "pribadi/app").unwrap();
         assert!(pesan.contains("Advanced Security"));
+    }
+}
+
+#[cfg(test)]
+mod tes_tanpa_kredensial {
+    use super::tanpa_kredensial;
+
+    #[test]
+    fn menyembunyikan_user_dan_token() {
+        assert_eq!(
+            tanpa_kredensial("https://tugure:ghp_rahasia@github.com/a/b.git"),
+            "https://***@github.com/a/b.git"
+        );
+        assert_eq!(
+            tanpa_kredensial("https://token-saja@github.com/a/b.git"),
+            "https://***@github.com/a/b.git"
+        );
+    }
+
+    #[test]
+    fn url_tanpa_kredensial_tidak_diubah() {
+        for url in [
+            "https://github.com/a/b.git",
+            "git@github.com:a/b.git",
+            "ssh://git@github.com/a/b.git",
+            "https://github.com/a/b.git?x=1",
+        ] {
+            assert_eq!(tanpa_kredensial(url), url);
+        }
     }
 }

@@ -403,12 +403,17 @@ pub fn jalankan(opts: &ConnectOpts, interactive: bool) -> i32 {
         return gagal_tahap(
             "kirim",
             &format!(
-                "Gagal push ke {git_url} (branch {}). Pastikan token GitHub punya izin tulis dan branch tidak diproteksi.",
+                "Gagal push ke {} (branch {}). Pastikan token GitHub punya izin tulis dan branch tidak diproteksi.",
+                crate::github::tanpa_kredensial(&git_url),
                 opts.branch
             ),
         );
     }
-    println!("  {} Terkirim ke {}", "3/4".green().bold(), git_url);
+    println!(
+        "  {} Terkirim ke {}",
+        "3/4".green().bold(),
+        crate::github::tanpa_kredensial(&git_url)
+    );
     progress::tahap("kirim", "selesai", "Kode terkirim ke GitHub.");
 
     // Urutan penting: push dulu, kunci sesudahnya. Kalau dikunci lebih dulu,

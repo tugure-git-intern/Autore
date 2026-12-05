@@ -18,6 +18,14 @@ fn run_cmd(program: &str, args: &[&str]) -> Option<String> {
     combined.lines().next().map(|l| l.to_string())
 }
 
+fn run_cmd_all(program: &str, args: &[&str]) -> Option<String> {
+    let out = Command::new(program).args(args).output().ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    Some(String::from_utf8_lossy(&out.stdout).to_string())
+}
+
 fn check_cmd(name: &'static str, prog: &str, args: &[&str], missing_msg: &str) -> CheckResult {
     match run_cmd(prog, args) {
         Some(v) => CheckResult {
@@ -52,6 +60,122 @@ fn check_container(name: &'static str, container: &str) -> CheckResult {
     }
 }
 
+/// Port di ledger harus tidak ganda, dan port kandidat (port + 100) tidak boleh
+/// dipakai app lain: keduanya membuat deploy gagal jauh di ujung pipeline.
+fn cek_port_ledger() -> CheckResult {
+    let ws = crate::workspace::workspace_dir();
+    let doc = match crate::port::baca_ledger(&ws.join("environments.json")) {
+        Ok(doc) => doc,
+        Err(e) => {
+            return CheckResult {
+                name: "Port Ledger",
+                ok: false,
+                detail: format!("environments.json tidak bisa dibaca: {e}"),
+            }
+        }
+    };
+    let registry = crate::workspace::entri_registry(&ws);
+    let masalah = crate::port::periksa_ledger(&doc, &registry);
+    if masalah.is_empty() {
+        CheckResult {
+            name: "Port Ledger",
+            ok: true,
+            detail: format!("{} app tercatat, tanpa port ganda", doc.len()),
+        }
+    } else {
+        CheckResult {
+            name: "Port Ledger",
+            ok: false,
+            detail: format!("{} masalah: {}", masalah.len(), masalah[0].pesan),
+        }
+    }
+}
+
+/// `deployPort` di `Jenkinsfile` tiap app harus sama dengan ledger. Perbedaan
+/// di sini adalah persis penyebab deploy "pindah port sendiri".
+fn cek_port_jenkinsfile() -> CheckResult {
+    let ws = crate::workspace::workspace_dir();
+    let doc = match crate::port::baca_ledger(&ws.join("environments.json")) {
+        Ok(doc) => doc,
+        Err(_) => {
+            return CheckResult {
+                name: "Port vs Jenkinsfile",
+                ok: true,
+                detail: "dilewati (environments.json belum ada)".to_string(),
+            }
+        }
+    };
+    let mut diperiksa = 0usize;
+    let mut beda: Vec<String> = Vec::new();
+    for (nama, entri) in &doc {
+        let Some(port) = entri
+            .get("staging")
+            .and_then(|v| v.get("deploy_port"))
+            .and_then(serde_json::Value::as_u64)
+            .and_then(|p| u16::try_from(p).ok())
+        else {
+            continue;
+        };
+        let path = ws.join(nama).join("Jenkinsfile");
+        let Ok(isi) = std::fs::read_to_string(&path) else {
+            continue;
+        };
+        diperiksa += 1;
+        if let Some(m) = crate::port::periksa_jenkinsfile(&isi, nama, port) {
+            beda.push(m.pesan);
+        }
+    }
+    if beda.is_empty() {
+        CheckResult {
+            name: "Port vs Jenkinsfile",
+            ok: true,
+            detail: format!("{diperiksa} Jenkinsfile cocok dengan ledger"),
+        }
+    } else {
+        CheckResult {
+            name: "Port vs Jenkinsfile",
+            ok: false,
+            detail: format!("{} app beda: {}", beda.len(), beda[0]),
+        }
+    }
+}
+
+/// Kenyataan di server: container yang memegang port ledger harus milik app itu.
+fn cek_port_nyata() -> CheckResult {
+    let ws = crate::workspace::workspace_dir();
+    let doc = match crate::port::baca_ledger(&ws.join("environments.json")) {
+        Ok(doc) => doc,
+        Err(e) => {
+            return CheckResult {
+                name: "Port Nyata (Docker)",
+                ok: false,
+                detail: format!("environments.json tidak bisa dibaca: {e}"),
+            }
+        }
+    };
+    let Some(ps) = run_cmd_all("docker", &["ps", "--format", "{{.Names}} {{.Ports}}"]) else {
+        return CheckResult {
+            name: "Port Nyata (Docker)",
+            ok: false,
+            detail: "docker ps tidak bisa dijalankan".to_string(),
+        };
+    };
+    let masalah = crate::port::periksa_nyata(&ps, &doc);
+    if masalah.is_empty() {
+        CheckResult {
+            name: "Port Nyata (Docker)",
+            ok: true,
+            detail: "port ledger dipegang container app yang benar".to_string(),
+        }
+    } else {
+        CheckResult {
+            name: "Port Nyata (Docker)",
+            ok: false,
+            detail: format!("{} masalah: {}", masalah.len(), masalah[0].pesan),
+        }
+    }
+}
+
 pub fn collect_checks() -> Vec<CheckResult> {
     let mut results = vec![
         check_cmd(
@@ -78,6 +202,9 @@ pub fn collect_checks() -> Vec<CheckResult> {
             &["compose", "version"],
             "docker compose v2 tidak ditemukan",
         ),
+        cek_port_ledger(),
+        cek_port_jenkinsfile(),
+        cek_port_nyata(),
     ];
 
     let agent_active = run_cmd("systemctl", &["is-active", "jenkins-agent"])
@@ -189,5 +316,13 @@ mod tests {
         assert!(names.contains(&"Jenkins Controller (Sandbox)"));
         assert!(names.contains(&"SonarQube SAST Server"));
         assert!(names.contains(&"Sonatype Nexus Registry"));
+    }
+
+    #[test]
+    fn doctor_memeriksa_port() {
+        let names: Vec<&str> = collect_checks().into_iter().map(|c| c.name).collect();
+        assert!(names.contains(&"Port Ledger"));
+        assert!(names.contains(&"Port vs Jenkinsfile"));
+        assert!(names.contains(&"Port Nyata (Docker)"));
     }
 }

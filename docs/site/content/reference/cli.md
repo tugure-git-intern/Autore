@@ -6,7 +6,7 @@ Binary: `autore`. Every subcommand has `--help`.
 
 | Command | Purpose |
 |---|---|
-| `autore doctor` | check Runner, Docker, Java, Jenkins |
+| `autore doctor` | check Runner, Docker, Java, Jenkins, and ports |
 | `autore update` | upgrade to the latest stable GitHub release |
 | `autore hook` | install/remove the git pre-commit hook |
 
@@ -25,6 +25,18 @@ already installed in the repo is reinstalled at the new version, and unit files 
 binary update still succeeds. Repos without a hook are untouched, units absent from the
 repo are not deleted, and the dashboard is not rebuilt yet. Set
 `AUTORE_UPDATE_TANPA_RAPIK=1` to skip all of it.
+
+### What `doctor` checks about ports
+
+Three extra lines, all fixable without guessing:
+
+| Line | Meaning when red |
+|---|---|
+| `Port Ledger` | one number is used by two apps, or a candidate port (`port + 100`) collides |
+| `Port vs Jenkinsfile` | the app repo's `deployPort` differs from the ledger - the next `connect` reconciles it |
+| `Port Nyata (Docker)` | a port recorded for app A is held by another container |
+
+These lines only read; `doctor` never changes a port or a container.
 
 ## Creating & connecting projects
 

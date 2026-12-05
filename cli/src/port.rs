@@ -250,6 +250,136 @@ impl CekPort {
     }
 }
 
+/// Satu masalah port yang ditemukan saat memeriksa ledger menyeluruh.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Masalah {
+    pub pesan: String,
+}
+
+/// Periksa seluruh ledger: port ganda, dan port kandidat (`port + 100`) yang
+/// bertabrakan dengan port lain. Murni supaya bisa dites tanpa disk/Docker.
+pub fn periksa_ledger(doc: &Map<String, Value>, registry: &[(String, u16, u16)]) -> Vec<Masalah> {
+    let mut peta: std::collections::BTreeMap<u16, Vec<String>> = std::collections::BTreeMap::new();
+
+    for (nama, entri) in doc {
+        for lingkungan in ["staging", "production"] {
+            if let Some(port) = entri
+                .get(lingkungan)
+                .and_then(|v| v.get("deploy_port"))
+                .and_then(Value::as_u64)
+                .and_then(|p| u16::try_from(p).ok())
+            {
+                peta.entry(port)
+                    .or_default()
+                    .push(format!("{nama} ({lingkungan})"));
+            }
+        }
+    }
+    for (nama, _, deploy) in registry {
+        let tercatat = peta
+            .get(deploy)
+            .map(|v| v.iter().any(|s| s.starts_with(nama)))
+            .unwrap_or(false);
+        if !tercatat {
+            peta.entry(*deploy)
+                .or_default()
+                .push(format!("{nama} (registry)"));
+        }
+    }
+
+    let mut masalah = Vec::new();
+
+    // 1. Satu nomor dipakai lebih dari satu app: deploy berikutnya pasti bentrok.
+    for (port, pemakai) in &peta {
+        if pemakai.len() > 1 {
+            masalah.push(Masalah {
+                pesan: format!(
+                    "port {port} tercatat untuk {} app: {}",
+                    pemakai.len(),
+                    pemakai.join(", ")
+                ),
+            });
+        }
+    }
+
+    // 2. Port kandidat (port + 100) dipakai app lain: uji kesehatan akan gagal
+    //    walaupun port utamanya benar.
+    for (port, pemakai) in &peta {
+        let kandidat = port.saturating_add(100);
+        if let Some(lain) = peta.get(&kandidat) {
+            if lain != pemakai {
+                masalah.push(Masalah {
+                    pesan: format!(
+                        "port kandidat {kandidat} (dipakai {} untuk uji kesehatan) bertabrakan dengan port {}",
+                        pemakai.join(", "),
+                        lain.join(", ")
+                    ),
+                });
+            }
+        }
+    }
+
+    masalah
+}
+
+/// Bandingkan `deployPort:` di `Jenkinsfile` dengan port yang tercatat di ledger.
+/// `None` = tidak ada yang perlu dilaporkan (berkas tak ada, atau baris tak ada).
+pub fn periksa_jenkinsfile(isi: &str, app: &str, port_ledger: u16) -> Option<Masalah> {
+    let baris = isi
+        .lines()
+        .find(|b| b.trim_start().starts_with("deployPort:"))?;
+    let angka: String = baris
+        .chars()
+        .skip_while(|c| !c.is_ascii_digit())
+        .take_while(char::is_ascii_digit)
+        .collect();
+    let port_repo: u16 = angka.parse().ok()?;
+    if port_repo == port_ledger {
+        return None;
+    }
+    Some(Masalah {
+        pesan: format!(
+            "Jenkinsfile '{app}' memakai deployPort {port_repo}, ledger mencatat {port_ledger}; connect berikutnya akan menyelaraskannya"
+        ),
+    })
+}
+
+/// Bandingkan ledger dengan kenyataan: container mana yang benar-benar memegang
+/// port itu. `ps` = keluaran `docker ps --format '{{.Names}} {{.Ports}}'`.
+pub fn periksa_nyata(ps: &str, doc: &Map<String, Value>) -> Vec<Masalah> {
+    let mut masalah = Vec::new();
+    for (nama, entri) in doc {
+        for lingkungan in ["staging", "production"] {
+            let Some(port) = entri
+                .get(lingkungan)
+                .and_then(|v| v.get("deploy_port"))
+                .and_then(Value::as_u64)
+                .and_then(|p| u16::try_from(p).ok())
+            else {
+                continue;
+            };
+            let pola = format!(":{port}->");
+            for baris in ps.lines() {
+                if !baris.contains(&pola) {
+                    continue;
+                }
+                let Some(pemilik) = baris.split_whitespace().next() else {
+                    continue;
+                };
+                let milik_sendiri = pemilik == nama || pemilik.starts_with(&format!("{nama}-"));
+                if !milik_sendiri {
+                    masalah.push(Masalah {
+                        pesan: format!(
+                            "port {port} tercatat untuk '{nama}' ({lingkungan}), tapi dipegang container '{pemilik}'"
+                        ),
+                    });
+                }
+            }
+        }
+    }
+    masalah
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -343,5 +473,73 @@ mod tests {
             0,
             "berkas hilang = kosong"
         );
+    }
+
+    fn ledger_ganda() -> Map<String, Value> {
+        serde_json::from_value(serde_json::json!({
+            "app-a": { "staging": { "deploy_port": 8300 }, "production": { "deploy_port": 8301 } },
+            "app-b": { "staging": { "deploy_port": 8300 }, "production": { "deploy_port": 8400 } }
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn ledger_ganda_dilaporkan() {
+        let masalah = periksa_ledger(&ledger_ganda(), &[]);
+        assert!(
+            masalah
+                .iter()
+                .any(|m| m.pesan.contains("port 8300") && m.pesan.contains("app-a")),
+            "{masalah:?}"
+        );
+    }
+
+    #[test]
+    fn port_kandidat_yang_bentrok_dilaporkan() {
+        // app-a staging 8300 -> kandidat 8400, dan 8400 milik app-b production.
+        let masalah = periksa_ledger(&ledger_ganda(), &[]);
+        assert!(
+            masalah
+                .iter()
+                .any(|m| m.pesan.contains("port kandidat 8400")),
+            "{masalah:?}"
+        );
+    }
+
+    #[test]
+    fn ledger_sehat_tanpa_masalah() {
+        let doc = serde_json::from_value(serde_json::json!({
+            "app-a": { "staging": { "deploy_port": 8317 }, "production": { "deploy_port": 8318 } }
+        }))
+        .unwrap();
+        assert!(periksa_ledger(&doc, &[]).is_empty());
+    }
+
+    #[test]
+    fn jenkinsfile_beda_dengan_ledger_dilaporkan() {
+        let isi = "pipeline {\n  deployPort: 8300,\n}\n";
+        let m = periksa_jenkinsfile(isi, "app-a", 8305).expect("harus dilaporkan");
+        assert!(
+            m.pesan.contains("8300") && m.pesan.contains("8305"),
+            "{}",
+            m.pesan
+        );
+        assert!(periksa_jenkinsfile(isi, "app-a", 8300).is_none());
+        assert!(periksa_jenkinsfile("pipeline { }", "app-a", 8300).is_none());
+    }
+
+    #[test]
+    fn container_orang_lain_di_port_app_dilaporkan() {
+        let doc = serde_json::from_value(serde_json::json!({
+            "tes-initt": { "staging": { "deploy_port": 8305 } }
+        }))
+        .unwrap();
+        let ps = "tes-initt-staging 127.0.0.1:8305->8000/tcp\norang-lain 0.0.0.0:8305->9000/tcp\n";
+        let masalah = periksa_nyata(ps, &doc);
+        assert_eq!(masalah.len(), 1, "{masalah:?}");
+        assert!(masalah[0].pesan.contains("orang-lain"), "{masalah:?}");
+
+        let aman = "tes-initt-staging 127.0.0.1:8305->8000/tcp\n";
+        assert!(periksa_nyata(aman, &doc).is_empty());
     }
 }

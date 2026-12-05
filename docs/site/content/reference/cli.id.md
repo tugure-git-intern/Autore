@@ -6,7 +6,7 @@ Binary: `autore`. Semua subcommand punya `--help`.
 
 | Perintah | Guna |
 |---|---|
-| `autore doctor` | periksa Runner, Docker, Java, Jenkins |
+| `autore doctor` | periksa Runner, Docker, Java, Jenkins, dan port |
 | `autore update` | naikkan ke rilis stabil terbaru dari GitHub Releases |
 | `autore hook` | pasang/copot git pre-commit hook |
 
@@ -25,6 +25,18 @@ Keduanya best-effort — gagal satu langkah hanya mencetak `PERINGATAN`, update 
 tetap sukses. Repo tanpa hook tidak disentuh, unit yang tidak ada di repo tidak dihapus,
 dan dashboard belum ikut dibangun ulang. Setel `AUTORE_UPDATE_TANPA_RAPIK=1` untuk
 melewati seluruh perapian.
+
+### Yang diperiksa `doctor` soal port
+
+Tiga baris tambahan, semuanya bisa diperbaiki tanpa menebak:
+
+| Baris | Arti kalau merah |
+|---|---|
+| `Port Ledger` | satu nomor dipakai dua app, atau port kandidat (`port + 100`) bertabrakan |
+| `Port vs Jenkinsfile` | `deployPort` di repo app beda dengan ledger — `connect` berikutnya akan menyelaraskannya |
+| `Port Nyata (Docker)` | port tercatat untuk app A, tapi dipegang container lain |
+
+Semua baris hanya membaca; `doctor` tidak pernah mengubah port atau container.
 
 ## Membuat & menyambungkan project
 

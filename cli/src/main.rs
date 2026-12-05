@@ -12,6 +12,7 @@ mod kebijakan;
 mod launcher;
 mod lingkungan;
 mod pipeline_record;
+mod port;
 mod progress;
 mod release;
 mod runs;
@@ -1389,6 +1390,12 @@ enum Commands {
         #[command(subcommand)]
         aksi: PipelineAksi,
     },
+
+    /// Penjaga port: pastikan port deploy memang milik app ini (dipakai pipeline)
+    Port {
+        #[command(subcommand)]
+        aksi: port::Aksi,
+    },
 }
 
 #[derive(Subcommand)]
@@ -2198,6 +2205,8 @@ fn execute_command(
         Commands::Active { json } => active::jalankan(json),
         Commands::Sbom { app, json } => sbom::jalankan(&app, json),
         Commands::Env { action } => lingkungan::jalankan(action),
+
+        Commands::Port { aksi } => port::jalankan(aksi),
 
         Commands::Status { json } => {
             // Satu sumber: apa yang ditulis pipeline (serve) + registry + docker.

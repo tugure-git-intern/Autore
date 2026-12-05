@@ -31,6 +31,9 @@ case "$cmd" in
       *'.RepoDigests'*) echo '["localhost:5000/test-autore-dummy@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]' ;;
     esac
     ;;
+  ps)
+    if [[ -f "$AUTORE_WORKSPACE/stub-ps" ]]; then cat "$AUTORE_WORKSPACE/stub-ps"; fi
+    ;;
   inspect)
     shift
     fmt="$2"
@@ -99,6 +102,17 @@ case "$url" in
 esac
 exit 0
 STUBEOF
+# Stub `autore`: tes ini tidak boleh bergantung pada biner atau ledger asli.
+cat > "$SCRATCH/bin/autore" <<'STUBEOF'
+#!/usr/bin/env bash
+if [[ "${1:-}" == "port" && "${2:-}" == "check" ]]; then
+  if [[ "${3:-}" == "--help" ]]; then exit 0; fi
+  echo "autore port check $*" >> "${AUTORE_WORKSPACE:?}/stub-autore.log"
+  exit "${STUB_PORT_CHECK_EXIT:-0}"
+fi
+exit 0
+STUBEOF
+chmod +x "$SCRATCH/bin/autore"
 chmod +x "$SCRATCH/bin/docker" "$SCRATCH/bin/curl"
 
 IMAGE_REF="localhost:5000/test-autore-dummy@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -198,4 +212,65 @@ if grep -q 'SUKSES' "$SCRATCH/out"; then
   echo "FAIL: pull failure logged success" >&2; exit 1
 fi
 
-echo "PASS: ci-deploy-by-digest.sh (7 contract cases)"
+echo "PASS: ci-deploy-by-digest.sh (12 contract cases)"
+
+# 6. Penjaga port: port milik app lain -> berhenti sebelum Docker disentuh.
+reset
+rm -f "$SCRATCH/stub-autore.log"
+if run_script env STUB_PORT_CHECK_EXIT=1 "$SCRIPT" "$IMAGE_REF"; then
+  echo "FAIL: penjaga port seharusnya menghentikan deploy" >&2
+  cat "$SCRATCH/out"; exit 1
+fi
+if [[ ! -f "$SCRATCH/stub-autore.log" ]]; then
+  echo "FAIL: penjaga port tidak dipanggil" >&2; cat "$SCRATCH/out"; exit 1
+fi
+if [[ -d "$SCRATCH/stub-state" ]]; then
+  echo "FAIL: docker sudah disentuh padahal penjaga port menolak" >&2; exit 1
+fi
+if [[ -f "$SCRATCH/.deploy-result.json" ]]; then
+  echo "FAIL: penjaga port menolak tapi hasil deploy tetap ditulis" >&2; exit 1
+fi
+
+# 7. Penjaga port lulus -> deploy jalan seperti biasa.
+reset
+rm -f "$SCRATCH/stub-autore.log"
+if ! run_script "$SCRIPT" "$IMAGE_REF"; then
+  echo "FAIL: penjaga port lulus tapi deploy gagal" >&2; cat "$SCRATCH/out"; exit 1
+fi
+assert success "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["outcome"])' "$SCRATCH/.deploy-result.json")" "deploy setelah penjaga lulus"
+if ! grep -q -- '--port 8081 --port 8181' "$SCRATCH/stub-autore.log"; then
+  echo "FAIL: penjaga port tidak memeriksa port kandidat (port+100)" >&2
+  cat "$SCRATCH/stub-autore.log"; exit 1
+fi
+
+# 8. Saklar darurat: AUTORE_PORT_GUARD=off melewati penjaga, tapi mengatakannya.
+reset
+rm -f "$SCRATCH/stub-autore.log"
+if ! run_script env AUTORE_PORT_GUARD=off STUB_PORT_CHECK_EXIT=1 "$SCRIPT" "$IMAGE_REF"; then
+  echo "FAIL: AUTORE_PORT_GUARD=off seharusnya melewati penjaga" >&2; cat "$SCRATCH/out"; exit 1
+fi
+if [[ -f "$SCRATCH/stub-autore.log" ]]; then
+  echo "FAIL: penjaga tetap dipanggil padahal dimatikan" >&2; exit 1
+fi
+if ! grep -q 'DIMATIKAN' "$SCRATCH/out"; then
+  echo "FAIL: penjaga dimatikan tanpa peringatan" >&2; cat "$SCRATCH/out"; exit 1
+fi
+
+# 9. Rollback tidak pernah dihalangi penjaga port.
+reset
+if ! run_script env AUTORE_DEPLOY_MODE=rollback DEPLOY_PORT=8081 STUB_PORT_CHECK_EXIT=1 "$SCRIPT" "$IMAGE_REF"; then
+  echo "FAIL: rollback seharusnya tidak diperiksa penjaga port" >&2; cat "$SCRATCH/out"; exit 1
+fi
+assert rolled_back "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["outcome"])' "$SCRATCH/.deploy-result.json")" "rollback tetap jalan"
+
+# 10. Port dipegang container lain (tidak tercatat di ledger) -> berhenti.
+reset
+printf 'orang-lain 0.0.0.0:8081->8000/tcp\n' > "$SCRATCH/stub-ps"
+if run_script "$SCRIPT" "$IMAGE_REF"; then
+  echo "FAIL: port yang dipegang container lain seharusnya ditolak" >&2
+  cat "$SCRATCH/out"; exit 1
+fi
+if ! grep -q 'orang-lain' "$SCRATCH/out"; then
+  echo "FAIL: pesan tidak menyebut container pemilik port" >&2; cat "$SCRATCH/out"; exit 1
+fi
+rm -f "$SCRATCH/stub-ps"

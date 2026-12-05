@@ -61,8 +61,51 @@ else
 fi
 CANDIDATE_PORT=$((DEPLOY_PORT + 100))
 
+
 ACTIVE_CONTAINER="${ACTIVE_CONTAINER_NAME:-${APP_NAME}-active}"
 CANDIDATE_CONTAINER="${CANDIDATE_CONTAINER_NAME:-${APP_NAME}-candidate}"
+
+# --- Penjaga port -----------------------------------------------------------
+# Dipanggil sebelum Docker disentuh sama sekali. Kalau port ini milik app lain,
+# lebih baik berhenti di sini daripada berebut port dengan container yang sudah
+# jalan: Docker akan menolak container kedua dengan pesan yang tidak menyebut
+# pemiliknya. Mode rollback dikecualikan — mengembalikan app ke versi lama tidak
+# boleh dihalangi catatan port.
+if [[ "${AUTORE_DEPLOY_MODE:-deploy}" != "rollback" ]]; then
+  if [[ "${AUTORE_PORT_GUARD:-}" == "off" ]]; then
+    log "PERINGATAN: penjaga port DIMATIKAN lewat AUTORE_PORT_GUARD=off"
+  else
+    if ! command -v autore >/dev/null 2>&1; then
+      echo "ERROR: biner 'autore' tidak ditemukan; penjaga port tidak bisa dijalankan. Perbarui CLI, atau lewati sekali dengan AUTORE_PORT_GUARD=off." >&2
+      exit 1
+    fi
+    if ! autore port check --help >/dev/null 2>&1; then
+      echo "ERROR: biner 'autore' versi ini belum punya 'port check'. Perbarui dengan 'sudo autore update', atau lewati sekali dengan AUTORE_PORT_GUARD=off." >&2
+      exit 1
+    fi
+    set +e
+    autore port check --app "${APP_NAME}" --port "${DEPLOY_PORT}" --port "${CANDIDATE_PORT}" \
+      ${AUTORE_RELEASE_ENV:+--env "${AUTORE_RELEASE_ENV}"}
+    kode_penjaga=$?
+    set -e
+    if [[ "${kode_penjaga}" -ne 0 ]]; then
+      echo "ERROR: penjaga port menolak deploy (kode ${kode_penjaga}); tidak ada container yang dibuat." >&2
+      exit 1
+    fi
+    log "Penjaga port: ${DEPLOY_PORT} dan ${CANDIDATE_PORT} siap untuk ${APP_NAME}"
+  fi
+
+  # Lapis kedua memeriksa kenyataan di server, bukan catatan: container lain
+  # yang sudah memegang port ini belum tentu tercatat di ledger.
+  for port_periksa in "${DEPLOY_PORT}" "${CANDIDATE_PORT}"; do
+    pemilik_port="$(docker ps --format '{{.Names}} {{.Ports}}' 2>/dev/null | awk -v pola=":${port_periksa}->" 'index($0, pola) {print $1; exit}' || true)"
+    if [[ -n "${pemilik_port}" && "${pemilik_port}" != "${ACTIVE_CONTAINER}" && "${pemilik_port}" != "${CANDIDATE_CONTAINER}" ]]; then
+      echo "ERROR: port ${port_periksa} sedang dipakai container lain: ${pemilik_port}. Deploy dihentikan sebelum container dibuat." >&2
+      exit 1
+    fi
+  done
+fi
+
 OLD_DEPLOYMENT_ID=""
 OLD_IMAGE=""
 OLD_DIGEST=""

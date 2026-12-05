@@ -317,6 +317,9 @@ def call(Map config = [:]) {
                     sh '''
                         verified_digest="$(cat .verified-image-digest)"
                         deploy_cmd="/usr/local/lib/autore-ci/ci-deploy-by-digest.sh"
+                        # Nama app wajib ikut: penjaga port mencocokkan port dengan
+                        # ledger memakai nama ini, bukan nama default skrip.
+                        export APP_NAME="${APP_NAME}"
                         export CONTAINER_PORT="${APP_PORT}"
                         export DEPLOY_PORT="${DEPLOY_PORT}"
                         export ACTIVE_CONTAINER_NAME="${DEPLOY_NAME}"

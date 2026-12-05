@@ -538,13 +538,30 @@ fn rapikan_unit(home: &Path, repo: &Path, versi: &str) -> Vec<String> {
     {
         let mut perintah = perintah_reload();
         let program = perintah.remove(0);
-        match Command::new(&program).args(&perintah).status() {
-            Ok(s) if s.success() => {}
-            Ok(s) => gagal.push(format!("{program} {} gagal: {s}", perintah.join(" "))),
-            Err(e) => gagal.push(format!("{program} tidak bisa dijalankan: {e}")),
+        let hasil = Command::new(&program).args(&perintah).status();
+        if let Some(pesan) = klasifikasi_reload(&program, hasil) {
+            gagal.push(pesan);
         }
     }
     gagal
+}
+
+/// Terjemahkan hasil `systemctl --user daemon-reload` menjadi pesan gagal.
+///
+/// `systemctl` yang **tidak ada** bukan kegagalan: container musl, image CI, dan
+/// mesin tanpa systemd memang tidak punya unit user untuk di-reload. Kalau itu
+/// dilaporkan sebagai gagal, `autore update` mengaku rusak padahal berkas unit
+/// sudah tersalin — dan tesnya gagal di CI yang tidak punya systemd.
+fn klasifikasi_reload(
+    program: &str,
+    hasil: std::io::Result<std::process::ExitStatus>,
+) -> Option<String> {
+    match hasil {
+        Ok(status) if status.success() => None,
+        Ok(status) => Some(format!("{program} daemon-reload gagal: {status}")),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => Some(format!("{program} tidak bisa dijalankan: {e}")),
+    }
 }
 
 /// Di bawah sudo tidak ada bus systemd milik root, jadi reload dijalankan
@@ -835,7 +852,13 @@ mod tests {
         let hook = hook_dengan_versi(&repo, "0.0.1");
 
         let gagal = rapikan_turunan(Some(&repo), env!("CARGO_PKG_VERSION"));
-        assert!(gagal.is_empty(), "{gagal:?}");
+        // Yang diuji: hook ditulis ulang. Kegagalan reload systemd bukan urusan
+        // tes ini (dan tidak ada di mesin tanpa systemd) — lihat klasifikasi_reload.
+        let selain_reload: Vec<&String> = gagal
+            .iter()
+            .filter(|g| !g.contains("systemctl") && !g.contains("daemon-reload"))
+            .collect();
+        assert!(selain_reload.is_empty(), "{gagal:?}");
 
         let isi = fs::read_to_string(&hook).unwrap();
         assert!(
@@ -868,7 +891,11 @@ mod tests {
 
         let gagal = rapikan_unit(&home, &repo, "9.9.9");
 
-        assert!(gagal.is_empty(), "{gagal:?}");
+        let selain_reload: Vec<&String> = gagal
+            .iter()
+            .filter(|g| !g.contains("systemctl") && !g.contains("daemon-reload"))
+            .collect();
+        assert!(selain_reload.is_empty(), "{gagal:?}");
         assert_eq!(
             fs::read_to_string(unit_dir.join("a.service")).unwrap(),
             "baru"
@@ -879,10 +906,15 @@ mod tests {
         );
     }
 
-    #[cfg(unix)]
+    /// Kegagalan salin harus dilaporkan tanpa menghentikan unit lain.
+    ///
+    /// Dulu tes ini memakai `chmod 0555` pada folder unit, sehingga hasilnya
+    /// bergantung pada siapa yang menjalankan: root (CI, container) menembus izin
+    /// itu dan tesnya gagal karena alasan yang salah. Sekarang rintangannya
+    /// struktural — tujuan cadangan dibuat sebagai folder — jadi hasilnya sama di
+    /// mesin mana pun.
     #[test]
     fn rapikan_melaporkan_unit_yang_gagal_disalin() {
-        use std::os::unix::fs::PermissionsExt;
         let tmp = TempDir::new().unwrap();
         let home = tmp.path().join("home");
         let repo = tmp.path().join("repo");
@@ -891,14 +923,46 @@ mod tests {
         fs::create_dir_all(repo.join("deploy")).unwrap();
         fs::write(repo.join("deploy/a.service"), "baru").unwrap();
         fs::write(repo.join("deploy/b.service"), "baru").unwrap();
-        // user tidak bisa menulis ke folder unit
-        fs::set_permissions(&unit_dir, fs::Permissions::from_mode(0o555)).unwrap();
+        // `a.service` di tujuan sudah ada sebagai FOLDER: pencadangan pasti gagal
+        // (tidak bisa menyalin folder jadi berkas), apa pun hak akses pemanggilnya.
+        fs::create_dir_all(unit_dir.join("a.service")).unwrap();
 
         let gagal = rapikan_unit(&home, &repo, "9.9.9");
-        fs::set_permissions(&unit_dir, fs::Permissions::from_mode(0o755)).unwrap();
 
-        assert_eq!(gagal.len(), 2, "{gagal:?}");
-        assert!(gagal.iter().any(|g| g.contains("a.service")), "{gagal:?}");
+        assert_eq!(gagal.len(), 1, "{gagal:?}");
+        assert!(gagal[0].contains("a.service"), "{gagal:?}");
+        assert!(
+            gagal[0].contains("tidak bisa dicadangkan"),
+            "pesannya harus jelas: {gagal:?}"
+        );
+        // Unit lain tetap dipasang: satu kegagalan tidak menghentikan sisanya.
+        assert_eq!(
+            fs::read_to_string(unit_dir.join("b.service")).unwrap(),
+            "baru"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn klasifikasi_reload_membedakan_absen_dari_rusak() {
+        use std::os::unix::process::ExitStatusExt;
+        // systemctl tidak ada (container, mesin tanpa systemd) -> bukan gagal.
+        let tidak_ada = Err(std::io::Error::from(std::io::ErrorKind::NotFound));
+        assert_eq!(klasifikasi_reload("systemctl", tidak_ada), None);
+
+        // perintah ada dan sukses -> bukan gagal.
+        let sukses = Ok(std::process::ExitStatus::from_raw(0));
+        assert_eq!(klasifikasi_reload("systemctl", sukses), None);
+
+        // perintah ada tapi berhenti dengan kode bukan nol -> gagal, disebut.
+        let kode_satu = Ok(std::process::ExitStatus::from_raw(1 << 8));
+        let pesan = klasifikasi_reload("systemctl", kode_satu).expect("harus gagal");
+        assert!(pesan.contains("daemon-reload"), "{pesan}");
+
+        // gagal dijalankan karena sebab lain (mis. izin) -> gagal, disebut.
+        let ditolak = Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied));
+        let pesan = klasifikasi_reload("systemctl", ditolak).expect("harus gagal");
+        assert!(pesan.contains("tidak bisa dijalankan"), "{pesan}");
     }
 
     #[test]

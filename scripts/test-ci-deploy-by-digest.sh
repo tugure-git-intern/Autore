@@ -212,7 +212,7 @@ if grep -q 'SUKSES' "$SCRATCH/out"; then
   echo "FAIL: pull failure logged success" >&2; exit 1
 fi
 
-echo "PASS: ci-deploy-by-digest.sh (12 contract cases)"
+echo "PASS: ci-deploy-by-digest.sh (13 contract cases)"
 
 # 6. Penjaga port: port milik app lain -> berhenti sebelum Docker disentuh.
 reset
@@ -273,4 +273,14 @@ fi
 if ! grep -q 'orang-lain' "$SCRATCH/out"; then
   echo "FAIL: pesan tidak menyebut container pemilik port" >&2; cat "$SCRATCH/out"; exit 1
 fi
+rm -f "$SCRATCH/stub-ps"
+
+# 11. Container app yang sama (nama per-build) tidak dianggap bentrok.
+reset
+printf 'test-autore-dummy-998 0.0.0.0:8081->8080/tcp\n' > "$SCRATCH/stub-ps"
+if ! run_script "$SCRIPT" "$IMAGE_REF"; then
+  echo "FAIL: container app sendiri seharusnya tidak memblokir deploy" >&2
+  cat "$SCRATCH/out"; exit 1
+fi
+assert success "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["outcome"])' "$SCRATCH/.deploy-result.json")" "deploy saat container app sendiri memegang port"
 rm -f "$SCRATCH/stub-ps"

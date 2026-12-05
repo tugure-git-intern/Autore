@@ -99,7 +99,12 @@ if [[ "${AUTORE_DEPLOY_MODE:-deploy}" != "rollback" ]]; then
   # yang sudah memegang port ini belum tentu tercatat di ledger.
   for port_periksa in "${DEPLOY_PORT}" "${CANDIDATE_PORT}"; do
     pemilik_port="$(docker ps --format '{{.Names}} {{.Ports}}' 2>/dev/null | awk -v pola=":${port_periksa}->" 'index($0, pola) {print $1; exit}' || true)"
-    if [[ -n "${pemilik_port}" && "${pemilik_port}" != "${ACTIVE_CONTAINER}" && "${pemilik_port}" != "${CANDIDATE_CONTAINER}" ]]; then
+    # Container milik app yang sama tidak dihitung bentrok: deploy memakai nama
+    # per-build (mis. tes-initt-6) sehingga container lama app ini memang masih
+    # memegang port sampai digantikan.
+    if [[ -n "${pemilik_port}" && "${pemilik_port}" != "${ACTIVE_CONTAINER}" \
+       && "${pemilik_port}" != "${CANDIDATE_CONTAINER}" \
+       && "${pemilik_port}" != "${APP_NAME}" && "${pemilik_port}" != "${APP_NAME}-"* ]]; then
       echo "ERROR: port ${port_periksa} sedang dipakai container lain: ${pemilik_port}. Deploy dihentikan sebelum container dibuat." >&2
       exit 1
     fi

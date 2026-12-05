@@ -123,7 +123,8 @@ to_upload = [
 if old_sums.get(SUMS, "").strip() != sums_text.strip():
     to_upload.append((SUMS, sums_bytes))
 
-for name, data in to_upload:
+def unggah(name, data):
+    """Ganti aset bernama sama: DELETE dulu (API GitHub menolak nama kembar)."""
     if name in existing:
         api(f"https://api.github.com/repos/{repo}/releases/assets/{existing[name]['id']}", method="DELETE")
     api(
@@ -133,6 +134,10 @@ for name, data in to_upload:
         extra={"Content-Type": "application/octet-stream"},
     )
 
+
+for name, data in to_upload:
+    unggah(name, data)
+
 # Verifikasi akhir: SUMS yang beredar harus memuat setiap platform.
 final = api(f"https://api.github.com/repos/{repo}/releases/tags/{tag}")
 final_sums = {a["name"]: a for a in final.get("assets", [])}[SUMS]
@@ -140,6 +145,22 @@ published = remote_bytes(final_sums).decode()
 missing = [n for n in PLATFORM_ASSETS if n not in published]
 if missing:
     raise SystemExit(f"ERROR: SHA256SUMS rilis {tag} tidak memuat {missing}: {published!r}")
+
+# Aset bisa hilang setelah diunggah (pernah terjadi pada v0.6.32: SHA256SUMS
+# lenyap sehingga semua `autore update` gagal 404). Periksa kelengkapan, dan
+# unggah ulang sekali bila ada yang hilang, sebelum mengaku sukses.
+hilang = [n for n in PLATFORM_ASSETS + [SUMS] if n not in {a["name"] for a in final.get("assets", [])}]
+if hilang:
+    print(f"==> Aset hilang setelah unggahan ({hilang}); mengunggah ulang...")
+    for name in hilang:
+        if name == SUMS:
+            unggah(SUMS, sums_bytes)
+        else:
+            unggah(name, open(os.path.join(art_dir, name), "rb").read())
+    final = api(f"https://api.github.com/repos/{repo}/releases/tags/{tag}")
+    sisa = [n for n in PLATFORM_ASSETS + [SUMS] if n not in {a["name"] for a in final.get("assets", [])}]
+    if sisa:
+        raise SystemExit(f"ERROR: aset rilis {tag} masih hilang setelah unggah ulang: {sisa}")
 
 uploaded = ", ".join(n for n, _ in to_upload) or "tidak ada perubahan"
 print(f"✔ Release {tag} diperbarui ({uploaded}); SHA256SUMS memuat {len(PLATFORM_ASSETS)} platform.")

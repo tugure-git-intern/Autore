@@ -185,6 +185,18 @@ fn fetch_latest_tag(repo: &str, api_base: &str) -> Result<String, String> {
         .ok_or_else(|| "Respons GitHub Releases tidak memuat tag_name".to_string())
 }
 
+/// Petunjuk tambahan saat unduhan gagal. Rilis yang asetnya hilang menjawab 404,
+/// dan pesan curl mentah ("curl: (22) ... 404") tidak memberi tahu apa yang harus
+/// dilakukan — pernah terjadi pada v0.6.32 sehingga `autore update` buntu.
+fn petunjuk_unduh_gagal(pesan_curl: &str) -> &'static str {
+    if pesan_curl.contains("404") {
+        "\n    Aset ini tidak ada di rilis tersebut: rilisnya tidak lengkap. Minta admin \
+         menerbitkan ulang asetnya (scripts/publish-release.sh) lalu jalankan update lagi."
+    } else {
+        ""
+    }
+}
+
 fn download_to(url: &str, dest: &Path) -> Result<(), String> {
     let dest_str = dest
         .to_str()
@@ -194,9 +206,10 @@ fn download_to(url: &str, dest: &Path) -> Result<(), String> {
         .output()
         .map_err(|e| format!("Gagal menjalankan curl: {e}"))?;
     if !out.status.success() {
+        let pesan = String::from_utf8_lossy(&out.stderr).trim().to_string();
         return Err(format!(
-            "Gagal mengunduh {url}: {}",
-            String::from_utf8_lossy(&out.stderr).trim()
+            "Gagal mengunduh {url}: {pesan}{}",
+            petunjuk_unduh_gagal(&pesan)
         ));
     }
     Ok(())
@@ -711,6 +724,14 @@ mod tests {
         let exe = tmp.join("installed-autore");
         fs::write(&exe, b"old").unwrap();
         exe
+    }
+
+    #[test]
+    fn pesan_404_menyebut_rilis_tidak_lengkap() {
+        let p = petunjuk_unduh_gagal("curl: (22) The requested URL returned error: 404");
+        assert!(p.contains("tidak lengkap"), "{p}");
+        assert!(p.contains("publish-release.sh"), "{p}");
+        assert_eq!(petunjuk_unduh_gagal("curl: (6) Could not resolve host"), "");
     }
 
     #[cfg(unix)]

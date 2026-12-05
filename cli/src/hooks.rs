@@ -51,7 +51,18 @@ else
 
   # Config repo tanpa `[extend] useDefault` mematikan default ruleset gitleaks:
   # gate lalu melaporkan "no leaks found" untuk secret apa pun. Itu bukan mode aman.
-  if [ -f .gitleaks.toml ] && ! grep -q 'useDefault' .gitleaks.toml; then
+  # Diperiksa betulan: baris komentar dan `useDefault = false` tidak dihitung,
+  # dan kuncinya harus berada di dalam seksi `[extend]`. `grep useDefault` saja
+  # lolos oleh komentar, sehingga gate bisa mati tanpa ada yang sadar.
+  if [ -f .gitleaks.toml ] && ! awk '
+    /^[[:space:]]*#/ { next }
+    /^[[:space:]]*\[/ {
+      di_extend = ($0 ~ /^[[:space:]]*\[extend\][[:space:]]*$/)
+      next
+    }
+    di_extend && /^[[:space:]]*useDefault[[:space:]]*=[[:space:]]*true[[:space:]]*$/ { ketemu = 1 }
+    END { exit !ketemu }
+  ' .gitleaks.toml; then
     printf 'BLOKIR: .gitleaks.toml repo tidak memuat "[extend] useDefault = true".\n' >&2
     printf 'Tanpa itu gitleaks hanya memakai isi file tersebut, default ruleset mati, dan secret lolos.\n' >&2
     printf 'Tambahkan di awal file:\n\n  [extend]\n  useDefault = true\n\n' >&2
@@ -671,6 +682,50 @@ mod tests {
             !rekam.contains("--config"),
             "flag --config melumpuhkan default ruleset gitleaks:\n{rekam}"
         );
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn gate_menolak_config_yang_tidak_benar_benar_menyalakan_default() {
+        // Pemeriksaan lama (`grep useDefault`) lolos oleh komentar dan oleh
+        // `useDefault = false`, padahal keduanya mematikan default ruleset.
+        let contoh = [
+            "# useDefault = true (hanya catatan)\n[allowlist]\nregexes = ['zzz']\n",
+            "[extend]\nuseDefault = false\n[allowlist]\nregexes = ['zzz']\n",
+            "useDefault = true\n", // di luar seksi [extend]: gitleaks mengabaikannya
+        ];
+        for isi in contoh {
+            let home = TempDir::new().unwrap();
+            let repo = TempDir::new().unwrap();
+            siapkan_gitleaks_palsu(home.path(), "8.21.2", 0);
+            fs::write(repo.path().join(".gitleaks.toml"), isi).unwrap();
+
+            let out = jalankan_gate(home.path(), repo.path(), &[]);
+
+            assert!(
+                !out.status.success(),
+                "config ini harus diblokir, bukan dilewatkan:\n{isi}\n{}",
+                teks(&out)
+            );
+            assert!(teks(&out).contains("BLOKIR"), "{}", teks(&out));
+        }
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn gate_menerima_use_default_di_seksi_extend() {
+        let home = TempDir::new().unwrap();
+        let repo = TempDir::new().unwrap();
+        siapkan_gitleaks_palsu(home.path(), "8.21.2", 0);
+        fs::write(
+            repo.path().join(".gitleaks.toml"),
+            "[extend]\nuseDefault = true\n[allowlist]\nregexes = ['zzz']\n",
+        )
+        .unwrap();
+
+        let out = jalankan_gate(home.path(), repo.path(), &[]);
+
+        assert!(out.status.success(), "{}", teks(&out));
     }
 
     #[test]

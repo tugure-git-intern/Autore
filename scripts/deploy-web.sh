@@ -16,8 +16,14 @@ AKTIF="$DASH/.next"
 # `next build` tidak menulis ulang tsconfig hanya untuk menambah entri.
 BARU="$DASH/.next-baru"
 LAMA="$DASH/.next-lama"
-LOG="${TMPDIR:-/tmp}/autore-deploy-web.log"
-LOCK="${AUTORE_WEB_LOCK:-/tmp/autore-deploy-web.lock}"
+# Log dan lock disimpan di direktori milik user ini, bukan /tmp dengan nama tetap:
+# user lain bisa lebih dulu membuat symlink di sana, lalu `>` pada lock menimpa
+# berkas yang bisa ditulis user ini. $HOME/.local/state hanya bisa ditulis pemilik.
+STATE="${AUTORE_WEB_STATE:-${XDG_STATE_HOME:-$HOME/.local/state}/autore}"
+mkdir -p "$STATE"
+chmod 700 "$STATE" 2>/dev/null || true
+LOG="${AUTORE_WEB_LOG:-$STATE/deploy-web.log}"
+LOCK="${AUTORE_WEB_LOCK:-$STATE/deploy-web.lock}"
 
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 
@@ -57,6 +63,9 @@ git -C "$REPO" diff --quiet --ignore-submodules || bail "pohon $REPO kotor; comm
 
 # Dua run bersamaan saling menimpa distDir sementara: yang satu memindahkannya
 # saat yang lain masih menulis. Satu deploy saja pada satu waktu.
+if [ -L "$LOCK" ]; then
+  bail "lock $LOCK berupa symlink; hapus dulu, jangan diikuti"
+fi
 exec 9>"$LOCK"
 flock -n 9 || bail "deploy lain masih berjalan (lock $LOCK)"
 

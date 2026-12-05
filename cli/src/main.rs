@@ -11,6 +11,7 @@ mod jenkins;
 mod kebijakan;
 mod launcher;
 mod lingkungan;
+mod pipeline_identity;
 mod pipeline_record;
 mod port;
 mod progress;
@@ -1402,6 +1403,9 @@ enum Commands {
 enum PipelineAksi {
     /// Rekam satu peristiwa (tahap/status/log) ke dashboard-status.json
     Record(pipeline_record::Rekaman),
+
+    /// Identitas aplikasi dari nama job Jenkins + ledger (dipakai shared library)
+    Identity(pipeline_identity::Tanya),
 }
 
 /// Kemampuan mesin ini sebagai data. Dashboard web menyusun pertanyaannya dari
@@ -2259,6 +2263,10 @@ fn execute_command(
         Commands::Pipeline {
             aksi: PipelineAksi::Record(rekaman),
         } => pipeline_record::jalankan(&rekaman),
+
+        Commands::Pipeline {
+            aksi: PipelineAksi::Identity(tanya),
+        } => tanya.jalankan(),
 
         Commands::QuickStart {
             path,

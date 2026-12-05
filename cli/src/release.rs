@@ -344,15 +344,13 @@ pub fn run(action: ReleaseAction) -> i32 {
                 1
             }
         },
-        ReleaseAction::VerifyApproval(args) => {
-            match verify_approval(&args) {
-                Ok(()) => 0,
-                Err(e) => {
-                    eprintln!("ERROR: {e}");
-                    1
-                }
+        ReleaseAction::VerifyApproval(args) => match verify_approval(&args) {
+            Ok(()) => 0,
+            Err(e) => {
+                eprintln!("ERROR: {e}");
+                1
             }
-        }
+        },
         ReleaseAction::SignApproval(args) => match sign_approval(&args) {
             Ok(token) => {
                 println!("{token}");

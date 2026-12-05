@@ -493,7 +493,10 @@ mod tests {
             laporan.active[0].url,
             "http://192.168.0.89:8080/job/tes-web/42"
         );
-        assert_eq!(laporan.active[1].url, "http://192.168.0.89:8080/job/ui-demo");
+        assert_eq!(
+            laporan.active[1].url,
+            "http://192.168.0.89:8080/job/ui-demo"
+        );
         assert_eq!(laporan.active[0].started_at, "2026-11-05T03:23:08Z");
         assert_eq!(laporan.active[1].started_at, "2026-11-05T03:25:00Z");
         assert_eq!(laporan.generated_at, "2026-11-05T03:40:00Z");

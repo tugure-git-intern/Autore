@@ -133,7 +133,7 @@ pub const ROLLBACK_PARAMS: [&str; 7] = [
 
 /// Parameter job promosi production. Sama seperti rollback, harus terdaftar
 /// di XML job atau Jenkins membuang nilainya.
-pub const PROMOTE_PARAMS: [&str; 9] = [
+pub const PROMOTE_PARAMS: [&str; 10] = [
     "PROMOTE_APP",
     "PROMOTE_DIGEST",
     "PROMOTE_RELEASE_ID",
@@ -145,6 +145,10 @@ pub const PROMOTE_PARAMS: [&str; 9] = [
     // Path health app: production tidak punya fallback smoke, jadi jalur promosi
     // wajib memaku path yang sama dengan yang lolos staging.
     "PROMOTE_HEALTH_PATH",
+    // Token tanda tangan approval. Wajib ada di daftar parameter job: Jenkins
+    // membuang parameter yang tidak dideklarasikan, dan tanpa baris ini promosi
+    // sah pun ditolak "PROMOTE_APPROVAL_TOKEN kosong".
+    "PROMOTE_APPROVAL_TOKEN",
 ];
 
 /// Persen-encode nilai query curl. Hanya karakter yang bisa memecah query yang
@@ -985,6 +989,18 @@ pub fn hapus_job(cfg: &JenkinsConfig, job_name: &str) -> Result<bool, String> {
 mod tests {
     use super::*;
     use tempfile::TempDir;
+
+    /// Jenkins membuang parameter yang tidak dideklarasikan di XML job. Tanpa
+    /// PROMOTE_APPROVAL_TOKEN di daftar ini, promosi sah ditolak "token kosong".
+    #[test]
+    fn xml_job_promosi_mendeklarasikan_token_approval() {
+        assert!(PROMOTE_PARAMS.contains(&"PROMOTE_APPROVAL_TOKEN"));
+        let xml = render_promote_job_xml();
+        assert!(
+            xml.contains("<name>PROMOTE_APPROVAL_TOKEN</name>"),
+            "XML job promosi tidak mendeklarasikan PROMOTE_APPROVAL_TOKEN"
+        );
+    }
 
     /// Output git di folder uji (tanpa shell, argumen array).
     fn git(dir: &Path, args: &[&str]) -> String {

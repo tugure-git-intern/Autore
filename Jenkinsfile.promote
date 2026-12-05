@@ -30,6 +30,7 @@ pipeline {
         string(name: 'PROMOTE_CONTAINER_PORT', defaultValue: '8080', description: 'Port container di dalam image')
         string(name: 'PROMOTE_DEPLOY_PORT', defaultValue: '8154', description: 'Port host production')
         string(name: 'PROMOTE_HEALTH_PATH', defaultValue: '/health', description: 'Path health app (mis. /actuator/health untuk Spring)')
+        string(name: 'PROMOTE_APPROVAL_TOKEN', defaultValue: '', description: 'Token tanda tangan approval dari API (diisi CLI trigger-promote)')
     }
 
     stages {
@@ -74,6 +75,11 @@ pipeline {
                     "AUTORE_BIN=${AUTORE_BIN}",
                     "PR_RELEASE_ID=${params.PROMOTE_RELEASE_ID}",
                     "PR_ACTOR=${params.PROMOTE_ACTOR}",
+                    "PR_TOKEN=${params.PROMOTE_APPROVAL_TOKEN}",
+                    "PR_DIGEST=${params.PROMOTE_DIGEST}",
+                    "PR_CONTAINER_PORT=${params.PROMOTE_CONTAINER_PORT}",
+                    "PR_DEPLOY_PORT=${params.PROMOTE_DEPLOY_PORT}",
+                    "PR_HEALTH_PATH=${params.PROMOTE_HEALTH_PATH}",
                 ]) {
                     sh '''#!/bin/sh
                     set -e
@@ -81,11 +87,26 @@ pipeline {
                       echo "ERROR: PROMOTE_ACTOR kosong; promosi production wajib menyebut pelaku" >&2
                       exit 1
                     fi
+                    # Parameter job saja tidak cukup: siapa pun yang bisa memicu job ini
+                    # bisa mengisi PROMOTE_ACTOR sembarang. Token tanda tangan mengikat
+                    # release, pelaku, digest, dan port; tanpa kunci approval, token
+                    # tidak bisa dibuat, jadi promosi ditolak sebelum menyentuh apa pun.
+                    if [ -z "$PR_TOKEN" ]; then
+                      echo "ERROR: PROMOTE_APPROVAL_TOKEN kosong; picu promosi lewat API/dashboard, bukan langsung ke Jenkins" >&2
+                      exit 1
+                    fi
                     if [ ! -x "$AUTORE_BIN" ]; then
                       echo "ERROR: $AUTORE_BIN tidak ada atau tidak executable (milik admin runner)" >&2
                       exit 1
                     fi
-                    "$AUTORE_BIN" release verify-approval --release-id "$PR_RELEASE_ID" --actor "$PR_ACTOR"
+                    "$AUTORE_BIN" release verify-approval \
+                      --release-id "$PR_RELEASE_ID" \
+                      --actor "$PR_ACTOR" \
+                      --token "$PR_TOKEN" \
+                      --digest "$PR_DIGEST" \
+                      --container-port "$PR_CONTAINER_PORT" \
+                      --deploy-port "$PR_DEPLOY_PORT" \
+                      --health-path "$PR_HEALTH_PATH"
                     '''
                 }
             }

@@ -172,6 +172,26 @@ if [ -d "${REPO_ROOT}/scripts" ]; then
   fi
 fi
 
+# Kunci HMAC approval promosi production. Dibuat SEKALI dan tidak pernah ditimpa:
+# kalau ditimpa, token yang sedang beredar mati dan API/Jenkins memakai kunci berbeda.
+# Grup pemilik harus grup yang diikuti user API (pemilik repo) sekaligus user agen.
+APPROVAL_KEY_DIR="${APPROVAL_KEY_DIR:-/etc/autore}"
+APPROVAL_KEY="${APPROVAL_KEY_DIR}/approval.key"
+APPROVAL_KEY_GROUP="${APPROVAL_KEY_GROUP:-${SUDO_USER:-root}}"
+install -d -o root -g root -m 0755 "${APPROVAL_KEY_DIR}"
+if [ ! -s "${APPROVAL_KEY}" ]; then
+  log "Membuat kunci approval promosi di ${APPROVAL_KEY} (hanya sekali)"
+  (
+    umask 077
+    head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > "${APPROVAL_KEY}"
+  )
+  chown root:"${APPROVAL_KEY_GROUP}" "${APPROVAL_KEY}"
+  chmod 0640 "${APPROVAL_KEY}"
+  log "Kunci approval dibuat (grup ${APPROVAL_KEY_GROUP}). Pastikan user API dan user agen ada di grup itu."
+else
+  log "Kunci approval sudah ada di ${APPROVAL_KEY} — tidak ditimpa"
+fi
+
 log "Done. Versions:"
 java -version 2>&1 | head -1
 docker --version

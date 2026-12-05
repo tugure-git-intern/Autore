@@ -20,6 +20,7 @@ mod runs;
 mod sbom;
 mod scanner;
 mod status;
+mod tandatangan;
 mod templates;
 mod tui;
 mod updater;

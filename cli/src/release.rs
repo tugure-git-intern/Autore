@@ -2,6 +2,7 @@
 //! dihitung oleh fold TypeScript, bukan di sini.
 
 use crate::jenkins;
+use crate::tandatangan;
 use crate::workspace;
 use clap::{Args, Subcommand};
 use serde::{Deserialize, Serialize};
@@ -85,6 +86,32 @@ pub enum ReleaseAction {
     /// Pastikan release disetujui oleh orang lain sebelum promosi production
     /// (dipakai Jenkinsfile.promote: jalur Jenkins pun kena gerbang empat mata)
     VerifyApproval(VerifyApprovalArgs),
+    /// Buat token tanda tangan approval (dipakai `trigger-promote` dan tes)
+    SignApproval(SignApprovalArgs),
+}
+
+#[derive(Args)]
+pub struct SignApprovalArgs {
+    /// Release berformat app:commit:build
+    #[arg(long)]
+    release_id: String,
+    /// Login pelaku promosi yang akan ditandatangani
+    #[arg(long)]
+    actor: String,
+    #[arg(long)]
+    digest: String,
+    #[arg(long, default_value_t = 8080)]
+    container_port: u16,
+    #[arg(long)]
+    deploy_port: u16,
+    #[arg(long, default_value = "/health")]
+    health_path: String,
+    /// Masa berlaku token dalam detik
+    #[arg(long, default_value_t = 600)]
+    ttl: u64,
+    /// Berkas kunci HMAC approval
+    #[arg(long)]
+    secret_file: Option<PathBuf>,
 }
 
 #[derive(Args)]
@@ -143,6 +170,10 @@ pub struct TriggerPromoteArgs {
     /// Dipaku eksplisit karena jalur promote tidak memakai fallback smoke.
     #[arg(long, default_value = "/health")]
     health_path: String,
+    /// Berkas kunci HMAC approval (default: env AUTORE_APPROVAL_SECRET_FILE
+    /// atau /etc/autore/approval.key)
+    #[arg(long)]
+    secret_file: Option<PathBuf>,
 }
 
 #[derive(Args)]
@@ -153,6 +184,27 @@ pub struct VerifyApprovalArgs {
     /// Login yang memicu promosi production
     #[arg(long)]
     actor: String,
+    /// Token tanda tangan dari `release trigger-promote` (v1:<kedaluwarsa>:<mac>).
+    /// Tanpa token, promosi production ditolak: parameter job saja tidak cukup,
+    /// karena siapa pun yang bisa memicu job bisa mengisi actor sembarang.
+    #[arg(long)]
+    token: String,
+    /// Digest yang benar-benar akan dipasang; ikut ditandatangani
+    #[arg(long)]
+    digest: String,
+    /// Port container di dalam image; ikut ditandatangani
+    #[arg(long, default_value_t = 8080)]
+    container_port: u16,
+    /// Port host production; ikut ditandatangani
+    #[arg(long)]
+    deploy_port: u16,
+    /// Path health production; ikut ditandatangani
+    #[arg(long, default_value = "/health")]
+    health_path: String,
+    /// Berkas kunci HMAC approval (default: env AUTORE_APPROVAL_SECRET_FILE
+    /// atau /etc/autore/approval.key)
+    #[arg(long)]
+    secret_file: Option<PathBuf>,
 }
 
 #[derive(Args)]
@@ -293,7 +345,7 @@ pub fn run(action: ReleaseAction) -> i32 {
             }
         },
         ReleaseAction::VerifyApproval(args) => {
-            match verify_approval_at(&workspace::workspace_dir(), &args) {
+            match verify_approval(&args) {
                 Ok(()) => 0,
                 Err(e) => {
                     eprintln!("ERROR: {e}");
@@ -301,6 +353,16 @@ pub fn run(action: ReleaseAction) -> i32 {
                 }
             }
         }
+        ReleaseAction::SignApproval(args) => match sign_approval(&args) {
+            Ok(token) => {
+                println!("{token}");
+                0
+            }
+            Err(e) => {
+                eprintln!("ERROR: {e}");
+                1
+            }
+        },
         ReleaseAction::RollbackId(args) => match rollback_id_at(&workspace::workspace_dir(), &args)
         {
             Ok(id) => {
@@ -366,6 +428,18 @@ fn trigger_promote(args: TriggerPromoteArgs) -> Result<String, String> {
     let build = args.build.to_string();
     let container_port = args.container_port.to_string();
     let deploy_port = args.deploy_port.to_string();
+    // Token mengikat release, pelaku, digest, dan port. Jenkins memverifikasinya
+    // sebelum deploy, jadi memicu job langsung dengan actor karangan ditolak.
+    let token = buat_token_approval(
+        &args.release_id,
+        &args.actor,
+        &args.digest,
+        args.container_port,
+        args.deploy_port,
+        &health_path,
+        600,
+        args.secret_file.as_deref(),
+    )?;
     let params = [
         ("PROMOTE_APP", args.app.as_str()),
         ("PROMOTE_DIGEST", args.digest.as_str()),
@@ -376,9 +450,85 @@ fn trigger_promote(args: TriggerPromoteArgs) -> Result<String, String> {
         ("PROMOTE_CONTAINER_PORT", container_port.as_str()),
         ("PROMOTE_DEPLOY_PORT", deploy_port.as_str()),
         ("PROMOTE_HEALTH_PATH", health_path.as_str()),
+        ("PROMOTE_APPROVAL_TOKEN", token.as_str()),
     ];
     jenkins::register_promote_job(&cfg, &args.job)?;
     jenkins::trigger_parameterized(&cfg, &args.job, &params)
+}
+
+/// Bangun token approval untuk satu promosi konkret.
+#[allow(clippy::too_many_arguments)]
+fn buat_token_approval(
+    release_id: &str,
+    actor: &str,
+    digest: &str,
+    container_port: u16,
+    deploy_port: u16,
+    health_path: &str,
+    ttl: u64,
+    secret_file: Option<&Path>,
+) -> Result<String, String> {
+    let kunci = baca_kunci_approval(secret_file)?;
+    let isi = tandatangan::muatan(
+        release_id,
+        actor,
+        digest,
+        container_port,
+        deploy_port,
+        health_path,
+    );
+    Ok(tandatangan::buat_token(
+        &kunci,
+        &isi,
+        tandatangan::sekarang().saturating_add(ttl),
+    ))
+}
+
+fn sign_approval(args: &SignApprovalArgs) -> Result<String, String> {
+    buat_token_approval(
+        &args.release_id,
+        &args.actor,
+        &args.digest,
+        args.container_port,
+        args.deploy_port,
+        &args.health_path,
+        args.ttl,
+        args.secret_file.as_deref(),
+    )
+}
+
+/// Lokasi kunci HMAC approval: argumen eksplisit, env, lalu lokasi baku runner.
+fn jalur_kunci_approval(eksplisit: Option<&Path>) -> PathBuf {
+    if let Some(path) = eksplisit {
+        return path.to_path_buf();
+    }
+    if let Ok(nilai) = std::env::var("AUTORE_APPROVAL_SECRET_FILE") {
+        if !nilai.trim().is_empty() {
+            return PathBuf::from(nilai);
+        }
+    }
+    PathBuf::from("/etc/autore/approval.key")
+}
+
+fn baca_kunci_approval(eksplisit: Option<&Path>) -> Result<Vec<u8>, String> {
+    tandatangan::baca_kunci(&jalur_kunci_approval(eksplisit))
+}
+
+/// Gerbang promosi production: token tanda tangan + aturan empat mata di ledger.
+/// Token lebih dulu, supaya job yang dipicu langsung tanpa kunci ditolak sebelum
+/// menyentuh apa pun.
+fn verify_approval(args: &VerifyApprovalArgs) -> Result<(), String> {
+    let kunci = baca_kunci_approval(args.secret_file.as_deref())?;
+    let isi = tandatangan::muatan(
+        &args.release_id,
+        &args.actor,
+        &args.digest,
+        args.container_port,
+        args.deploy_port,
+        &args.health_path,
+    );
+    tandatangan::periksa_token(&kunci, &isi, &args.token, tandatangan::sekarang())?;
+    verify_approval_at(&workspace::workspace_dir(), args)
 }
 
 /// Gerbang empat mata untuk production. Dashboard (`web/apps/api/src/release-promote.ts`)
@@ -823,6 +973,7 @@ mod tests {
             container_port: 8080,
             deploy_port: 8154,
             health_path: "/health".into(),
+            secret_file: None,
         };
         let err = trigger_promote(args).unwrap_err();
         assert!(err.contains("sha256"), "pesan harus menyebut sha256: {err}");
@@ -840,6 +991,7 @@ mod tests {
             container_port: 8080,
             deploy_port: 8154,
             health_path: health_path.into(),
+            secret_file: None,
         };
         for tidak_sah in [
             "actuator/health",
@@ -1004,6 +1156,12 @@ mod tests {
         VerifyApprovalArgs {
             release_id: release_id.into(),
             actor: actor.into(),
+            token: "v1:0:00".into(),
+            digest: format!("sha256:{}", "a".repeat(64)),
+            container_port: 8080,
+            deploy_port: 8154,
+            health_path: "/health".into(),
+            secret_file: None,
         }
     }
 

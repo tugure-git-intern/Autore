@@ -3,7 +3,8 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   // tsconfig uses "jsx": "preserve" for Next; tests need real JSX transform.
-  esbuild: { jsx: "automatic" },
+  // Vite 8 memakai oxc (rolldown); opsi esbuild diabaikan.
+  oxc: { jsx: { runtime: "automatic" } },
   resolve: {
     preserveSymlinks: true,
     alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },

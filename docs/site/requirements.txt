@@ -1,2 +1,4 @@
+# Versi yang benar-benar dipakai ada di requirements.lock.txt (pinned).
+# Berkas ini hanya daftar paket tingkat atas; deploy.sh memasang dari lock.
 mkdocs-material==9.8.2
 mkdocs-static-i18n==1.3.1

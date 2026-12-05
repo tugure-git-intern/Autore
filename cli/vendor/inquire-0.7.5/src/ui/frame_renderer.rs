@@ -3,7 +3,9 @@ use std::fmt::Display;
 use std::hash::{Hash, Hasher};
 use std::io;
 
-use fxhash::FxHasher;
+// fxhash tidak lagi dirawat (RUSTSEC-2025-0057); hasher bawaan std cukup di sini
+// karena hanya dipakai untuk mendeteksi perubahan satu baris.
+use std::collections::hash_map::DefaultHasher as FxHasher;
 use unicode_width::UnicodeWidthChar;
 
 use super::dimension::Dimension;

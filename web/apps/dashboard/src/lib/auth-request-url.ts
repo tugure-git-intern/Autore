@@ -31,5 +31,14 @@ export function denganHostAsli(req: NextRequest): NextRequest {
   url.protocol = asal.protocol;
   url.hostname = asal.hostname;
   url.port = asal.port;
-  return new NextRequest(url, req);
+  // Init ditulis eksplisit: menyerahkan objek Request sebagai init bergantung
+  // pada perilaku non-standar runtime, dan di sebagian versi metode/badan POST
+  // hilang sehingga signin berubah jadi GET.
+  type InitNext = NonNullable<ConstructorParameters<typeof NextRequest>[1]>;
+  const init: InitNext = { method: req.method, headers: req.headers };
+  if (req.method !== "GET" && req.method !== "HEAD" && req.body) {
+    // `duplex` belum ada di tipe RequestInit Next; diisi lewat Object.assign.
+    Object.assign(init, { body: req.body, duplex: "half" });
+  }
+  return new NextRequest(url, init);
 }

@@ -125,9 +125,6 @@ version = "0.3.7"
 optional = true
 default-features = false
 
-[dependencies.fxhash]
-version = "0.2"
-
 [dependencies.newline-converter]
 version = "0.3"
 

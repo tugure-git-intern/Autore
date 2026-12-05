@@ -141,6 +141,15 @@ On production and CI runner hosts:
    - `test(...)`: Adding or updating test suites.
    - `chore(...)`: Maintenance or configuration tasks.
 
+### 5.1 Satu salinan paket inti
+
+`web/package.json` memakai `overrides` untuk `react`, `react-dom`, `next`, `typescript`, dan
+`playwright-core`. Tanpa itu npm dapat memasang dua salinan (mis. `react` di root dan di
+`apps/dashboard/node_modules`), yang membuat hook React gagal (`useContext` of null), tipe
+`NextRequest` tidak cocok, dan tipe Playwright bentrok. Kalau menaikkan salah satu paket itu,
+ubah pin di `dependencies`/`devDependencies` **dan** di `overrides`, lalu jalankan
+`npm install` supaya lockfile tetap satu salinan.
+
 ---
 
 ## 6. Pull Request Checklist

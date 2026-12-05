@@ -37,13 +37,13 @@ elif command -v "$DOCKER" >/dev/null 2>&1 && "$DOCKER" info >/dev/null 2>&1; the
     -e PATH=/tmp/.local/bin:/usr/local/bin:/usr/bin:/bin \
     -v "$REPO_ROOT":/work \
     -w /work/docs/site \
-    "$IMAGE" sh -c 'pip install -q -r requirements.txt && mkdocs build --clean --strict'
+    "$IMAGE" sh -c 'pip install -q -r requirements.lock.txt && mkdocs build --clean --strict'
   echo "build selesai (container): $SITE_DIR/build"
 else
   echo "venv tidak ada: $VENV" >&2
   echo "Docker juga tidak bisa dipakai: '$DOCKER info' gagal." >&2
   echo "pilih salah satu:" >&2
-  echo "  • python3 -m venv $VENV && $VENV/bin/pip install -r $SITE_DIR/requirements.txt" >&2
+  echo "  • python3 -m venv $VENV && $VENV/bin/pip install -r $SITE_DIR/requirements.lock.txt" >&2
   echo "  • pasang Docker, lalu jalankan ulang skrip ini" >&2
   exit 1
 fi

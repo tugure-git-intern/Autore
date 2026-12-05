@@ -30,8 +30,6 @@ export type StatusState = {
   refreshing: boolean;
   /** Tarik status, runs, active, dan data halaman aktif sekaligus. */
   sync: () => Promise<boolean>;
-  /** Waktu (epoch ms) tarikan terakhir yang berhasil; null = belum pernah. */
-  terakhirDiperbarui: number | null;
   /** Foreground retry for error states. */
   reload: () => void;
   runs: HasilRuns;
@@ -90,7 +88,6 @@ export function StatusProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [terakhirDiperbarui, setTerakhirDiperbarui] = useState<number | null>(null);
   const penarikHalaman = useRef<Set<PenarikHalaman>>(new Set());
   const [toast, setToast] = useState<{ pesan: string; jenis: JenisToast } | null>(null);
   const { t } = useBahasa();
@@ -115,7 +112,6 @@ export function StatusProvider({ children }: { children: ReactNode }) {
       if (next.signal.aborted) return false;
       setState(result);
       setFailed(false);
-      setTerakhirDiperbarui(Date.now());
       return true;
     } catch (error) {
       if (next.signal.aborted || (error as Error)?.name === "AbortError") return false;
@@ -228,7 +224,6 @@ export function StatusProvider({ children }: { children: ReactNode }) {
           failed,
           refreshing,
           sync,
-          terakhirDiperbarui,
           reload,
           runs,
           aktif,
@@ -264,7 +259,6 @@ function Shell({ children, user }: { children: ReactNode; user: SessionUser }) {
         <Navbar
           onSync={status.sync}
           refreshing={status.refreshing}
-          terakhirDiperbarui={status.terakhirDiperbarui}
           user={user}
           sidebarTerbuka={sidebarTerbuka}
           onToggleSidebar={() => setSidebarTerbuka((buka) => !buka)}

@@ -161,26 +161,6 @@ describe("Navbar", () => {
     return hasil;
   }
 
-  it("menampilkan jam tarikan terakhir di samping tombol Sync", async () => {
-    render(
-      <Navbar
-        onSync={() => {}}
-        terakhirDiperbarui={new Date(2026, 11, 5, 14, 7).getTime()}
-        user={USER}
-        sidebarTerbuka
-        onToggleSidebar={() => {}}
-      />,
-    );
-    const label = await screen.findByTestId("topbar-terakhir");
-    expect(label.textContent).toContain("Diperbarui");
-    expect(label.textContent).toMatch(/14[.:]07/);
-  });
-
-  it("tidak menampilkan jam kalau belum pernah sync", () => {
-    renderNavbar(USER);
-    expect(screen.queryByTestId("topbar-terakhir")).toBeNull();
-  });
-
   it("menampilkan tagline produk, Sync #545F72, dan pengguna yang masuk", () => {
     renderNavbar(USER);
 

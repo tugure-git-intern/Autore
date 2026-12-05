@@ -39,9 +39,6 @@ riwayat build, pipeline aktif, dan data halaman itu sendiri (mis. tabel Audit at
 daftar SBOM). Ikon berputar selama proses dan tombol dikunci supaya tidak diklik
 dobel; hasilnya muncul sebagai notifikasi kecil berisi berhasil atau gagal.
 
-Di sebelah tombol ada jam tarikan terakhir yang berhasil, mis. `Diperbarui 14:07`
-(format 24 jam). Kalau angkanya sudah lama, tekan Sinkronkan — bukan menunggu.
-
 Dashboard juga menyegarkan sendiri: tiap 5 detik saat ada pipeline berjalan, tiap
 15 detik saat sepi, dan berhenti total ketika tab browser disembunyikan. Data yang
 gagal ditarik tidak pernah menggantikan data lama di layar; layar tetap menampilkan

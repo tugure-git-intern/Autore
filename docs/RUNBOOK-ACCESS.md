@@ -15,6 +15,12 @@ Jika `AUTORE_ALLOWED_USERS` mengatur daftar, halaman menampilkan banner read-onl
 
 Role dibaca ulang dari allowlist pada setiap request API. Pencabutan atau perubahan role berlaku mulai request API berikutnya; login ulang tidak diperlukan. Perubahan role Autore tidak menghapus data aplikasi dan tidak mencabut seluruh credential GitHub pengguna.
 
+## Semua route `/api/*` butuh sesi
+
+Setiap route `/api/*` memerlukan cookie sesi dashboard dengan role minimum `dev`, termasuk route baca `runs`, `active`, `releases`, `status`, dan `version`. Tanpa cookie, API menjawab HTTP `401` berisi JSON `{"ok": false, "status": 401, ...}`, jadi `curl` tanpa sesi tidak lagi bisa membaca riwayat build, pipeline aktif, daftar release, status, maupun versi. Satu-satunya endpoint tanpa sesi ialah `GET /healthz`, dipakai pemeriksa unit.
+
+Bila dashboard tiba-tiba menampilkan halaman login saat sedang dipakai, sesi 8 jam-nya berakhir: login ulang lewat GitHub, bukan mengulang permintaan API.
+
 ## Tinjau audit
 
 1. Buka halaman **Audit Log** dan filter aksi yang relevan, termasuk `settings-users` untuk perubahan Pengguna & Role.

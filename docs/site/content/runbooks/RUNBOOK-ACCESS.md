@@ -15,6 +15,12 @@ For an environment-supplied allowlist, the page is read-only and cannot save. Th
 
 Roles are re-read from the allowlist on every API request. A revocation or role change takes effect from the next API request; no relogin is needed. Changing an Autore role does not delete application data and does not revoke all of the user's GitHub credentials.
 
+## Every `/api/*` route requires a session
+
+Each `/api/*` route needs a dashboard session cookie with at least the `dev` role, including the read routes `runs`, `active`, `releases`, `status`, and `version`. Without a cookie the API answers HTTP `401` with JSON `{"ok": false, "status": 401, ...}`, so `curl` without a session can no longer read build history, active pipelines, release lists, status, or version. The only endpoint without a session is `GET /healthz`, used by the unit health check.
+
+If the dashboard suddenly shows the login page while in use, its 8-hour session has expired: log in again through GitHub instead of retrying the API request.
+
 ## Read-only audit trail details
 
 1. Open the **Audit Log** page and filter the relevant actions, including `settings-users` for Users & Roles changes.

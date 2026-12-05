@@ -137,11 +137,24 @@ test.describe("tanpa sesi", () => {
     expect(await response.json()).toMatchObject({ ok: false, status: 401 });
   });
 
-  test("GET /api/status tetap terbuka (hanya baca)", async ({ request }) => {
-    const response = await request.get("/api/status");
+  // Route baca ikut dijaga sejak Tahap 4: tanpa sesi, API membalas 401 JSON
+  // (bukan halaman login), supaya `fetch()` di klien tidak menerima HTML.
+  for (const jalur of [
+    "/api/status",
+    "/api/runs",
+    "/api/active",
+    "/api/version",
+    "/api/releases?app=tes-web",
+  ]) {
+    test(`GET ${jalur} dijawab 401 tanpa sesi`, async ({ request }) => {
+      const response = await request.get(jalur);
 
-    expect(response.status()).toBe(200);
-  });
+      expect(response.status()).toBe(401);
+      expect(await response.json()).toMatchObject({ ok: false, status: 401 });
+    });
+  }
+
+  // `/healthz` tidak lewat rewrite dashboard, jadi pemeriksaannya ada di tes API.
 });
 
 test.describe("halaman publik @1280x720", () => {
@@ -454,9 +467,9 @@ test.describe("kartu Kesehatan Repo", () => {
   });
 });
 
-test.describe("tanpa sesi — /api/status membawa repository_health", () => {
-  test.use({ storageState: { cookies: [], origins: [] } });
-
+// Kontrak payload diuji dengan sesi: sejak Tahap 4 route baca menjawab 401
+// tanpa cookie, jadi kontraknya hanya bisa dibaca sebagai pengguna yang login.
+test.describe("dengan sesi — /api/status membawa repository_health", () => {
   test("kontrak kesehatan repo ada di payload nyata", async ({ request }) => {
     const respons = await request.get("/api/status");
 
@@ -476,10 +489,8 @@ test.describe("tanpa sesi — /api/status membawa repository_health", () => {
   });
 });
 
-test.describe("tanpa sesi — /api/active", () => {
-  test.use({ storageState: { cookies: [], origins: [] } });
-
-  test("GET /api/active tetap terbuka dan berbentuk kontrak", async ({ request }) => {
+test.describe("dengan sesi — /api/active", () => {
+  test("GET /api/active menjawab kontrak untuk sesi yang sah", async ({ request }) => {
     const respons = await request.get("/api/active");
 
     expect(respons.status()).toBe(200);

@@ -46,7 +46,11 @@ export default async function globalSetup() {
   });
 
   const state = {
-    cookies: ["127.0.0.1", "192.168.0.89"].map((domain) => ({
+    // `localhost` wajib ikut: middleware mengalihkan /settings non-admin ke
+    // /403 memakai origin yang dinormalkan Next menjadi localhost, dan cookie
+    // yang hanya terikat ke 127.0.0.1 tidak terkirim di sana — halaman /403 lalu
+    // memanggil /api/* tanpa sesi dan (sejak route baca dijaga) menerima 401.
+    cookies: ["127.0.0.1", "localhost", "192.168.0.89"].map((domain) => ({
       name: NAMA_COOKIE,
       value: nilai,
       domain,

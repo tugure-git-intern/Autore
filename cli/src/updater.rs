@@ -168,16 +168,99 @@ pub fn replace_binary_safely_for_os(
     }
 }
 
-fn fetch_latest_tag(repo: &str, api_base: &str) -> Result<String, String> {
-    let url = format!("{api_base}/repos/{repo}/releases/latest");
+/// Token GitHub opsional dari lingkungan.
+///
+/// Tanpa token, kuota API hanya 60 permintaan per jam **per alamat IP**. Di
+/// kantor semua orang keluar lewat satu IP, jadi beberapa kali `autore update`
+/// sudah cukup menghabiskan kuota dan semua orang menerima 403. Dengan token,
+/// kuotanya 5.000 per jam.
+fn token_github() -> Option<String> {
+    ["GITHUB_TOKEN", "GH_TOKEN"]
+        .iter()
+        .filter_map(|kunci| std::env::var(kunci).ok())
+        .map(|nilai| nilai.trim().to_string())
+        .find(|nilai| !nilai.is_empty())
+}
+
+/// Tag rilis terbaru dari pengalihan halaman rilis, tanpa API.
+///
+/// `github.com/<repo>/releases/latest` menjawab 302 ke `/releases/tag/<tag>`.
+/// Jalur ini tidak memakai kuota API, jadi tetap bekerja saat kuota habis atau
+/// saat api.github.com diblokir jaringan kantor.
+fn fetch_latest_tag_tanpa_api(repo: &str) -> Result<String, String> {
+    let url = format!("https://github.com/{repo}/releases/latest");
     let out = Command::new("curl")
-        .args(["-fsSL", "-H", "Accept: application/vnd.github+json", &url])
+        .args(["-sSIL", "-o", "/dev/null", "-w", "%{url_effective}", &url])
         .output()
         .map_err(|e| format!("Gagal menjalankan curl untuk cek rilis terbaru: {e}"))?;
     if !out.status.success() {
         return Err(format!(
-            "Gagal menghubungi GitHub Releases ({url}): {}",
+            "Gagal menghubungi {url}: {}",
             String::from_utf8_lossy(&out.stderr).trim()
+        ));
+    }
+    let akhir = String::from_utf8_lossy(&out.stdout);
+    tag_dari_url_rilis(&akhir)
+}
+
+/// Ambil `<tag>` dari `https://github.com/<repo>/releases/tag/<tag>`.
+fn tag_dari_url_rilis(url: &str) -> Result<String, String> {
+    let tag = url
+        .split("/tag/")
+        .nth(1)
+        .map(|sisa| sisa.split(['?', '#']).next().unwrap_or(sisa).trim())
+        .filter(|tag| !tag.is_empty());
+    match tag {
+        Some(tag) => Ok(tag.to_string()),
+        None => Err(format!(
+            "URL rilis tidak memuat tag (mungkin repo atau rilis belum ada): {url}"
+        )),
+    }
+}
+
+/// Petunjuk saat pengecekan rilis gagal karena kuota.
+fn petunjuk_cek_rilis_gagal(pesan_curl: &str) -> &'static str {
+    let kena_kuota = pesan_curl.contains("403")
+        || pesan_curl.contains("429")
+        || pesan_curl.contains("rate limit");
+    if kena_kuota {
+        "\n    Kuota GitHub API habis: tanpa token batasnya 60 permintaan/jam per IP, dan\n    satu kantor biasanya berbagi satu IP. Setel GITHUB_TOKEN (atau GH_TOKEN) supaya\n    kuotanya 5.000/jam — token bisa diambil dari `gh auth token` — lalu jalankan lagi."
+    } else {
+        ""
+    }
+}
+
+fn fetch_latest_tag(repo: &str, api_base: &str) -> Result<String, String> {
+    let url = format!("{api_base}/repos/{repo}/releases/latest");
+    let mut args = vec![
+        "-fsSL".to_string(),
+        "-H".to_string(),
+        "Accept: application/vnd.github+json".to_string(),
+    ];
+    if let Some(token) = token_github() {
+        args.push("-H".to_string());
+        args.push(format!("Authorization: Bearer {token}"));
+    }
+    args.push(url.clone());
+
+    let out = Command::new("curl")
+        .args(&args)
+        .output()
+        .map_err(|e| format!("Gagal menjalankan curl untuk cek rilis terbaru: {e}"))?;
+
+    if !out.status.success() {
+        let pesan = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        // API bisa menolak karena kuota habis atau diblokir jaringan. Tag terbaru
+        // masih bisa dibaca dari pengalihan halaman rilis, yang tanpa kuota.
+        if let Ok(tag) = fetch_latest_tag_tanpa_api(repo) {
+            eprintln!(
+                "PERINGATAN: GitHub API menolak ({pesan}); tag terbaru dibaca dari halaman rilis."
+            );
+            return Ok(tag);
+        }
+        return Err(format!(
+            "Gagal menghubungi GitHub Releases ({url}): {pesan}{}",
+            petunjuk_cek_rilis_gagal(&pesan)
         ));
     }
     let body = String::from_utf8_lossy(&out.stdout);
@@ -724,6 +807,48 @@ mod tests {
         let exe = tmp.join("installed-autore");
         fs::write(&exe, b"old").unwrap();
         exe
+    }
+
+    #[test]
+    fn tag_diambil_dari_url_pengalihan_rilis() {
+        assert_eq!(
+            tag_dari_url_rilis("https://github.com/a/b/releases/tag/v0.6.39"),
+            Ok("v0.6.39".to_string())
+        );
+        // Parameter kueri/hash tidak boleh ikut jadi bagian tag.
+        assert_eq!(
+            tag_dari_url_rilis("https://github.com/a/b/releases/tag/v1.2.3?foo=1#x"),
+            Ok("v1.2.3".to_string())
+        );
+    }
+
+    #[test]
+    fn url_tanpa_tag_ditolak_dengan_pesan_jelas() {
+        let galat = tag_dari_url_rilis("https://github.com/a/b/releases").unwrap_err();
+        assert!(galat.contains("tidak memuat tag"), "dapat: {galat}");
+    }
+
+    #[test]
+    fn pesan_kuota_menyebut_token_dan_batas_per_jam() {
+        let p = petunjuk_cek_rilis_gagal("curl: (22) The requested URL returned error: 403");
+        assert!(p.contains("GITHUB_TOKEN"), "dapat: {p}");
+        assert!(p.contains("5.000"), "dapat: {p}");
+        // Kegagalan lain (mis. DNS) tidak boleh disalahkan ke kuota.
+        assert_eq!(
+            petunjuk_cek_rilis_gagal("curl: (6) Could not resolve host"),
+            ""
+        );
+    }
+
+    #[test]
+    fn token_dibaca_dari_lingkungan_dan_spasi_dibuang() {
+        let _kunci = KUNCI_ENV.lock().unwrap_or_else(|e| e.into_inner());
+        std::env::set_var("GITHUB_TOKEN", "  abc123  ");
+        assert_eq!(token_github().as_deref(), Some("abc123"));
+        std::env::set_var("GITHUB_TOKEN", "   ");
+        std::env::remove_var("GH_TOKEN");
+        assert_eq!(token_github(), None);
+        std::env::remove_var("GITHUB_TOKEN");
     }
 
     #[test]

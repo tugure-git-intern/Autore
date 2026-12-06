@@ -6,9 +6,9 @@ import { expect, test, type Page } from "@playwright/test";
 // Ukuran memakai getBoundingClientRect() agar transisi yang sedang berjalan
 // terbaca; pasangan selector selalu diambil dari lokasi sungguhan (main utuh,
 // header di dalam layout), bukan asumsi div-tunggal.
-const SIDEBAR_X = 12;
+const SIDEBAR_X = 0; // panel menempel tepi viewport, tanpa celah 12px
 const LEBAR_SIDEBAR = 250;
-const KONTEN_TERBUKA = SIDEBAR_X + LEBAR_SIDEBAR + 12; // 274
+const KONTEN_TERBUKA = SIDEBAR_X + LEBAR_SIDEBAR + 12; // 262
 const KONTEN_TERTUTUP = 12;
 
 const kotakMain = (page: Page) =>
@@ -26,7 +26,7 @@ const paddingTopbar = (page: Page) =>
   page.locator("header > div").first().evaluate((el) => getComputedStyle(el).paddingLeft);
 
 test.describe("sidebar buka/tutup menggeser konten", () => {
-  test("keadaan awal sama seperti sebelumnya: sidebar 12px, konten mulai 274px", async ({ page }) => {
+  test("keadaan awal: sidebar menempel tepi, konten mulai 262px", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 720 });
     await page.goto("/", { waitUntil: "load" });
 
@@ -72,7 +72,7 @@ test.describe("sidebar buka/tutup menggeser konten", () => {
     expect((await kotakSidebar(page)).right).toBeLessThanOrEqual(0);
 
     // Topbar ikut rapat: hamburger dan tagline mulai di tepi kiri (12px),
-    // bukan menyisakan lubang 274px.
+    // bukan menyisakan lubang 262px.
     expect(await paddingTopbar(page)).toBe(`${KONTEN_TERTUTUP}px`);
 
     // Tertutup = tidak bisa di-Tab: tautan sidebar tidak boleh menerima fokus.

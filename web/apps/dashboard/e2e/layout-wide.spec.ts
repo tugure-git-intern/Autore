@@ -22,7 +22,7 @@ const HOST = new URL(process.env.PLAYWRIGHT_BASE_URL ?? "http://192.168.0.89:912
 const LEBAR_LAYAR = [1920, 2560];
 
 // Kartu sidebar: renggang 12px dari tepi kiri/atas/bawah, lebar 250px.
-const SIDEBAR_X = 12;
+const SIDEBAR_X = 0; // menempel tepi, bukan melayang 12px
 const SIDEBAR = 250;
 // Kartu konten mulai setelah sidebar + jarak 12px, dan renggang 12px dari kanan.
 const KONTEN_X = SIDEBAR_X + SIDEBAR + 12;
@@ -76,15 +76,18 @@ test.describe("kerangka melayang di layar lebar", () => {
     expect(Math.round(header.x)).toBe(0);
     expect(Math.round(header.width)).toBe(1280);
 
-    // Di 12px teratas viewport, tidak boleh ada satu titik pun yang dipegang
-    // selain topbar: di situlah "putus" itu dulu terlihat.
+    // Di 6px teratas viewport, tidak boleh ada satu titik pun yang dipegang
+    // selain topbar atau panel sidebar (yang kini menempel tepi atas): di situlah
+    // "putus" itu dulu terlihat.
     const tumpang = await page.evaluate(() => {
       const topbar = document.querySelector("header")!;
+      const sidebar = document.querySelector("aside")!;
       return [4, 60, 130, 200, 260, 300, 700, 1276]
         .map((x) => {
           const el = document.elementFromPoint(x, 6);
           if (!el) return `x=${x}: kosong`;
           if (el === topbar || topbar.contains(el)) return null;
+          if (el === sidebar || sidebar.contains(el)) return null;
           const kelas = typeof el.className === "string" ? el.className.trim() : "";
           return `x=${x}: ${el.tagName.toLowerCase()}.${kelas}`;
         })
@@ -94,7 +97,7 @@ test.describe("kerangka melayang di layar lebar", () => {
   });
 
   for (const lebar of LEBAR_LAYAR) {
-    test(`viewport ${lebar}px: sidebar melayang 12px dari tepi, kartu konten selebar sisa kolom`, async ({
+    test(`viewport ${lebar}px: sidebar menempel tepi, kartu konten selebar sisa kolom`, async ({
       page,
     }) => {
       await page.setViewportSize({ width: lebar, height: 1080 });
@@ -102,9 +105,9 @@ test.describe("kerangka melayang di layar lebar", () => {
 
       const sidebar = (await page.locator("aside").boundingBox())!;
       expect(Math.round(sidebar.x)).toBe(SIDEBAR_X);
-      expect(Math.round(sidebar.y)).toBe(12);
+      expect(Math.round(sidebar.y)).toBe(0);
       expect(Math.round(sidebar.width)).toBe(SIDEBAR);
-      expect(Math.round(sidebar.height)).toBe(1080 - 24);
+      expect(Math.round(sidebar.height)).toBe(1080);
 
       // Sidebar menyatu dengan chrome: warna sama dengan latar utama dan tanpa border.
       const gayaSidebar = await page.evaluate(() => {

@@ -26,6 +26,8 @@ export interface PermintaanConnect {
   repo: string;
   nama: string;
   branch: string;
+  /** Lanjutkan checkout sisa percobaan sebelumnya (`--resume`). */
+  lanjut?: boolean;
 }
 
 export interface HasilConnect {
@@ -40,6 +42,11 @@ export interface HasilConnect {
   peringatan?: string;
   /** Diisi kalau server menolak karena sesi; pemanggil yang memindahkan halaman. */
   redirectTo?: string;
+  /** Folder sisa percobaan sebelumnya: tombol "Lanjutkan" boleh ditawarkan. */
+  bisaLanjut?: boolean;
+  /** Halaman Collaborators repo, kalau push ditolak karena akun bot belum diundang. */
+  undangUrl?: string;
+  undangAkun?: string;
 }
 
 export async function runConnect(permintaan: PermintaanConnect): Promise<HasilConnect> {
@@ -52,7 +59,7 @@ export async function runConnect(permintaan: PermintaanConnect): Promise<HasilCo
     response = await fetch("/api/actions/connect", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ repo, nama, branch }),
+      body: JSON.stringify({ repo, nama, branch, ...(permintaan.lanjut ? { lanjut: true } : {}) }),
     });
   } catch {
     return {
@@ -87,7 +94,13 @@ export async function runConnect(permintaan: PermintaanConnect): Promise<HasilCo
   }
 
   const payload = (await response.json().catch(() => null)) as
-    | { error?: string; output?: string }
+    | {
+        error?: string;
+        output?: string;
+        bisaLanjut?: boolean;
+        undangUrl?: string;
+        undangAkun?: string;
+      }
     | null;
   const error = payload?.error ?? `Server menolak permintaan (HTTP ${response.status}).`;
   // `@@AUTORE {...}` adalah baris data CLI (progress::tahap), bukan kalimat untuk user.
@@ -99,5 +112,14 @@ export async function runConnect(permintaan: PermintaanConnect): Promise<HasilCo
           .join("\n"),
       )
     : "";
-  return { ok: false, message: detail ? `${error} — ${detail}` : error };
+  // Pesan server sudah memuat sebabnya sejak 0.6.43 ("... gagal di tahap kirim: Push
+  // ditolak GitHub (403) ..."), jadi detail hanya dipakai kalau pesannya masih umum.
+  const pesan = detail && !error.includes(detail) && error.length < 120 ? `${error} — ${detail}` : error;
+  return {
+    ok: false,
+    message: pesan,
+    ...(payload?.bisaLanjut ? { bisaLanjut: true } : {}),
+    ...(payload?.undangUrl ? { undangUrl: payload.undangUrl } : {}),
+    ...(payload?.undangAkun ? { undangAkun: payload.undangAkun } : {}),
+  };
 }

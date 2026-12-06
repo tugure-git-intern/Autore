@@ -18,13 +18,20 @@ const REPO_GITHUB = /^https:\/\/github\.com\/([A-Za-z0-9._-]+)\/([A-Za-z0-9._-]+
 /** Nama branch git yang aman dijadikan satu elemen argv. */
 const BRANCH_SAH = /^[A-Za-z0-9._/-]{1,100}$/;
 
-export type ConnectInput = { repo: string; nama: string; branch: string; stack?: Stack };
+export type ConnectInput = {
+  repo: string;
+  nama: string;
+  branch: string;
+  stack?: Stack;
+  /** Lanjutkan checkout sisa percobaan sebelumnya (`--resume`) alih-alih menolak. */
+  lanjut?: boolean;
+};
 
 export type HasilBacaConnect =
   | { ok: true; nilai: ConnectInput }
   | { ok: false; error: string };
 
-const KUNCI_BODY = new Set(["repo", "nama", "stack", "branch"]);
+const KUNCI_BODY = new Set(["repo", "nama", "stack", "branch", "lanjut"]);
 
 function isStack(nilai: unknown): nilai is Stack {
   return typeof nilai === "string" && (STACK_SAH as readonly string[]).includes(nilai);
@@ -96,6 +103,12 @@ export function bacaBodyConnect(body: unknown): HasilBacaConnect {
 
   const nilai: ConnectInput = { repo: repo.url, nama, branch };
   if (record.stack !== undefined) nilai.stack = record.stack as Stack;
+  if (record.lanjut !== undefined) {
+    if (typeof record.lanjut !== "boolean") {
+      return { ok: false, error: "lanjut harus berupa boolean" };
+    }
+    if (record.lanjut) nilai.lanjut = true;
+  }
   return { ok: true, nilai };
 }
 
@@ -114,6 +127,9 @@ export function argvConnect(workspace: string, nilai: ConnectInput, author?: Ide
   ];
   // Tanpa --stack, CLI menebak dari isi repo (go.mod, package.json, pom.xml, ...).
   if (nilai.stack) args.push("--stack", nilai.stack);
+  // `--resume` melanjutkan checkout yang sudah ada; hanya dikirim kalau user memang
+  // menekan "Lanjutkan" — tanpa itu CLI tetap menolak folder yang sudah ada.
+  if (nilai.lanjut) args.push("--resume");
   if (author) args.push("--author-name", author.nama, "--author-email", author.email);
   return args;
 }

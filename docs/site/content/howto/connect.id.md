@@ -56,6 +56,26 @@ URL penuh.
 cocok, `--resume` melanjutkan dari push alih-alih mengulang dari clone — berguna
 saat langkah 4 atau 5 gagal dan Anda tidak mau mengulang semuanya.
 
+## Kalau push ditolak `403` (akun bot belum jadi collaborator)
+
+`connect` push ke repo Anda sebagai akun bot. Selama akun itu belum diundang,
+GitHub menolak di tahap `kirim` dan pesannya menyebut akun mana yang perlu
+diundang:
+
+```
+Push ditolak GitHub (403): akun `tugure-git-intern` tidak punya izin tulis ke
+https://github.com/<owner>/<repo>. Perbaikan: buka <repo>/settings/access, ...
+lalu jalankan ulang dengan --resume supaya tidak clone dari nol.
+```
+
+1. Buka `https://github.com/<owner>/<repo>/settings/access`.
+2. Tambahkan akun bot dengan akses **Write**.
+3. Terima undangannya dari akun bot itu.
+4. Ulangi `autore connect --repo <owner>/<repo> --resume`.
+
+Percobaan yang gagal di tahap `kirim` tidak meninggalkan aplikasi di daftar
+aplikasi dashboard; foldernya tetap ada supaya bisa dilanjutkan.
+
 ## Kalau repo sudah punya Dockerfile sendiri
 
 File Anda dipertahankan. Konsekuensinya: pipeline menjalankan gate terhadap image

@@ -29,6 +29,16 @@ export function ConnectDialog({ onSelesai }: { onSelesai?: () => void }) {
   const [toast, setToast] = useState<{ jenis: JenisToast; pesan: string } | null>(null);
   /** Peringatan tetap tayang setelah dialog tertutup: toast hilang dalam 4 detik. */
   const [peringatan, setPeringatan] = useState<string | null>(null);
+  /**
+   * Jalan keluar saat gagal: folder sisa percobaan sebelumnya bisa dilanjutkan
+   * (`--resume`), dan penolakan izin GitHub punya halaman undang yang pasti.
+   * Tanpa ini kegagalan hanya jadi pesan buntu.
+   */
+  const [bantuan, setBantuan] = useState<{
+    bisaLanjut?: boolean;
+    undangUrl?: string;
+    undangAkun?: string;
+  } | null>(null);
   /** Nama aplikasi mengikuti URL repo sampai dev mengubahnya sendiri. */
   const [namaDiubah, setNamaDiubah] = useState(false);
 
@@ -64,17 +74,30 @@ export function ConnectDialog({ onSelesai }: { onSelesai?: () => void }) {
     setPending(false);
   }
 
-  async function kirim() {
+  async function kirim(lanjut = false) {
     setPending(true);
     setToast(null);
     setPeringatan(null);
-    const hasil = await runConnect({ repo: repoBersih, nama: namaBersih, branch: branchBersih });
+    setBantuan(null);
+    const hasil = await runConnect({
+      repo: repoBersih,
+      nama: namaBersih,
+      branch: branchBersih,
+      ...(lanjut ? { lanjut: true } : {}),
+    });
     setPending(false);
     setToast({
       jenis: hasil.ok ? "sukses" : "gagal",
       pesan: hasil.kunci ? tf(hasil.kunci, hasil.isi ?? {}) : hasil.message,
     });
     if (hasil.peringatan) setPeringatan(hasil.peringatan);
+    if (!hasil.ok && (hasil.bisaLanjut || hasil.undangUrl)) {
+      setBantuan({
+        ...(hasil.bisaLanjut ? { bisaLanjut: true } : {}),
+        ...(hasil.undangUrl ? { undangUrl: hasil.undangUrl } : {}),
+        ...(hasil.undangAkun ? { undangAkun: hasil.undangAkun } : {}),
+      });
+    }
 
     if (hasil.redirectTo) {
       goToLogin(hasil.redirectTo);
@@ -111,6 +134,28 @@ export function ConnectDialog({ onSelesai }: { onSelesai?: () => void }) {
         <p role="note" className="max-w-[30rem] text-sm text-amber-700 dark:text-amber-300">
           {peringatan}
         </p>
+      ) : null}
+
+      {bantuan?.undangUrl ? (
+        <span className="flex max-w-[30rem] flex-col items-end gap-1 text-right">
+          <a
+            href={bantuan.undangUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-sm font-medium text-ink underline"
+          >
+            {tf("sambung.undangBot", { akun: bantuan.undangAkun ?? "bot" })}
+          </a>
+          <span className="text-xs text-muted">
+            {tf("sambung.undangBantuan", { akun: bantuan.undangAkun ?? "bot" })}
+          </span>
+        </span>
+      ) : null}
+
+      {bantuan?.bisaLanjut ? (
+        <Button disabled={pending} onClick={() => void kirim(true)}>
+          {t("sambung.lanjutkan")}
+        </Button>
       ) : null}
 
       <dialog

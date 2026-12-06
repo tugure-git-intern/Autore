@@ -3,7 +3,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, beforeEach, expect, it, vi } from "vitest";
 import {
+  alasanDariOutput,
   hatchActions,
+  pesanGagalBaru,
+  petunjukIzin,
   spawnAutore,
   type ActionResult,
   type SpawnAction,
@@ -814,11 +817,12 @@ describe("connect", () => {
 
     const out = await actions.connect(INPUT);
 
-    // Push sudah sukses: pesan harus menunjuk tahap sesudahnya, bukan "kode 1" saja.
+    // Push sudah sukses: pesan harus menunjuk tahap sesudahnya, bukan "kode 1" saja,
+    // dan menyebut sebabnya supaya user tahu apa yang harus diperbaiki.
     expect(out).toMatchObject({
       ok: false,
       status: 422,
-      error: "connect gagal di tahap jenkins (kode 1)",
+      error: "connect gagal di tahap jenkins (kode 1): ERROR: Jenkins menolak job.",
     });
     expect(out.ok === false && out.output).toContain("@@AUTORE");
   });
@@ -832,8 +836,95 @@ describe("connect", () => {
     expect(await actions.connect(INPUT)).toMatchObject({
       ok: false,
       status: 422,
-      error: "connect keluar dengan kode 2",
+      error: "connect keluar dengan kode 2: ERROR: gagal",
     });
+  });
+
+  it("connect yang ditolak di tahap kirim tidak meninggalkan aplikasi hantu", async () => {
+    const dir = await workspace(["tes-web"]);
+    await writeFile(join(dir, "registry.tsv"), "tes-web\t8000\t8003\n");
+    const { actions } = make(dir, {
+      spawn: vi.fn(async () => {
+        // CLI sempat menulis baris registry, lalu dibunuh sebelum membatalkannya.
+        await mkdir(join(dir, "coba-connect"), { recursive: true });
+        await writeFile(join(dir, "registry.tsv"), "tes-web\t8000\t8003\ncoba-connect\t8000\t8306\n");
+        return result({
+          exitCode: 1,
+          stdout: '@@AUTORE {"tahap":"kirim","status":"gagal","pesan":"Push ditolak GitHub (403)."}',
+          stderr: "Push ditolak GitHub (403): akun `tugure-git-intern` tidak punya izin tulis.",
+        });
+      }),
+    });
+
+    const out = await actions.connect(INPUT);
+
+    expect(out).toMatchObject({ ok: false, status: 422 });
+    const baris = (await readFile(join(dir, "registry.tsv"), "utf8")).trimEnd().split("\n");
+    expect(baris).toEqual(["tes-web\t8000\t8003"]);
+  });
+
+  it("menawarkan undang bot saat push ditolak karena izin", async () => {
+    const dir = await workspace(["tes-web"]);
+    const { actions } = make(dir, {
+      spawn: vi.fn(async () =>
+        result({
+          exitCode: 1,
+          stdout: '@@AUTORE {"tahap":"kirim","status":"gagal","pesan":"Push ditolak."}',
+          stderr:
+            "remote: Permission to MAliffadlan/cek-cek.git denied to tugure-git-intern.\n" +
+            "fatal: unable to access 'https://github.com/MAliffadlan/cek-cek/': The requested URL returned error: 403",
+        }),
+      ),
+    });
+
+    const out = await actions.connect(INPUT);
+
+    expect(out).toMatchObject({
+      ok: false,
+      undangAkun: "tugure-git-intern",
+      undangUrl: "https://github.com/MAliffadlan/cek-cek/settings/access",
+    });
+  });
+
+  it("menawarkan lanjut kalau folder sisa percobaan sebelumnya sudah ada", async () => {
+    const dir = await workspace(["coba-connect"]);
+    const { actions, spawn } = make(dir);
+
+    const out = await actions.connect(INPUT);
+
+    expect(out).toMatchObject({ ok: false, status: 409, bisaLanjut: true });
+    expect(out.ok === false && out.error).toContain("lanjutkan percobaan sebelumnya");
+    expect(spawn).not.toHaveBeenCalled();
+  });
+
+  it("meneruskan --resume saat user memilih lanjut", async () => {
+    const dir = await workspace(["coba-connect"]);
+    const { actions, spawn } = make(dir, { spawn: vi.fn(async () => result()) });
+
+    expect(await actions.connect({ ...INPUT, lanjut: true })).toMatchObject({ ok: true });
+    const args = spawn.mock.calls[0][1] as string[];
+    expect(args).toContain("--resume");
+  });
+});
+
+describe("pesan gagal connect", () => {
+  it("menempelkan sebab dari CLI di belakang tahap", () => {
+    expect(
+      pesanGagalBaru(
+        "connect",
+        1,
+        '@@AUTORE {"tahap":"kirim","status":"gagal"}\n  x Push ditolak GitHub (403): akun x\n',
+      ),
+    ).toBe("connect gagal di tahap kirim (kode 1): x Push ditolak GitHub (403): akun x");
+  });
+
+  it("melewati baris data dan baris kosong saat mencari sebab", () => {
+    expect(alasanDariOutput('@@AUTORE {"tahap":"kirim"}\n\n  pesan asli  \n\n')).toBe("pesan asli");
+    expect(alasanDariOutput("@@AUTORE {\"tahap\":\"kirim\"}\n")).toBe("");
+  });
+
+  it("tanpa penanda izin tidak menawarkan halaman undang", () => {
+    expect(petunjukIzin("fatal: Could not resolve host: github.com", "a/b")).toEqual({});
   });
 });
 

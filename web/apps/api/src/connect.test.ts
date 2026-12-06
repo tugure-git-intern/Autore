@@ -59,6 +59,14 @@ describe("bacaBodyConnect", () => {
     expect(bacaBodyConnect(null).ok).toBe(false);
     expect(bacaBodyConnect([]).ok).toBe(false);
   });
+
+  it("menerima lanjut boolean dan menolak nilai lain", () => {
+    const ya = bacaBodyConnect({ repo: "https://github.com/a/b", lanjut: true });
+    expect(ya.ok && ya.nilai.lanjut).toBe(true);
+    const tidak = bacaBodyConnect({ repo: "https://github.com/a/b", lanjut: false });
+    expect(tidak.ok && tidak.nilai.lanjut).toBeUndefined();
+    expect(bacaBodyConnect({ repo: "https://github.com/a/b", lanjut: "ya" }).ok).toBe(false);
+  });
 });
 
 describe("argvConnect", () => {

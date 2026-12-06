@@ -127,6 +127,28 @@ biner **remote** (bukan dari `dist/`, yang bisa berasal dari build berbeda).
 `publish-release.sh` sekarang memasang kembali aset lama kalau unggahan pengganti
 gagal, dan `ci-nexus-publish.sh` hanya *memeriksa* kelengkapan — tidak menerbitkan.
 
+## `connect` berhenti: push ditolak `403`
+
+Autore push ke repo Anda sebagai akun bot. Kalau akun itu belum jadi collaborator,
+GitHub menolak di tahap `kirim`:
+
+```
+Push ditolak GitHub (403): akun `tugure-git-intern` tidak punya izin tulis ke
+https://github.com/<owner>/<repo>.
+```
+
+Perbaikannya satu kali per repo:
+
+1. Buka `https://github.com/<owner>/<repo>/settings/access`.
+2. Tambahkan akun bot itu sebagai collaborator dengan akses **Write**.
+3. Terima undangannya dari akun bot (undangan tidak diterima otomatis).
+4. Ulangi dengan `--resume` supaya clone tidak diulang:
+   `autore connect --repo <owner>/<repo> --resume`.
+
+Di dashboard, pesan gagal menampilkan tautan undang dan tombol **Lanjutkan
+Percobaan Sebelumnya**. Percobaan yang gagal tidak lagi meninggalkan aplikasi
+hantu di daftar aplikasi.
+
 ## Build pertama lambat
 
 Wajar. Image dasar belum ada di cache registry, dan 10 gate berjalan berurutan.

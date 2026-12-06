@@ -55,6 +55,26 @@ Accepted `--repo` forms: `<owner>/<repo>`, `github.com/<owner>/<repo>`, or a ful
 contents match, `--resume` continues from the push instead of starting over at the
 clone — useful when step 4 or 5 failed and you do not want to redo everything.
 
+## If the push is rejected with `403` (bot not a collaborator yet)
+
+`connect` pushes to your repo as the bot account. While that account is not
+invited, GitHub rejects the `kirim` (push) step and the message names the account
+to invite:
+
+```
+Push ditolak GitHub (403): akun `tugure-git-intern` tidak punya izin tulis ke
+https://github.com/<owner>/<repo>. Perbaikan: buka <repo>/settings/access, ...
+lalu jalankan ulang dengan --resume supaya tidak clone dari nol.
+```
+
+1. Open `https://github.com/<owner>/<repo>/settings/access`.
+2. Add the bot account with **Write** access.
+3. Accept the invitation from that bot account.
+4. Retry `autore connect --repo <owner>/<repo> --resume`.
+
+An attempt that fails at the `kirim` step leaves no application in the dashboard
+list; the folder stays so it can be resumed.
+
 ## If the repo already has its own Dockerfile
 
 Your file is kept. The consequence: the pipeline gates the image your Dockerfile

@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { readFile, stat } from "node:fs/promises";
+import { readFile, stat, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { catatAudit, type PencatatAudit } from "./audit";
 import { bacaRegistry, catatAplikasi } from "./registry";
@@ -44,7 +44,18 @@ export type ActionResult =
       peringatan?: string;
       output: string;
     }
-  | { ok: false; status: 400 | 404 | 409 | 422 | 503 | 504; error: string; output?: string };
+  | {
+      ok: false;
+      status: 400 | 404 | 409 | 422 | 503 | 504;
+      error: string;
+      output?: string;
+      /** Hanya connect: folder sisa percobaan sebelumnya bisa dilanjutkan (`--resume`). */
+      bisaLanjut?: true;
+      /** Hanya connect: halaman Collaborators repo, kalau push ditolak karena izin. */
+      undangUrl?: string;
+      /** Hanya connect: akun GitHub yang perlu diundang. */
+      undangAkun?: string;
+    };
 
 /** Id aplikasi dari registry: cukup ketat untuk menolak "/", "..", spasi, dan NUL. */
 const APP_ID = /^[A-Za-z0-9._-]{1,64}$/;
@@ -120,15 +131,52 @@ function failed(status: 400 | 404 | 409 | 422 | 503 | 504, error: string, output
 }
 
 /**
+ * Baris terakhir CLI yang bukan data progres, tanpa kode warna. CLI sudah menulis
+ * sebab yang spesifik (mis. "Push ditolak GitHub (403): akun ... tidak punya izin
+ * tulis"), jadi pesan 422 meneruskannya alih-alih hanya menyebut nama tahap.
+ */
+export function alasanDariOutput(output: string): string {
+  const baris = output
+    .split("\n")
+    .map((isi) => bersihkanAnsi(isi).trim())
+    .filter((isi) => isi !== "" && !isi.startsWith("@@AUTORE "));
+  return baris.length ? baris[baris.length - 1].slice(0, 400) : "";
+}
+
+/**
  * Pesan 422 untuk quick-start/connect. Tahap gagal dari CLI (`jenkins`, `kirim`, ...)
  * disebut supaya user tahu bagian mana yang harus diulang: push yang sudah sukses tidak
- * boleh terlihat seperti kegagalan total dan sebaliknya.
+ * boleh terlihat seperti kegagalan total dan sebaliknya. Sebab dari CLI ditempel di
+ * belakangnya: "gagal di tahap kirim" saja tidak memberi tahu apa yang harus diperbaiki.
  */
 export function pesanGagalBaru(kind: "quick-start" | "connect", exitCode: number, output: string): string {
   const tahap = tahapGagalDariOutput(output);
-  return tahap
+  const alasan = alasanDariOutput(output);
+  const ringkas = tahap
     ? `${kind} gagal di tahap ${tahap} (kode ${exitCode})`
     : `${kind} keluar dengan kode ${exitCode}`;
+  return alasan ? `${ringkas}: ${alasan}` : ringkas;
+}
+
+/**
+ * Petunjuk izin untuk kegagalan connect: kalau GitHub menolak push karena akun
+ * bot belum jadi collaborator, dashboard bisa menawarkan tautan undang langsung
+ * ke halaman yang benar. Tanpa ini user harus mencari sendiri repo -> Settings ->
+ * Collaborators, dan pesan "403" saja tidak memberi tahu langkah itu.
+ */
+export function petunjukIzin(
+  output: string,
+  repo: string,
+): { undangUrl?: string; undangAkun?: string } {
+  // `match`, bukan `exec`: gate keamanan repo memblokir pemanggilan exec().
+  const teks = bersihkanAnsi(output);
+  const akun = teks.match(/denied to ([A-Za-z0-9-]+)/)?.[1];
+  if (!akun) return {};
+  const cocok = teks.match(/https:\/\/github\.com\/([A-Za-z0-9._-]+)\/([A-Za-z0-9._-]+)/);
+  const owner = cocok?.[1];
+  const nama = (cocok?.[2] ?? repo.split("/").pop() ?? "").replace(/\.git$/, "");
+  if (!owner || !nama) return { undangAkun: akun };
+  return { undangUrl: `https://github.com/${owner}/${nama}/settings/access`, undangAkun: akun };
 }
 
 export type Actions = ReturnType<typeof hatchActions>;
@@ -237,6 +285,35 @@ export function hatchActions(deps: {
       return { ok: false, status: 404, error: `direktori aplikasi "${id}" tidak ditemukan` };
     }
     return { ok: true, dir };
+  }
+
+  /**
+   * Buang baris `registry.tsv` yang ditambahkan percobaan yang gagal.
+   *
+   * CLI sudah membatalkan entrinya sendiri, tapi itu tidak berlaku kalau prosesnya
+   * dibunuh (timeout). Baris milik aplikasi lain tidak disentuh: yang dihapus hanya
+   * nama ini, dan hanya kalau namanya memang belum ada sebelum aksi dijalankan.
+   */
+  async function buangBarisRegistryBaru(
+    workspace: string,
+    nama: string,
+    sebelum: string,
+  ): Promise<string> {
+    if (namaDiRegistry(sebelum).includes(nama)) return "";
+    const path = join(workspace, "registry.tsv");
+    const sesudah = await readFile(path, "utf8").catch(() => null);
+    if (sesudah === null) return "";
+    const sisa = sesudah
+      .split("\n")
+      .filter((baris) => baris.split("\t")[0].trim() !== nama)
+      .join("\n");
+    if (sisa === sesudah) return "";
+    try {
+      await writeFile(path, sisa, "utf8");
+      return `entri registry "${nama}" dibatalkan karena aksi gagal`;
+    } catch {
+      return "";
+    }
   }
 
   /**
@@ -377,6 +454,7 @@ export function hatchActions(deps: {
     nama: string,
     args: string[],
     author?: Identitas,
+    lanjut = false,
   ): Promise<ActionResult> {
     if (!workspace) {
       return failed(503, "AUTORE_WORKSPACE belum diset di unit API");
@@ -390,12 +468,24 @@ export function hatchActions(deps: {
     if (dirname(resolve(dir)) !== resolve(workspace)) {
       return failed(400, `nama aplikasi keluar dari workspace: ${nama}`);
     }
+    let folderAdaSebelumnya = false;
     try {
-      if ((await stat(dir)).isDirectory()) {
-        return failed(409, `folder aplikasi "${nama}" sudah ada di workspace`);
-      }
+      folderAdaSebelumnya = (await stat(dir)).isDirectory();
     } catch {
       // Belum ada: itu keadaan yang diinginkan.
+    }
+    if (folderAdaSebelumnya && !lanjut) {
+      // Folder sisa percobaan yang gagal di tengah (mis. push ditolak) TIDAK boleh
+      // jadi jalan buntu: CLI sudah punya `--resume` untuk melanjutkan checkout yang
+      // sudah ada, jadi tawarkan itu alih-alih menyuruh user menghapus foldernya.
+      return kind === "connect"
+        ? {
+            ok: false,
+            status: 409,
+            error: `folder aplikasi "${nama}" sudah ada di workspace; lanjutkan percobaan sebelumnya atau hapus foldernya`,
+            bisaLanjut: true,
+          }
+        : failed(409, `folder aplikasi "${nama}" sudah ada di workspace`);
     }
 
     // Kunci per aplikasi (K2): aplikasi lama atau sedang deploy juga ikut menahan
@@ -408,6 +498,12 @@ export function hatchActions(deps: {
       );
     }
     try {
+      // Dibaca SEBELUM spawn: CLI (dan mock di tes) bisa menulis baris registry di
+      // tengah aksi, jadi sesudah proses selesai tidak bisa lagi dibedakan mana baris
+      // yang baru. Yang perlu diketahui: apakah nama ini sudah terdaftar sebelumnya.
+      const registrySebelum = await readFile(join(workspace, "registry.tsv"), "utf8").catch(
+        () => "",
+      );
       let res: SpawnResult;
       try {
         res = await deps.spawn(bin, args, {
@@ -433,7 +529,18 @@ export function hatchActions(deps: {
         return failed(503, `gagal menjalankan perintah autore: ${String(code ?? error)}`);
       }
 
-      const catatan = await catatKeRegistry(workspace, dir, nama);
+      // Registri hanya ditulis kalau aplikasinya benar-benar nyata. Dulu baris
+      // `registry.tsv` ditulis tanpa melihat exit code, jadi connect yang ditolak
+      // GitHub di tahap push tetap muncul di dashboard sebagai aplikasi — padahal
+      // tidak ada kode yang terkirim dan tidak ada job Jenkins.
+      // Pengecualian: gagal di tahap `jenkins` berarti clone+push sudah sukses, jadi
+      // repo-nya ada dan aplikasinya memang layak tampil (tinggal daftarkan job).
+      const tahapGagal = res.exitCode === 0 ? null : tahapGagalDariOutput(res.stdout);
+      const aplikasiNyata =
+        res.exitCode === 0 || kind === "quick-start" || tahapGagal === "jenkins";
+      const catatan = aplikasiNyata
+        ? await catatKeRegistry(workspace, dir, nama)
+        : await buangBarisRegistryBaru(workspace, nama, registrySebelum);
       const peringatan = peringatanDariOutput(res.stdout);
       resetStatusCache();
       const output = capped(
@@ -471,7 +578,18 @@ export function hatchActions(deps: {
 
   /** Repo dev yang sudah ada: clone → pipeline bila belum ada → push → daftar Jenkins. */
   async function connect(input: ConnectInput, author?: Identitas): Promise<ActionResult> {
-    return buatBaru("connect", input.nama, argvConnect(workspace, input, author), author);
+    const hasil = await buatBaru(
+      "connect",
+      input.nama,
+      argvConnect(workspace, input, author),
+      author,
+      input.lanjut === true,
+    );
+    if (hasil.ok) return hasil;
+    // Penolakan izin GitHub bukan kegagalan kode: tunjukkan halaman yang harus dibuka
+    // supaya user tidak menebak di mana tombol undang collaborator berada.
+    const petunjuk = petunjukIzin(hasil.output ?? hasil.error, input.repo);
+    return Object.keys(petunjuk).length ? { ...hasil, ...petunjuk } : hasil;
   }
 
   /**

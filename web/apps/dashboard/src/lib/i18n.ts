@@ -371,6 +371,10 @@ const ID = {
   "sambung.proses": "Sedang clone, push, dan mendaftarkan ke Jenkins… (maks 180 detik)",
   "sambung.sekarang": "Sambungkan Sekarang",
   "sambung.menyambungkan": "Menyambungkan…",
+  "sambung.lanjutkan": "Lanjutkan Percobaan Sebelumnya",
+  "sambung.undangBot": "Undang {akun} sebagai collaborator",
+  "sambung.undangBantuan":
+    "Push ditolak karena akun bot belum punya izin tulis. Buka halaman Collaborators, tambahkan {akun} dengan akses Write, lalu klik Lanjutkan.",
 
   "buat.tombol": "Buat Aplikasi Baru",
   "buat.judul2": "Konfirmasi pembuatan aplikasi",
@@ -813,6 +817,10 @@ const EN: Record<KunciTerjemah, string> = {
   "sambung.proses": "Cloning, pushing, and registering with Jenkins… (max 180 seconds)",
   "sambung.sekarang": "Connect Now",
   "sambung.menyambungkan": "Connecting…",
+  "sambung.lanjutkan": "Resume Previous Attempt",
+  "sambung.undangBot": "Invite {akun} as collaborator",
+  "sambung.undangBantuan":
+    "The push was rejected because the bot account has no write access. Open the Collaborators page, add {akun} with Write access, then click Resume.",
 
   "buat.tombol": "Create New Application",
   "buat.judul2": "Confirm application creation",

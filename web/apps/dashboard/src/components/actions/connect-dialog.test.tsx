@@ -205,3 +205,60 @@ test("tanpa peringatan tidak ada note", async () => {
 
   expect(screen.queryByRole("note")).toBeNull();
 });
+
+test("push ditolak karena izin menawarkan undang bot dan lanjutkan", async () => {
+  const fetchMock = mockFetch(() => ({
+    ok: false,
+    status: 422,
+    body: {
+      ok: false,
+      status: 422,
+      error: "connect gagal di tahap kirim (kode 1): Push ditolak GitHub (403).",
+      undangUrl: "https://github.com/MAliffadlan/cek-cek/settings/access",
+      undangAkun: "tugure-git-intern",
+      bisaLanjut: true,
+    },
+  }));
+  render(<ConnectDialog />);
+  buka();
+  sampaiKonfirmasi();
+  fireEvent.change(screen.getByLabelText("Ketik nama aplikasi untuk konfirmasi"), {
+    target: { value: "autore-demo" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Sambungkan Sekarang" }));
+
+  // Kegagalan izin bukan jalan buntu: halaman Collaborators yang benar ditautkan,
+  // dan folder sisa percobaan sebelumnya bisa dilanjutkan tanpa menghapusnya.
+  const tautan = await screen.findByRole("link", { name: /Undang tugure-git-intern/ });
+  expect(tautan).toHaveAttribute(
+    "href",
+    "https://github.com/MAliffadlan/cek-cek/settings/access",
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Lanjutkan Percobaan Sebelumnya" }));
+
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+  const kiriman = JSON.parse(String(fetchMock.mock.calls[1][1]?.body)) as { lanjut?: boolean };
+  expect(kiriman.lanjut).toBe(true);
+});
+
+test("kegagalan biasa tidak menawarkan undang atau lanjutkan", async () => {
+  mockFetch(() => ({
+    ok: false,
+    status: 422,
+    body: { ok: false, status: 422, error: "connect gagal di tahap klon (kode 1): repo tidak ada" },
+  }));
+  render(<ConnectDialog />);
+  buka();
+  sampaiKonfirmasi();
+  fireEvent.change(screen.getByLabelText("Ketik nama aplikasi untuk konfirmasi"), {
+    target: { value: "autore-demo" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Sambungkan Sekarang" }));
+
+  await waitFor(() =>
+    expect(screen.getByText(/repo tidak ada/)).toBeInTheDocument(),
+  );
+  expect(screen.queryByRole("link")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Lanjutkan Percobaan Sebelumnya" })).toBeNull();
+});

@@ -231,15 +231,61 @@ fn commit_scaffold(dir: &Path, author: Option<&jenkins::Author>) -> Result<(), S
     }
 }
 
-fn push_branch(dir: &Path, branch: &str) -> bool {
-    Command::new("git")
+/// Jalankan `git push`; saat gagal, keluaran git dikembalikan apa adanya supaya
+/// pemanggil bisa menyebut sebabnya (403, branch terproteksi, jaringan).
+fn push_branch(dir: &Path, branch: &str) -> Result<(), String> {
+    let keluaran = Command::new("git")
         .args(["push", "-q", "origin"])
         .arg(format!("HEAD:{branch}"))
         .current_dir(dir)
         .env("GIT_TERMINAL_PROMPT", "0")
-        .status()
-        .map(|s| s.success())
-        .unwrap_or(false)
+        .output();
+    match keluaran {
+        Ok(out) if out.status.success() => Ok(()),
+        Ok(out) => Err(format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        )),
+        Err(error) => Err(format!("git push tidak bisa dijalankan: {error}")),
+    }
+}
+
+/// Pesan push gagal yang menyebut sebab dan langkah perbaikannya.
+///
+/// GitHub memakai teks berbeda untuk tiap penolakan. Dua yang paling sering di
+/// tim ini: akun bot belum diundang sebagai collaborator (403) dan branch yang
+/// dilindungi. Pesan generik "pastikan token punya izin tulis" membuat user
+/// menebak, jadi sebab yang terbaca dari keluaran git disebut apa adanya.
+fn pesan_push_gagal(git_url: &str, branch: &str, keluaran: &str) -> String {
+    let url = crate::github::tanpa_kredensial(git_url);
+    let repo = url.trim_end_matches(".git");
+    if let Some(sisa) = keluaran.split("denied to ").nth(1) {
+        let akun = sisa
+            .split_whitespace()
+            .next()
+            .unwrap_or("akun ini")
+            .trim_end_matches('.');
+        return format!(
+            "Push ditolak GitHub (403): akun `{akun}` tidak punya izin tulis ke {repo}. \
+             Perbaikan: buka {repo}/settings/access, tambahkan `{akun}` sebagai collaborator \
+             dengan akses Write, lalu terima undangannya dari akun itu. Setelah itu jalankan \
+             ulang dengan --resume supaya tidak clone dari nol."
+        );
+    }
+    if keluaran.contains("protected branch") || keluaran.contains("GH006") {
+        return format!(
+            "Push ditolak karena branch `{branch}` di {repo} dilindungi. \
+             Kirim lewat pull request, atau longgarkan aturan branch itu dulu."
+        );
+    }
+    let ringkas = keluaran
+        .lines()
+        .map(str::trim)
+        .filter(|baris| !baris.is_empty())
+        .next_back()
+        .unwrap_or("git push gagal tanpa pesan");
+    format!("Push ke {repo} (branch {branch}) gagal: {ringkas}")
 }
 
 fn pilih_stack(opts: &ConnectOpts, dir: &Path) -> Result<TechStack, String> {
@@ -398,15 +444,11 @@ pub fn jalankan(opts: &ConnectOpts, interactive: bool) -> i32 {
         batalkan_entri_baru(&workspace, &nama, entri_baru);
         return gagal_tahap("commit", &e);
     }
-    if !push_branch(&target, &opts.branch) {
+    if let Err(keluaran) = push_branch(&target, &opts.branch) {
         batalkan_entri_baru(&workspace, &nama, entri_baru);
         return gagal_tahap(
             "kirim",
-            &format!(
-                "Gagal push ke {} (branch {}). Pastikan token GitHub punya izin tulis dan branch tidak diproteksi.",
-                crate::github::tanpa_kredensial(&git_url),
-                opts.branch
-            ),
+            &pesan_push_gagal(&git_url, &opts.branch, &keluaran),
         );
     }
     println!(
@@ -542,6 +584,40 @@ mod tests {
         ] {
             assert!(parse_repo_url(buruk).is_err(), "harus ditolak: {buruk}");
         }
+    }
+
+    /// Penolakan 403 harus menyebut akun dan repo, bukan "pastikan token punya
+    /// izin tulis": user perlu tahu siapa yang harus diundang dan di mana.
+    #[test]
+    fn pesan_push_gagal_menyebut_akun_dan_langkah_perbaikan() {
+        let keluaran = "remote: Permission to MAliffadlan/cek-cek.git denied to tugure-git-intern.\n\
+                        fatal: unable to access 'https://github.com/MAliffadlan/cek-cek/': The requested URL returned error: 403\n";
+        let pesan = pesan_push_gagal(
+            "https://github.com/MAliffadlan/cek-cek.git",
+            "main",
+            keluaran,
+        );
+        assert!(pesan.contains("403"), "{pesan}");
+        assert!(pesan.contains("tugure-git-intern"), "{pesan}");
+        assert!(pesan.contains("MAliffadlan/cek-cek"), "{pesan}");
+        assert!(pesan.contains("settings/access"), "{pesan}");
+        assert!(pesan.contains("--resume"), "{pesan}");
+    }
+
+    #[test]
+    fn pesan_push_gagal_mengenali_branch_terproteksi() {
+        let keluaran = "remote: error: GH006: Protected branch update failed for refs/heads/main.";
+        let pesan = pesan_push_gagal("https://github.com/a/b.git", "main", keluaran);
+        assert!(pesan.contains("dilindungi"), "{pesan}");
+        assert!(pesan.contains("pull request"), "{pesan}");
+    }
+
+    #[test]
+    fn pesan_push_gagal_lain_memakai_baris_terakhir_git() {
+        let keluaran =
+            "warning: sesuatu\nfatal: unable to access: Could not resolve host: github.com\n";
+        let pesan = pesan_push_gagal("https://github.com/a/b.git", "main", keluaran);
+        assert!(pesan.contains("Could not resolve host"), "{pesan}");
     }
 
     /// Checkout sisa connect hanya boleh dilanjutkan kalau origin DAN branch-nya

@@ -130,6 +130,28 @@ PY
 `publish-release.sh` now restores the previous asset when a replacement upload
 fails, and `ci-nexus-publish.sh` only *checks* completeness — it does not publish.
 
+## `connect` stops: push rejected with `403`
+
+Autore pushes to your repo as the bot account. If that account is not a
+collaborator yet, GitHub rejects the `kirim` (push) stage:
+
+```
+Push ditolak GitHub (403): akun `tugure-git-intern` tidak punya izin tulis ke
+https://github.com/<owner>/<repo>.
+```
+
+Fix it once per repo:
+
+1. Open `https://github.com/<owner>/<repo>/settings/access`.
+2. Add the bot account as a collaborator with **Write** access.
+3. Accept the invitation from that bot account (it is not accepted automatically).
+4. Retry with `--resume` so the clone is not repeated:
+   `autore connect --repo <owner>/<repo> --resume`.
+
+In the dashboard the failure shows an invite link and a **Resume Previous
+Attempt** button. A failed attempt no longer leaves a ghost application in the
+application list.
+
 ## The first build is slow
 
 Expected. Base images are not cached in the registry yet and 10 gates run in

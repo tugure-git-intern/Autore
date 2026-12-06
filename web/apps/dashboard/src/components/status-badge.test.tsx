@@ -134,7 +134,7 @@ describe("Sidebar", () => {
     expect(screen.getByTestId("sidebar-brand").className).not.toContain("border");
   });
 
-  it("menjaga ikon nav rata pada satu garis meski baris aktif punya strip aksen", () => {
+  it("menjaga ikon nav rata pada satu garis dengan sorotan kapsul membulat", () => {
     renderSidebar();
     const aside = screen.getByRole("complementary");
     const links = within(aside).getAllByRole("link");
@@ -142,13 +142,11 @@ describe("Sidebar", () => {
     for (const link of links) {
       expect(link).toHaveClass("items-center", "gap-3");
       expect(link.className).not.toMatch(/-m[lrxt]/);
-      // Baris aktif: border-l-4 + pl-5 = 24px. Baris lain: px-6 = 24px.
-      // Jadi tepi kiri ikon tetap sejajar walau strip aksen memakan ruang.
-      if (link.className.includes("border-l-[#2E406B]")) {
-        expect(link).toHaveClass("border-l-4", "pl-5");
-      } else {
-        expect(link).toHaveClass("border-l-4", "border-l-transparent", "px-6");
-      }
+      // Semua baris memakai geometri yang sama: kapsul 8px + px-3. Sorotan
+      // hanya mengganti warna, jadi tepi kiri ikon tidak bergeser antar baris
+      // (dulu strip aksen 4px memaksa padding berbeda untuk baris aktif).
+      expect(link).toHaveClass("rounded-lg", "px-3");
+      expect(link.className).not.toContain("border-l-4");
     }
   });
 });

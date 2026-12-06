@@ -1224,7 +1224,7 @@ fn run_compose_watch_child(
                     match child.try_wait() {
                         Ok(Some(_)) => break,
                         Ok(None) if std::time::Instant::now() >= batas => {
-                            matikan_paksa_compose(&child);
+                            matikan_paksa_compose(&mut child);
                             let _ = child.wait();
                             break;
                         }
@@ -1260,7 +1260,7 @@ fn kirim_sigint_ke_compose(_child: &std::process::Child) {}
 
 /// Matikan paksa grup proses Compose bila ia tidak mau berhenti.
 #[cfg(unix)]
-fn matikan_paksa_compose(child: &std::process::Child) {
+fn matikan_paksa_compose(child: &mut std::process::Child) {
     let pgid = child.id() as libc::pid_t;
     // SAFETY: sama seperti di atas, sasaran hanya grup proses Compose.
     unsafe {
@@ -1269,7 +1269,7 @@ fn matikan_paksa_compose(child: &std::process::Child) {
 }
 
 #[cfg(not(unix))]
-fn matikan_paksa_compose(child: &std::process::Child) {
+fn matikan_paksa_compose(child: &mut std::process::Child) {
     let _ = child.kill();
 }
 
@@ -1592,7 +1592,7 @@ mod tests {
         let mut child = command.spawn().expect("sleep harus bisa dijalankan");
         std::thread::sleep(std::time::Duration::from_millis(200));
 
-        matikan_paksa_compose(&child);
+        matikan_paksa_compose(&mut child);
         let status = child.wait().expect("tunggu sleep");
         assert!(
             !status.success(),

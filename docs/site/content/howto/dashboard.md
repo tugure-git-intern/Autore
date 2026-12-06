@@ -54,13 +54,13 @@ never marks the active page.
 |---|---|---|
 | Panel and topbar background | `#F0F5FE` | `#282c32` |
 | Selected row and hover | `#DBEDFC` | `#2A3F5E` |
-| Sidebar text, including the active row | `#545F72` | `#9CA6B2` |
-| Accent strip on the active row | `#545F72` | `#9CA6B2` |
+| Sidebar text and icons, including the active row | `#2E406B` | `#DDE0E5` |
+| Accent strip on the active row | `#2E406B` | `#DDE0E5` |
 | Content card | `#FFFFFF` | `#353b43` |
 
 The mobile bottom bar uses the same palette, so a page looks the same whichever
 navigation is on screen. Contrast is measured, not eyeballed: text on the selected
-row is 5.5:1 in light and 4.8:1 in dark, both above the WCAG AA threshold of 4.5:1
+row is 8.5:1 in light and 8.0:1 in dark, both above the WCAG AA threshold of 4.5:1
 for normal text.
 
 ## Roles

@@ -54,13 +54,13 @@ penanda halaman aktif.
 |---|---|---|
 | Latar panel dan topbar | `#F0F5FE` | `#282c32` |
 | Baris terpilih dan hover | `#DBEDFC` | `#2A3F5E` |
-| Teks sidebar, termasuk baris aktif | `#545F72` | `#9CA6B2` |
-| Strip aksen di baris aktif | `#545F72` | `#9CA6B2` |
+| Teks dan ikon sidebar, termasuk baris aktif | `#2E406B` | `#DDE0E5` |
+| Strip aksen di baris aktif | `#2E406B` | `#DDE0E5` |
 | Kartu konten | `#FFFFFF` | `#353b43` |
 
 Bar bawah di ponsel memakai palet yang sama, jadi satu halaman terlihat sama
 sebelah mana pun navigasinya yang tampil. Kontrasnya diukur, bukan dikira: teks di
-baris terpilih 5,5:1 pada mode terang dan 4,8:1 pada mode gelap, keduanya di atas
+baris terpilih 8,5:1 pada mode terang dan 8,0:1 pada mode gelap, keduanya di atas
 ambang WCAG AA 4,5:1 untuk teks normal.
 
 ## Peran

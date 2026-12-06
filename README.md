@@ -348,13 +348,13 @@ curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitlea
 Both the core binary and the web monorepo maintain rigorous test suites:
 
 ```bash
-# Core Rust CLI (from cli/) - 513 tests total (444 binary + 69 integration)
-cargo test                       # 513 passed; 2 ignored
-cargo test --bin autore          # 444 passed
+# Core Rust CLI (from cli/) - 614 tests total (540 binary + 74 integration)
+cargo test                       # 614 passed; 2 ignored
+cargo test --bin autore          # 540 passed
 cargo test --test admin_cli      # 7 passed
 cargo test --test launcher_cli   # 5 passed
 
-# Web unit and contract tests (from web/) - 998 tests across 99 files
+# Web unit and contract tests (from web/) - 1093 tests across 109 files
 npx vitest run                   # contracts + api + dashboard
 
 # Web typechecks and production build (from web/)
@@ -363,7 +363,7 @@ npx vitest run                   # contracts + api + dashboard
 ( cd apps/dashboard && npx tsc --noEmit )
 npm run build:dashboard
 
-# Browser E2E, mobile contract, and accessibility (from web/) - 97 tests across 12 spec files
+# Browser E2E, mobile contract, and accessibility (from web/) - 102 tests across 12 spec files
 npm run test:e2e                 # Playwright: a11y, audit, dashboard, fase2a, hapus-app, layout-wide, mobile, quick-start, role-ui, sbom, settings, sidebar-toggle
 npm run test:e2e -- e2e/a11y.spec.ts   # axe-core, WCAG 2.1 AA on 6 routes + dark-mode toast
 ```

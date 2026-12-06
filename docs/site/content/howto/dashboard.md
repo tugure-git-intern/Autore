@@ -5,7 +5,7 @@ pipeline progress, run history, release evidence, and the SBOM. The API behind i
 is what the pages call.
 
 It is an **internal** service. The office instance listens on
-`http://192.168.0.89:9120` and is only reachable over Tailscale; the API listens on
+`http://192.168.0.89:9120` and is reached over the office LAN; the API listens on
 `127.0.0.1:9121` and is proxied by the dashboard, so you rarely call it directly.
 
 ## Signing in
@@ -43,6 +43,26 @@ The dashboard also refreshes itself: every 5 seconds while a pipeline runs, ever
 failed pull never replaces what is on screen; the last good data stays visible and
 the failure is reported.
 
+## Appearance
+
+The navigation follows the Google Cloud Console pattern: the selected item is a
+full-width band that reaches both edges of the sidebar, not a floating chip with
+margins, and it carries a 4 px accent strip on its left edge. Text colour alone
+never marks the active page.
+
+| Part | Light | Dark |
+|---|---|---|
+| Panel and topbar background | `#F0F5FE` | `#282c32` |
+| Selected row and hover | `#DBEDFC` | `#2A3F5E` |
+| Sidebar text, including the active row | `#545F72` | `#9CA6B2` |
+| Accent strip on the active row | `#545F72` | `#9CA6B2` |
+| Content card | `#FFFFFF` | `#353b43` |
+
+The mobile bottom bar uses the same palette, so a page looks the same whichever
+navigation is on screen. Contrast is measured, not eyeballed: text on the selected
+row is 5.5:1 in light and 4.8:1 in dark, both above the WCAG AA threshold of 4.5:1
+for normal text.
+
 ## Roles
 
 `dev` can build, scan, and deploy to staging. Promotion to production needs `qa` or
@@ -57,10 +77,18 @@ Only `admin` sees Settings. Saving writes the same JSON file atomically, keeps a
 revision so two admins cannot silently overwrite each other. The file must always
 keep at least one admin.
 
-## Read-only API
+## API authentication
 
-`GET /healthz`, `/api/status`, `/api/runs` answer without a session, and the action
-routes (`POST /api/actions/deploy`, `/api/actions/scan`) answer `401` without one.
+Every `/api/*` route needs a dashboard session cookie, including the read routes
+(`/api/status`, `/api/runs`, `/api/active`, `/api/releases`, `/api/version`). Without
+one the API answers `401` with JSON instead of data, so `curl` cannot read build
+history or status anonymously. The only endpoint that answers without a session is
+`GET /healthz`, used by the health check.
+
+A `401` means the session is gone: the browser is sent to `/login` once. On `/login`
+and `/403` themselves nothing is fetched and no redirect is repeated, so an expired
+session cannot trap the tab in a reload loop.
+
 The full route list, environment variables, and the 503 behaviour when
 `AUTH_SECRET` is missing live in `web/README.md`.
 

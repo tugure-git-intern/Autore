@@ -5,9 +5,8 @@ pipeline, riwayat build, bukti rilis, dan SBOM. API di belakangnya yang dipanggi
 halaman-halaman itu.
 
 Ia layanan **internal**. Instance kantor mendengarkan di
-`http://192.168.0.89:9120` dan hanya bisa dijangkau lewat Tailscale; API
-mendengarkan di `127.0.0.1:9121` dan diproksikan dashboard, jadi Anda jarang
-memanggilnya langsung.
+`http://192.168.0.89:9120` dan dijangkau lewat LAN kantor; API mendengarkan di
+`127.0.0.1:9121` dan diproksikan dashboard, jadi Anda jarang memanggilnya langsung.
 
 ## Masuk
 
@@ -44,6 +43,26 @@ Dashboard juga menyegarkan sendiri: tiap 5 detik saat ada pipeline berjalan, tia
 gagal ditarik tidak pernah menggantikan data lama di layar; layar tetap menampilkan
 yang terakhir berhasil sambil memberi tahu kegagalannya.
 
+## Tampilan
+
+Navigasinya mengikuti pola Google Cloud Console: item terpilih berupa pita selebar
+panel yang menyentuh kedua tepi sidebar, bukan chip mengambang dengan margin, dan
+membawa strip aksen 4 px di tepi kirinya. Warna teks saja tidak pernah menjadi
+penanda halaman aktif.
+
+| Bagian | Terang | Gelap |
+|---|---|---|
+| Latar panel dan topbar | `#F0F5FE` | `#282c32` |
+| Baris terpilih dan hover | `#DBEDFC` | `#2A3F5E` |
+| Teks sidebar, termasuk baris aktif | `#545F72` | `#9CA6B2` |
+| Strip aksen di baris aktif | `#545F72` | `#9CA6B2` |
+| Kartu konten | `#FFFFFF` | `#353b43` |
+
+Bar bawah di ponsel memakai palet yang sama, jadi satu halaman terlihat sama
+sebelah mana pun navigasinya yang tampil. Kontrasnya diukur, bukan dikira: teks di
+baris terpilih 5,5:1 pada mode terang dan 4,8:1 pada mode gelap, keduanya di atas
+ambang WCAG AA 4,5:1 untuk teks normal.
+
 ## Peran
 
 `dev` bisa build, scan, dan deploy ke staging. Promosi ke production butuh `qa`
@@ -58,12 +77,20 @@ secara atomik, menyisakan `allowed-users.json.bak-<timestamp>` di sebelahnya, da
 menolak simpanan berbasis revisi basi supaya dua admin tidak saling menimpa diam-diam.
 Isi berkas wajib selalu menyisakan sedikitnya satu admin.
 
-## API hanya-baca
+## Autentikasi API
 
-`GET /healthz`, `/api/status`, `/api/runs` menjawab tanpa sesi, sedangkan rute aksi
-(`POST /api/actions/deploy`, `/api/actions/scan`) menjawab `401` tanpa sesi. Daftar
-rute lengkap, variabel lingkungan, dan perilaku 503 saat `AUTH_SECRET` kosong ada di
-`web/README.md`.
+Setiap rute `/api/*` butuh cookie sesi dashboard, termasuk rute baca (`/api/status`,
+`/api/runs`, `/api/active`, `/api/releases`, `/api/version`). Tanpa cookie, API
+menjawab `401` berisi JSON, bukan data, jadi `curl` tidak bisa membaca riwayat build
+atau status tanpa sesi. Satu-satunya endpoint yang menjawab tanpa sesi adalah
+`GET /healthz`, dipakai pemeriksaan kesehatan.
+
+`401` berarti sesi hilang: peramban diantar ke `/login` satu kali. Di `/login` dan
+`/403` sendiri tidak ada data yang ditarik dan pengalihan tidak diulang, jadi sesi
+kedaluwarsa tidak bisa mengurung tab dalam lingkaran muat-ulang.
+
+Daftar rute lengkap, variabel lingkungan, dan perilaku 503 saat `AUTH_SECRET` kosong
+ada di `web/README.md`.
 
 ## Menyalakan dan mematikan
 

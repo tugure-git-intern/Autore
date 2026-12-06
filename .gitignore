@@ -47,6 +47,7 @@ clippy-report.json
 **/clippy-report.json
 .cargo-cache/
 dist/
+dist-v*/
 
 # Isolated local worktrees
 .worktrees/

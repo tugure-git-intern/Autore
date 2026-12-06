@@ -38,6 +38,11 @@ riwayat build, pipeline aktif, dan data halaman itu sendiri (mis. tabel Audit at
 daftar SBOM). Ikon berputar selama proses dan tombol dikunci supaya tidak diklik
 dobel; hasilnya muncul sebagai notifikasi kecil berisi berhasil atau gagal.
 
+Notifikasi **gagal** tidak hilang sendiri: ia bertahan sampai Anda menutupnya
+lewat tombol silang atau tombol Escape, supaya pesan panjang (mis. sebab push
+ditolak GitHub beserta langkah perbaikannya) sempat dibaca utuh. Notifikasi
+berhasil tetap hilang sendiri setelah 4 detik.
+
 Dashboard juga menyegarkan sendiri: tiap 5 detik saat ada pipeline berjalan, tiap
 15 detik saat sepi, dan berhenti total ketika tab browser disembunyikan. Data yang
 gagal ditarik tidak pernah menggantikan data lama di layar; layar tetap menampilkan

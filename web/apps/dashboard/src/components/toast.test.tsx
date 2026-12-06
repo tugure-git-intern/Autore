@@ -24,6 +24,38 @@ describe("Toast", () => {
     expect(toast.querySelector("svg.lucide-triangle-alert")).not.toBeNull();
   });
 
+  it("gagal: tidak menutup sendiri, pesan panjang tetap bisa dibaca", () => {
+    vi.useFakeTimers();
+    const onTutup = vi.fn();
+    const panjang =
+      "Push ditolak GitHub (403): akun `tugure-git-intern` tidak punya izin tulis ke " +
+      "https://github.com/MAliffadlan/cek-cek. Perbaikan: buka .../settings/access, " +
+      "tambahkan akun itu sebagai collaborator dengan akses Write.";
+
+    render(<Toast pesan={panjang} jenis="gagal" onTutup={onTutup} />);
+    act(() => {
+      vi.advanceTimersByTime(60_000);
+    });
+
+    expect(onTutup).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent("Push ditolak GitHub (403)");
+  });
+
+  it("gagal: tombol tutup menempuh animasi turun lalu onTutup", () => {
+    vi.useFakeTimers();
+    const onTutup = vi.fn();
+    render(<Toast pesan="Gagal." jenis="gagal" onTutup={onTutup} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Tutup notifikasi" }));
+    expect(screen.getByTestId("toast")).toHaveAttribute("data-keluar", "true");
+    expect(onTutup).not.toHaveBeenCalled();
+
+    act(() => {
+      vi.advanceTimersByTime(240);
+    });
+    expect(onTutup).toHaveBeenCalled();
+  });
+
   it("menutup sendiri setelah 4 detik tayang, lalu animasi turun selesai", () => {
     vi.useFakeTimers();
     const onTutup = vi.fn();
@@ -90,7 +122,8 @@ describe("Toast", () => {
     });
     expect(screen.getByTestId("toast").dataset.keluar).toBe("true");
 
-    rerender(<Toast pesan="Gagal menyinkronkan data." jenis="gagal" onTutup={onTutup} />);
+    // Toast gagal tidak menutup sendiri, jadi uji reset timer memakai pesan sukses.
+    rerender(<Toast pesan="Data lain berhasil disinkronkan." jenis="sukses" onTutup={onTutup} />);
 
     expect(screen.getByTestId("toast").dataset.keluar).toBe("false");
 
@@ -116,7 +149,7 @@ describe("Toast", () => {
     act(() => {
       vi.advanceTimersByTime(3000);
     });
-    rerender(<Toast pesan="Gagal menyinkronkan data." jenis="gagal" onTutup={onTutup} />);
+    rerender(<Toast pesan="Data lain berhasil disinkronkan." jenis="sukses" onTutup={onTutup} />);
     // 4 detik tayang penuh sejak pesan baru, bukan sisa waktu pesan lama.
     act(() => {
       vi.advanceTimersByTime(4_000);

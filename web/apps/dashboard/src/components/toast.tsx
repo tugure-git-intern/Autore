@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useRef, useState } from "react";
-import { AlertTriangle, CheckCircle2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, X } from "lucide-react";
 
 export type JenisToast = "sukses" | "gagal";
 
@@ -43,15 +43,18 @@ const JENIS = {
 
 /**
  * Notifikasi hasil aksi. `sukses` = role `status` (diumumkan santai), `gagal` =
- * role `alert` (langsung dipotong). Timer ikut pesan, jadi pesan baru me-reset
- * hitungan alih-alih mewarisi sisa waktu pesan lama.
+ * role `alert` (langsung dipotong).
  *
- * Tayang 4 detik, lalu turun keluar layar, baru `onTutup` dipanggil — pesan
- * tidak pernah berkedip hilang tanpa penutup.
+ * Kegagalan TIDAK menutup sendiri: pesan gagal sering panjang (mis. sebab push
+ * ditolak GitHub beserta langkah perbaikannya) dan 4 detik tidak cukup dibaca.
+ * Toast gagal baru hilang setelah ditutup lewat tombol tutup atau Escape.
+ * Pesan sukses tetap tayang 4 detik supaya tidak menutupi topbar.
  *
- * Kursor yang berhenti di atas toast menjeda hitungan (sisa waktunya disimpan,
- * bukan diulang dari nol), dan Escape melewati sisa waktu tayang. Keduanya
- * tetap menempuh animasi turun supaya `onTutup` tidak dipanggil mendadak.
+ * Timer ikut pesan, jadi pesan baru me-reset hitungan alih-alih mewarisi sisa
+ * waktu pesan lama. Kursor yang berhenti di atas toast menjeda hitungan (sisa
+ * waktunya disimpan, bukan diulang dari nol), dan Escape melewati sisa waktu
+ * tayang. Semuanya tetap menempuh animasi turun supaya `onTutup` tidak dipanggil
+ * mendadak.
  */
 export function Toast({
   pesan,
@@ -68,21 +71,25 @@ export function Toast({
   const [keluar, setKeluar] = useState(false);
   const [terjeda, setTerjeda] = useState(false);
 
+  // 0 = tanpa batas: hanya ditutup user. Pesan gagal memakai ini.
+  const durasi = jenis === "gagal" ? 0 : durasiMs;
+
   // Sisa waktu tayang disimpan supaya jeda melanjutkan dari titik berhenti,
   // bukan mengulang durasi penuh.
-  const sisaMs = useRef(durasiMs);
+  const sisaMs = useRef(durasi);
   const mulaiTayang = useRef(0);
 
   // Pesan baru mengulang hitungan dari nol, termasuk saat sedang dijeda.
   useEffect(() => {
-    sisaMs.current = durasiMs;
+    sisaMs.current = durasi;
     mulaiTayang.current = Date.now();
     setKeluar(false);
-  }, [durasiMs, pesan]);
+  }, [durasi, pesan]);
 
   // Fase tayang. Dijeda = timer dilepas tanpa memakan sisa waktu.
   useEffect(() => {
     if (keluar) return;
+    if (durasi <= 0) return;
     if (terjeda) {
       sisaMs.current = Math.max(0, sisaMs.current - (Date.now() - mulaiTayang.current));
       return;
@@ -90,7 +97,7 @@ export function Toast({
     mulaiTayang.current = Date.now();
     const t = setTimeout(() => setKeluar(true), sisaMs.current);
     return () => clearTimeout(t);
-  }, [keluar, terjeda, pesan, durasiMs]);
+  }, [keluar, terjeda, pesan, durasi]);
 
   // Fase turun: animasi selalu diselesaikan dulu, termasuk saat ditutup Escape.
   useEffect(() => {
@@ -126,6 +133,16 @@ export function Toast({
     >
       <Ikon className={`h-4 w-4 ${ikon}`} aria-hidden="true" />
       <span>{pesan}</span>
+      {durasi <= 0 ? (
+        <button
+          type="button"
+          onClick={() => setKeluar(true)}
+          aria-label="Tutup notifikasi"
+          className="-mr-1 ml-1 rounded p-0.5 text-current/80 hover:text-current focus-visible:outline focus-visible:outline-2"
+        >
+          <X className="h-4 w-4" aria-hidden="true" />
+        </button>
+      ) : null}
     </div>
   );
 }

@@ -674,7 +674,7 @@ test.describe("kerangka melayang di layar lebar", () => {
     });
     await page.reload();
 
-    await expect(textOnline).toHaveCSS("color", "rgb(255, 255, 255)"); // dark:text-white
+    await expect(textOnline).toHaveCSS("color", "rgb(221, 224, 229)"); // dark:text-[#DDE0E5]
     await expect(textVersi).toHaveCSS("color", /oklch\(0\.707|rgb\(156, 163, 175\)/); // dark:text-gray-400
     await expect(footer).toHaveCSS("border-top-width", "0px");
   });

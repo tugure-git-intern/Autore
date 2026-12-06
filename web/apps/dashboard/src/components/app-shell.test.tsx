@@ -321,8 +321,11 @@ describe("AppShell — kerangka mobile", () => {
     );
 
     expect(screen.queryByRole("navigation", { name: "Navigasi bawah" })).toBeNull();
-    // Tanpa Sidebar tidak ada `/api/version`: hanya tiga sumber data.
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+    // Nol permintaan: provider status tidak dipasang di halaman auth. Kalau
+    // dipasang, fetch-nya menjawab 401 tanpa sesi, penjaga sesi mengalihkan ke
+    // /login, dan /login memuat ulang dirinya sendiri tanpa henti.
+    await new Promise((selesai) => setTimeout(selesai, 50));
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("topbar tidak lagi menampung navigasi: satu baris 64px saja", async () => {

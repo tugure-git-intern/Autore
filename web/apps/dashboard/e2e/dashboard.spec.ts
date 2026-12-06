@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import path from "node:path";
 
 // npm runs workspace scripts with cwd = web/apps/dashboard, so this lands in
@@ -6,6 +6,38 @@ import path from "node:path";
 // human eyeballs these; no pixel diff is frozen.
 const screenshotsDir = path.join(process.cwd(), "e2e", "__screenshots__");
 const shot = (name: string) => path.join(screenshotsDir, `${name}.png`);
+
+/**
+ * Tangkap gambar setelah halaman benar-benar tenang.
+ *
+ * Versi lama langsung memotret setelah `body` terlihat. Di suite paralel
+ * (3 worker) kadang potret jatuh saat font atau tata letak masih bergerak,
+ * dan tes gagal sekali lalu lulus saat diulang — persis gejala flaky.
+ * Di sini ditunggu: font selesai, dua frame tergambar, dan animasi berulang
+ * (titik status berdenyut) dibekukan. Animasi tak pernah "selesai", jadi
+ * menunggunya secara alami akan menggantung.
+ */
+async function tangkapTenang(page: Page, jalur: string, berkas: string) {
+  await page.goto(jalur, { waitUntil: "load" });
+  await expect(page.locator("body")).toBeVisible();
+  await page.evaluate(() => document.fonts?.ready);
+  await page.evaluate(
+    () =>
+      new Promise<void>((selesai) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => selesai()));
+      }),
+  );
+  await page.addStyleTag({
+    content: "*,*::before,*::after{animation:none!important;transition:none!important}",
+  });
+  await page.evaluate(
+    () =>
+      new Promise<void>((selesai) => {
+        requestAnimationFrame(() => selesai());
+      }),
+  );
+  await page.screenshot({ path: shot(berkas), fullPage: false });
+}
 
 // Butuh sesi: `use.storageState` di playwright.config.ts memasang cookie
 // `authjs.session-token` yang sah (lihat e2e/global-setup.ts).
@@ -105,9 +137,7 @@ test.describe("Autore dashboard visual contract @1280x720", () => {
 
   for (const route of ROUTES) {
     test(`captures ${route.path} at 1280x720`, async ({ page }) => {
-      await page.goto(route.path);
-      await expect(page.locator("body")).toBeVisible();
-      await page.screenshot({ path: shot(route.file), fullPage: false });
+      await tangkapTenang(page, route.path, route.file);
     });
   }
 });
@@ -162,9 +192,7 @@ test.describe("halaman publik @1280x720", () => {
 
   for (const route of ROUTES_PUBLIK) {
     test(`captures ${route.path} at 1280x720`, async ({ page }) => {
-      await page.goto(route.path);
-      await expect(page.locator("body")).toBeVisible();
-      await page.screenshot({ path: shot(route.file), fullPage: false });
+      await tangkapTenang(page, route.path, route.file);
     });
   }
 });

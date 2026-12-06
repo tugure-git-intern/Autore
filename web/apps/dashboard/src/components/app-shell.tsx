@@ -294,6 +294,14 @@ function Shell({ children, user }: { children: ReactNode; user: SessionUser }) {
 }
 
 export function AppShell({ children, user }: { children: ReactNode; user: SessionUser }) {
+  const pathname = usePathname() ?? "/";
+  // Halaman auth tidak memasang StatusProvider sama sekali. Kalau dipasang,
+  // provider langsung menarik /api/status, /api/runs, dan /api/active; tanpa
+  // sesi ketiganya menjawab 401, penjaga sesi mengalihkan ke /login, dan
+  // /login memuat ulang dirinya sendiri tanpa henti.
+  if (TANPA_KERANGKA.has(pathname)) {
+    return <UserContext.Provider value={user}>{children}</UserContext.Provider>;
+  }
   return (
     <UserContext.Provider value={user}>
       <StatusProvider>

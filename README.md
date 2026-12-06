@@ -348,8 +348,8 @@ curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitlea
 Both the core binary and the web monorepo maintain rigorous test suites:
 
 ```bash
-# Core Rust CLI (from cli/) - 619 tests total (545 binary + 74 integration)
-cargo test                       # 619 passed; 2 ignored
+# Core Rust CLI (from cli/) - 622 tests total (548 binary + 74 integration)
+cargo test                       # 622 passed; 2 ignored
 cargo test --bin autore          # 540 passed
 cargo test --test admin_cli      # 7 passed
 cargo test --test launcher_cli   # 5 passed

@@ -63,12 +63,13 @@ dependencies = [
 
 [[package]]
 name = "autore"
-version = "0.6.40"
+version = "0.6.41"
 dependencies = [
  "clap",
  "colored",
  "crossterm",
  "inquire",
+ "libc",
  "regex",
  "serde",
  "serde_json",

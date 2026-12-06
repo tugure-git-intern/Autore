@@ -1147,15 +1147,41 @@ fn ringkasan_keluar(
     ))
 }
 
-/// Pasang penjaga Ctrl+C yang mengisi `interrupted` saat SIGINT datang.
+/// Pegangan penjaga sinyal.
 ///
-/// Pemanggil harus menyimpan `SigId` yang dikembalikan; membuangnya mencabut
-/// handler sehingga Ctrl+C tidak pernah sampai ke flag.
+/// `SigId` WAJIB hidup selama `autore dev` berjalan: membuangnya mencabut
+/// handler, sehingga Ctrl+C tidak pernah sampai ke flag.
+struct PenjagaSinyal {
+    _ids: Vec<signal_hook::SigId>,
+}
+
+/// Pasang penjaga yang mengisi `interrupted` saat pengguna minta berhenti.
+///
+/// Selain SIGINT, di Unix SIGTERM dan SIGHUP ikut ditangani: Compose kini
+/// berada di grup proses sendiri, jadi tanpa ini menutup terminal atau
+/// `kill` ke Autore akan meninggalkan Compose beserta container-nya hidup.
 fn pasang_penjaga_sigint(
     interrupted: std::sync::Arc<std::sync::atomic::AtomicBool>,
-) -> Result<signal_hook::SigId, String> {
-    signal_hook::flag::register(signal_hook::consts::SIGINT, interrupted)
-        .map_err(|error| format!("tidak bisa menangani Ctrl+C: {error}"))
+) -> Result<PenjagaSinyal, String> {
+    let mut ids = Vec::new();
+    daftarkan_sinyal(signal_hook::consts::SIGINT, &interrupted, &mut ids)?;
+    #[cfg(unix)]
+    {
+        daftarkan_sinyal(signal_hook::consts::SIGTERM, &interrupted, &mut ids)?;
+        daftarkan_sinyal(signal_hook::consts::SIGHUP, &interrupted, &mut ids)?;
+    }
+    Ok(PenjagaSinyal { _ids: ids })
+}
+
+fn daftarkan_sinyal(
+    sinyal: i32,
+    interrupted: &std::sync::Arc<std::sync::atomic::AtomicBool>,
+    ids: &mut Vec<signal_hook::SigId>,
+) -> Result<(), String> {
+    let id = signal_hook::flag::register(sinyal, interrupted.clone())
+        .map_err(|error| format!("tidak bisa menangani sinyal berhenti: {error}"))?;
+    ids.push(id);
+    Ok(())
 }
 
 fn run_compose_watch_child(
@@ -1163,7 +1189,21 @@ fn run_compose_watch_child(
     project_dir: &Path,
     interrupted: &std::sync::Arc<std::sync::atomic::AtomicBool>,
 ) -> Result<ComposeRunResult, String> {
-    let mut child = compose_command(OsStr::new("docker"), args, Some(project_dir))
+    let mut command = compose_command(OsStr::new("docker"), args, Some(project_dir));
+    // Ctrl+C harus sampai ke Autore saja, tidak juga ke Compose.
+    //
+    // Dulu Autore dan `docker compose` berbagi grup proses terminal, jadi satu
+    // Ctrl+C mengenai keduanya. Compose kerap selesai lebih dulu dengan kode 0;
+    // Autore lalu menyimpulkan pemantau mati sendiri dan menyalakan ulang
+    // aplikasi, sehingga Ctrl+C terasa tidak berhenti dan pengguna harus
+    // menekannya dua kali. Dengan grup proses sendiri, Compose hanya berhenti
+    // saat Autore meneruskan sinyalnya secara sadar.
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        command.process_group(0);
+    }
+    let mut child = command
         .spawn()
         .map_err(|error| format!("docker compose failed to start: {error}"))?;
     loop {
@@ -1175,15 +1215,16 @@ fn run_compose_watch_child(
             }
             Ok(Some(status)) => return Ok(ComposeRunResult::Exited(status.code().unwrap_or(1))),
             Ok(None) if interrupted.swap(false, Ordering::SeqCst) => {
-                // Compose juga menerima SIGINT dari terminal dan berhenti sendiri
-                // dengan rapi; beri waktu, jangan langsung SIGKILL. Batas waktu
-                // menjaga Ctrl+C tidak menggantung bila Compose tersendat.
+                // Compose tidak lagi menerima Ctrl+C langsung dari terminal; Autore
+                // yang meneruskannya supaya berhenti rapi. Batas waktu menjaga
+                // Ctrl+C tidak menggantung bila Compose tersendat.
+                kirim_sigint_ke_compose(&child);
                 let batas = std::time::Instant::now() + BATAS_HENTI_SIGINT;
                 loop {
                     match child.try_wait() {
                         Ok(Some(_)) => break,
                         Ok(None) if std::time::Instant::now() >= batas => {
-                            let _ = child.kill();
+                            matikan_paksa_compose(&child);
                             let _ = child.wait();
                             break;
                         }
@@ -1197,6 +1238,39 @@ fn run_compose_watch_child(
             Err(error) => return Err(format!("failed waiting for docker compose: {error}")),
         }
     }
+}
+
+/// Teruskan Ctrl+C ke seluruh grup proses Compose.
+///
+/// Anak dibuat sebagai pemimpin grup (`process_group(0)`), jadi pgid-nya sama
+/// dengan pid-nya dan `kill(-pid, ...)` menjangkau Compose beserta proses
+/// turunannya. Tanpa ini Compose tidak pernah tahu pengguna minta berhenti.
+#[cfg(unix)]
+fn kirim_sigint_ke_compose(child: &std::process::Child) {
+    let pgid = child.id() as libc::pid_t;
+    // SAFETY: `kill` dengan pgid negatif hanya mengirim sinyal ke grup proses
+    // milik Compose yang kita buat sendiri; tidak menyentuh proses lain.
+    unsafe {
+        libc::kill(-pgid, libc::SIGINT);
+    }
+}
+
+#[cfg(not(unix))]
+fn kirim_sigint_ke_compose(_child: &std::process::Child) {}
+
+/// Matikan paksa grup proses Compose bila ia tidak mau berhenti.
+#[cfg(unix)]
+fn matikan_paksa_compose(child: &std::process::Child) {
+    let pgid = child.id() as libc::pid_t;
+    // SAFETY: sama seperti di atas, sasaran hanya grup proses Compose.
+    unsafe {
+        libc::kill(-pgid, libc::SIGKILL);
+    }
+}
+
+#[cfg(not(unix))]
+fn matikan_paksa_compose(child: &std::process::Child) {
+    let _ = child.kill();
 }
 
 /// `Jenkinsfile` tidak dibuat di sini — `connect`/`deploy` yang menambahkannya
@@ -1461,6 +1535,69 @@ mod tests {
         assert_eq!(calls[1][7], "up");
         assert_eq!(calls[1][8..], ["--build", "--remove-orphans"]);
         assert_eq!(calls[2][7], "down", "Ctrl+C tetap membersihkan project");
+    }
+
+    #[test]
+    fn ctrl_c_pada_putaran_pertama_tidak_menyalakan_ulang() {
+        let project = tempfile::tempdir().unwrap();
+        let calls = std::cell::RefCell::new(Vec::new());
+        let code = run_compose_watch_with(
+            project.path(),
+            opsi_watch(false),
+            || Ok(()),
+            || {},
+            || Ok(Vec::new()),
+            |_| true,
+            |args, _, _| {
+                calls.borrow_mut().push(args.to_vec());
+                Ok(ComposeRunResult::Interrupted)
+            },
+        )
+        .unwrap();
+
+        assert_eq!(code, 130);
+        let calls = calls.into_inner();
+        assert_eq!(
+            calls.len(),
+            2,
+            "Ctrl+C pada putaran pertama hanya boleh `up` lalu `down`: {calls:?}"
+        );
+        assert_eq!(calls[1][7], "down", "sisa project tetap dibersihkan");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn kirim_sigint_ke_compose_menghentikan_seluruh_grup_proses() {
+        use std::os::unix::process::CommandExt;
+        let mut command = std::process::Command::new("sleep");
+        command.arg("30");
+        command.process_group(0);
+        let mut child = command.spawn().expect("sleep harus bisa dijalankan");
+
+        kirim_sigint_ke_compose(&child);
+        let status = child.wait().expect("tunggu sleep");
+        assert!(
+            !status.success(),
+            "grup proses Compose harus berhenti karena sinyal, bukan selesai normal"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn matikan_paksa_compose_membunuh_grup_proses_yang_masih_hidup() {
+        use std::os::unix::process::CommandExt;
+        let mut command = std::process::Command::new("sleep");
+        command.arg("30");
+        command.process_group(0);
+        let mut child = command.spawn().expect("sleep harus bisa dijalankan");
+        std::thread::sleep(std::time::Duration::from_millis(200));
+
+        matikan_paksa_compose(&child);
+        let status = child.wait().expect("tunggu sleep");
+        assert!(
+            !status.success(),
+            "SIGKILL ke grup proses harus mengakhiri Compose yang tersendat"
+        );
     }
 
     #[test]

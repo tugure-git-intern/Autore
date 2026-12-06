@@ -280,14 +280,14 @@ describe("Sidebar", () => {
     // sorotan penuh sudah jadi penanda, sama seperti menu Google Cloud Console.
     expect(aktif.className).toContain("text-[#2E406B]");
     expect(aktif.className).toContain("dark:text-[#DDE0E5]");
-    // Sorotan mentok: tanpa sudut membulat dan tanpa padding samping di nav.
-    expect(aktif.className).not.toContain("rounded-md");
-    // Strip aksen di tepi kiri sorotan; border 4px + pl-5 = 24px, jadi ikon
-    // tetap sejajar dengan baris lain dan dengan blok logo.
-    expect(aktif.className).toContain("border-l-4");
-    expect(aktif.className).toContain("border-l-[#2E406B]");
-    expect(aktif.className).toContain("dark:border-l-[#DDE0E5]");
-    expect(aktif.className).toContain("pl-5");
+    // Sorotan berbentuk kapsul membulat yang berhenti dari tepi panel (gaya
+    // portal Azure): rounded-lg 8px, bukan bidang mentok tepi.
+    expect(aktif.className).toContain("rounded-lg");
+    expect(aktif.className).not.toContain("rounded-full");
+    // Tanpa strip aksen kiri: pembeda cukup bidang berwarna + teks tebal.
+    expect(aktif.className).not.toContain("border-l-4");
+    // px-3 di nav + px-3 di baris = 24px, jadi ikon sejajar blok logo (px-6).
+    expect(aktif.className).toContain("px-3");
     // Warna sorotan mengikuti Google Cloud Console: #DBEDFC (light) / #2A3F5E (dark).
     expect(aktif.className).toContain("bg-[#DBEDFC]");
     expect(aktif.className).toContain("dark:bg-[#2A3F5E]");

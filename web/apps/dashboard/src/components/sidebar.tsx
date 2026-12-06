@@ -135,7 +135,7 @@ export function Sidebar({ terbuka }: { terbuka: boolean }) {
           <p className="text-xs leading-tight text-muted dark:text-[#c9d1d9]">{t("nav.ruangKerja")}</p>
         </div>
       </div>
-      <nav aria-label={t("nav.navigasiUtama")} className="flex flex-1 flex-col gap-0.5 py-4">
+      <nav aria-label={t("nav.navigasiUtama")} className="flex flex-1 flex-col gap-0.5 px-3 py-4">
         {menu.map(({ href, kunci, icon: Icon }) => {
           const active = isActiveHref(pathname, href);
           return (
@@ -143,12 +143,15 @@ export function Sidebar({ terbuka }: { terbuka: boolean }) {
               key={href}
               href={href}
               aria-current={active ? "page" : undefined}
-              /* Sorotan mentok: tanpa margin samping dan tanpa sudut, seperti menu
-                 Google Cloud Console. px-6 menyelaraskan ikon dengan blok logo. */
-              className={`flex h-10 items-center gap-3 text-sm transition-colors ${
+              /* Sorotan berbentuk kapsul membulat (8px) yang berhenti 12px dari
+                 tepi panel, seperti menu portal Azure: bukan bidang mentok tepi.
+                 nav px-3 + baris px-3 = 24px, jadi ikon tetap sejajar dengan
+                 blok logo (px-6) dan dengan baris lain. Tanpa strip aksen kiri:
+                 pembeda menu aktif cukup bidang berwarna + teks lebih tebal. */
+              className={`flex h-10 items-center gap-3 rounded-lg px-3 text-sm transition-colors ${
                 active
-                  ? "border-l-4 border-l-[#2E406B] bg-[#DBEDFC] pl-5 pr-6 font-medium text-[#2E406B] dark:border-l-[#DDE0E5] dark:bg-[#2A3F5E] dark:text-[#DDE0E5]"
-                  : "border-l-4 border-l-transparent px-6 text-[#2E406B] hover:bg-[#DBEDFC] hover:text-[#3C4657] dark:text-[#DDE0E5] dark:hover:bg-[#2A3F5E] dark:hover:text-white"
+                  ? "bg-[#DBEDFC] font-medium text-[#2E406B] dark:bg-[#2A3F5E] dark:text-[#DDE0E5]"
+                  : "text-[#2E406B] hover:bg-[#DBEDFC] hover:text-[#3C4657] dark:text-[#DDE0E5] dark:hover:bg-[#2A3F5E] dark:hover:text-white"
               }`}
             >
               <Icon className="h-4 w-4" aria-hidden="true" />

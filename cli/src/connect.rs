@@ -282,8 +282,8 @@ fn pesan_push_gagal(git_url: &str, branch: &str, keluaran: &str) -> String {
     let ringkas = keluaran
         .lines()
         .map(str::trim)
-        .filter(|baris| !baris.is_empty())
-        .next_back()
+        .rev()
+        .find(|baris| !baris.is_empty())
         .unwrap_or("git push gagal tanpa pesan");
     format!("Push ke {repo} (branch {branch}) gagal: {ringkas}")
 }

@@ -82,14 +82,20 @@ describe("NavBawah", () => {
     expect(bar.className).toContain("border-gray-200");
   });
 
-  it("mewarnai menu non-aktif #545F72 dan membiarkan menu aktif tetap hijau", () => {
+  it("mewarnai menu aktif dan non-aktif dengan palet sidebar", () => {
     nav.pathname = "/pipeline";
     render(<NavBawah />);
 
     const aktif = screen.getByRole("link", { name: "Pipeline" });
-    expect(aktif.className).toContain("text-green-700");
-    // Bar bawah memakai chrome yang sama; penandanya juga harus green-100.
-    expect(aktif.className).toContain("bg-green-100");
+    // Teks aktif memakai warna teks sidebar, bukan hijau: penandanya sorotan
+    // penuh, sama seperti menu desktop.
+    expect(aktif.className).toContain("text-[#545F72]");
+    expect(aktif.className).not.toContain("text-green-700");
+    // Bar bawah memakai palet yang sama dengan sidebar (gaya Google Cloud):
+    // sorotan #DBEDFC / #2A3F5E, bukan hijau pastel.
+    expect(aktif.className).toContain("bg-[#DBEDFC]");
+    expect(aktif.className).toContain("dark:bg-[#2A3F5E]");
+    expect(aktif.className).not.toContain("bg-green-100");
     expect(aktif.className).not.toContain("bg-green-50");
 
     const nonAktif = screen.getByRole("link", { name: "Keamanan" });
@@ -97,7 +103,7 @@ describe("NavBawah", () => {
     expect(nonAktif.className).not.toContain("text-muted");
   });
 
-  it("mendukung palet dark mode #282c32, border #50638b, dan teks #ffffff", () => {
+  it("mendukung palet dark mode #282c32, border #50638b, dan teks #9CA6B2", () => {
     nav.pathname = "/pipeline";
     render(<NavBawah />);
     const bar = screen.getByRole("navigation", { name: "Navigasi bawah" });
@@ -105,6 +111,6 @@ describe("NavBawah", () => {
     expect(bar.className).toContain("dark:border-[#50638b]");
 
     const nonAktif = screen.getByRole("link", { name: "Keamanan" });
-    expect(nonAktif.className).toContain("dark:text-white");
+    expect(nonAktif.className).toContain("dark:text-[#9CA6B2]");
   });
 });

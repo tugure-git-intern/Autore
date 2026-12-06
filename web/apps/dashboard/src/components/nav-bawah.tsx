@@ -52,8 +52,8 @@ export function NavBawah() {
               aria-current={active ? "page" : undefined}
               className={`flex min-h-11 flex-col items-center justify-center gap-0.5 py-2 text-xs ${
                 active
-                  ? "bg-green-100 font-medium text-green-700 dark:bg-green-950/60 dark:text-green-300"
-                  : "text-[#545F72] dark:text-white"
+                  ? "bg-[#DBEDFC] font-medium text-[#545F72] dark:bg-[#2A3F5E] dark:text-[#9CA6B2]"
+                  : "text-[#545F72] dark:text-[#9CA6B2]"
               }`}
             >
               <Icon className="h-5 w-5" aria-hidden="true" />

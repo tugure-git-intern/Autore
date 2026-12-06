@@ -78,6 +78,28 @@ A message like `port N sedang dipakai container lain: X` means the port is
 actually held by a container the ledger does not know — stop or rename container
 `X` first.
 
+## `autore update` fails with 403 from the GitHub API
+
+GitHub allows 60 unauthenticated API requests per hour **per IP address**. An office
+usually shares one public IP, so a few `autore update` runs by a few people can
+exhaust the quota for everyone:
+
+```text
+ERROR: Gagal menghubungi GitHub Releases (...): curl: (22) ... 403
+```
+
+The updater now falls back to reading the latest tag from the
+`github.com/<repo>/releases/latest` redirect, which does not consume API quota, so
+updates keep working when the quota is gone. To raise the limit from 60 to 5,000
+requests per hour, export a token:
+
+```bash
+export GITHUB_TOKEN="$(gh auth token)"   # or set GH_TOKEN
+```
+
+Put that line in `~/.bashrc` to make it permanent. Only the API path uses the token;
+the downloaded binary is still verified against `SHA256SUMS`.
+
 ## `autore update` fails with 404 on `SHA256SUMS`
 
 The release exists but one of its assets is missing, so the updater has nothing to

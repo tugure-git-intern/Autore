@@ -80,6 +80,28 @@ Pesan `port N sedang dipakai container lain: X` berarti port itu benar-benar
 dipegang container yang tidak dikenal ledger — hentikan/rename container `X`
 lebih dulu.
 
+## `autore update` gagal 403 dari GitHub API
+
+GitHub memberi 60 permintaan API tanpa token per jam **per alamat IP**. Satu kantor
+biasanya berbagi satu IP publik, jadi beberapa kali `autore update` oleh beberapa
+orang sudah cukup menghabiskan kuota untuk semua:
+
+```text
+ERROR: Gagal menghubungi GitHub Releases (...): curl: (22) ... 403
+```
+
+Sekarang updater punya jalur cadangan: tag terbaru dibaca dari pengalihan
+`github.com/<repo>/releases/latest`, yang tidak memakai kuota API, sehingga update
+tetap jalan walau kuota habis. Untuk menaikkan batas dari 60 menjadi 5.000
+permintaan per jam, setel token:
+
+```bash
+export GITHUB_TOKEN="$(gh auth token)"   # atau GH_TOKEN
+```
+
+Taruh baris itu di `~/.bashrc` supaya permanen. Token hanya dipakai jalur API;
+biner yang diunduh tetap diverifikasi terhadap `SHA256SUMS`.
+
 ## `autore update` gagal 404 pada `SHA256SUMS`
 
 Rilisnya ada, tapi salah satu asetnya hilang, jadi updater tidak punya pembanding

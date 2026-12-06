@@ -143,10 +143,10 @@ export function Sidebar({ terbuka }: { terbuka: boolean }) {
               aria-current={active ? "page" : undefined}
               /* Sorotan mentok: tanpa margin samping dan tanpa sudut, seperti menu
                  Google Cloud Console. px-6 menyelaraskan ikon dengan blok logo. */
-              className={`flex h-10 items-center gap-3 px-6 text-sm transition-colors ${
+              className={`flex h-10 items-center gap-3 text-sm transition-colors ${
                 active
-                  ? "bg-[#DBEDFC] font-medium text-[#545F72] dark:bg-[#2A3F5E] dark:text-[#9CA6B2]"
-                  : "text-[#545F72] hover:bg-[#DBEDFC] hover:text-[#3C4657] dark:text-[#9CA6B2] dark:hover:bg-[#2A3F5E] dark:hover:text-white"
+                  ? "border-l-4 border-l-[#545F72] bg-[#DBEDFC] pl-5 pr-6 font-medium text-[#545F72] dark:border-l-[#9CA6B2] dark:bg-[#2A3F5E] dark:text-[#9CA6B2]"
+                  : "border-l-4 border-l-transparent px-6 text-[#545F72] hover:bg-[#DBEDFC] hover:text-[#3C4657] dark:text-[#9CA6B2] dark:hover:bg-[#2A3F5E] dark:hover:text-white"
               }`}
             >
               <Icon className="h-4 w-4" aria-hidden="true" />

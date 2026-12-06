@@ -281,7 +281,12 @@ describe("Sidebar", () => {
     expect(aktif.className).toContain("dark:text-[#9CA6B2]");
     // Sorotan mentok: tanpa sudut membulat dan tanpa padding samping di nav.
     expect(aktif.className).not.toContain("rounded-md");
-    expect(aktif.className).toContain("px-6");
+    // Strip aksen di tepi kiri sorotan; border 4px + pl-5 = 24px, jadi ikon
+    // tetap sejajar dengan baris lain dan dengan blok logo.
+    expect(aktif.className).toContain("border-l-4");
+    expect(aktif.className).toContain("border-l-[#545F72]");
+    expect(aktif.className).toContain("dark:border-l-[#9CA6B2]");
+    expect(aktif.className).toContain("pl-5");
     // Warna sorotan mengikuti Google Cloud Console: #DBEDFC (light) / #2A3F5E (dark).
     expect(aktif.className).toContain("bg-[#DBEDFC]");
     expect(aktif.className).toContain("dark:bg-[#2A3F5E]");

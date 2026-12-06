@@ -134,14 +134,21 @@ describe("Sidebar", () => {
     expect(screen.getByTestId("sidebar-brand").className).not.toContain("border");
   });
 
-  it("insets active and inactive nav pills identically", () => {
+  it("menjaga ikon nav rata pada satu garis meski baris aktif punya strip aksen", () => {
     renderSidebar();
     const aside = screen.getByRole("complementary");
     const links = within(aside).getAllByRole("link");
 
     for (const link of links) {
-      expect(link).toHaveClass("px-6", "items-center", "gap-3");
+      expect(link).toHaveClass("items-center", "gap-3");
       expect(link.className).not.toMatch(/-m[lrxt]/);
+      // Baris aktif: border-l-4 + pl-5 = 24px. Baris lain: px-6 = 24px.
+      // Jadi tepi kiri ikon tetap sejajar walau strip aksen memakan ruang.
+      if (link.className.includes("border-l-[#545F72]")) {
+        expect(link).toHaveClass("border-l-4", "pl-5");
+      } else {
+        expect(link).toHaveClass("border-l-4", "border-l-transparent", "px-6");
+      }
     }
   });
 });

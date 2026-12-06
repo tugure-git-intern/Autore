@@ -120,7 +120,7 @@ describe("Sidebar", () => {
     // Menu aktif memakai sorotan #DBEDFC (pola Google Cloud Console) dengan teks
     // hijau PRD yang tetap terbaca di latar chrome #F0F5FE.
     const active = screen.getByRole("link", { name: "Dashboard" });
-    expect(active).toHaveClass("bg-[#DBEDFC]", "text-green-700");
+    expect(active).toHaveClass("bg-[#DBEDFC]", "text-green-800");
     expect(active).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("link", { name: "Daftar Aplikasi" })).not.toHaveClass("bg-[#DBEDFC]");
     expect(screen.getByRole("link", { name: "Pipeline & Log" })).not.toHaveClass("bg-[#DBEDFC]");

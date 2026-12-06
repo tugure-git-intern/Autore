@@ -275,9 +275,9 @@ describe("Sidebar", () => {
     renderSidebar();
 
     const aktif = screen.getByRole("link", { name: /pipeline/i });
-    expect(aktif.className).toContain("text-green-700");
-    // Latar sidebar kini chrome #F0F5FE; pil green-50 nyaris hilang di atasnya,
-    // jadi penanda menu aktif naik satu tingkat ke green-100.
+    // green-800, bukan green-700: di atas sorotan #DBEDFC kontrasnya 5,9:1,
+    // sedangkan green-700 hanya 4,2:1 (di bawah ambang WCAG AA 4,5:1).
+    expect(aktif.className).toContain("text-green-800");
     // Warna sorotan mengikuti Google Cloud Console: #DBEDFC (light) / #2A3F5E (dark).
     expect(aktif.className).toContain("bg-[#DBEDFC]");
     expect(aktif.className).toContain("dark:bg-[#2A3F5E]");

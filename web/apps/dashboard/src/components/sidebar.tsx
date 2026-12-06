@@ -143,7 +143,7 @@ export function Sidebar({ terbuka }: { terbuka: boolean }) {
               aria-current={active ? "page" : undefined}
               className={`flex h-10 items-center gap-3 rounded-md px-3 text-sm transition-colors ${
                 active
-                  ? "bg-[#DBEDFC] font-medium text-green-700 dark:bg-[#2A3F5E] dark:text-green-300"
+                  ? "bg-[#DBEDFC] font-medium text-green-800 dark:bg-[#2A3F5E] dark:text-green-300"
                   : "text-[#545F72] hover:bg-[#DBEDFC] hover:text-gray-900 dark:text-[#9CA6B2] dark:hover:bg-[#2A3F5E] dark:hover:text-white"
               }`}
             >

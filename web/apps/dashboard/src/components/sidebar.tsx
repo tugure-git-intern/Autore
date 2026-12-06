@@ -133,7 +133,7 @@ export function Sidebar({ terbuka }: { terbuka: boolean }) {
           <p className="text-xs leading-tight text-muted dark:text-[#c9d1d9]">{t("nav.ruangKerja")}</p>
         </div>
       </div>
-      <nav aria-label={t("nav.navigasiUtama")} className="flex flex-1 flex-col gap-0.5 px-3 py-4">
+      <nav aria-label={t("nav.navigasiUtama")} className="flex flex-1 flex-col gap-0.5 py-4">
         {menu.map(({ href, kunci, icon: Icon }) => {
           const active = isActiveHref(pathname, href);
           return (
@@ -141,10 +141,12 @@ export function Sidebar({ terbuka }: { terbuka: boolean }) {
               key={href}
               href={href}
               aria-current={active ? "page" : undefined}
-              className={`flex h-10 items-center gap-3 rounded-md px-3 text-sm transition-colors ${
+              /* Sorotan mentok: tanpa margin samping dan tanpa sudut, seperti menu
+                 Google Cloud Console. px-6 menyelaraskan ikon dengan blok logo. */
+              className={`flex h-10 items-center gap-3 px-6 text-sm transition-colors ${
                 active
-                  ? "bg-[#DBEDFC] font-medium text-green-800 dark:bg-[#2A3F5E] dark:text-green-300"
-                  : "text-[#545F72] hover:bg-[#DBEDFC] hover:text-gray-900 dark:text-[#9CA6B2] dark:hover:bg-[#2A3F5E] dark:hover:text-white"
+                  ? "bg-[#DBEDFC] font-medium text-[#545F72] dark:bg-[#2A3F5E] dark:text-[#9CA6B2]"
+                  : "text-[#545F72] hover:bg-[#DBEDFC] hover:text-[#3C4657] dark:text-[#9CA6B2] dark:hover:bg-[#2A3F5E] dark:hover:text-white"
               }`}
             >
               <Icon className="h-4 w-4" aria-hidden="true" />

@@ -275,9 +275,13 @@ describe("Sidebar", () => {
     renderSidebar();
 
     const aktif = screen.getByRole("link", { name: /pipeline/i });
-    // green-800, bukan green-700: di atas sorotan #DBEDFC kontrasnya 5,9:1,
-    // sedangkan green-700 hanya 4,2:1 (di bawah ambang WCAG AA 4,5:1).
-    expect(aktif.className).toContain("text-green-800");
+    // Teks item aktif memakai warna teks sidebar (#545F72 / #9CA6B2), bukan hijau:
+    // sorotan penuh sudah jadi penanda, sama seperti menu Google Cloud Console.
+    expect(aktif.className).toContain("text-[#545F72]");
+    expect(aktif.className).toContain("dark:text-[#9CA6B2]");
+    // Sorotan mentok: tanpa sudut membulat dan tanpa padding samping di nav.
+    expect(aktif.className).not.toContain("rounded-md");
+    expect(aktif.className).toContain("px-6");
     // Warna sorotan mengikuti Google Cloud Console: #DBEDFC (light) / #2A3F5E (dark).
     expect(aktif.className).toContain("bg-[#DBEDFC]");
     expect(aktif.className).toContain("dark:bg-[#2A3F5E]");

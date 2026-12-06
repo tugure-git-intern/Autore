@@ -73,15 +73,18 @@ pub(crate) fn jalankan(args: DevArgs) -> i32 {
     };
 
     let interrupted = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-    if let Err(error) =
-        signal_hook::flag::register(signal_hook::consts::SIGINT, interrupted.clone())
-    {
-        eprintln!(
-            "{} tidak bisa menangani Ctrl+C: {error}",
-            "ERROR:".red().bold()
-        );
-        return 1;
-    }
+    // SigId WAJIB disimpan sampai program selesai: signal-hook mencabut handler
+    // begitu SigId dibuang. Kalau dicabut, SIGINT tetap "tertangkap" (proses
+    // tidak mati) tetapi flag tidak pernah terisi — akibatnya Compose berhenti
+    // dengan kode 0 dan `autore dev` mengira pemantau mati sendiri, lalu
+    // menyalakan ulang aplikasi padahal pengguna baru menekan Ctrl+C.
+    let _penjaga_sigint = match pasang_penjaga_sigint(interrupted.clone()) {
+        Ok(penjaga) => penjaga,
+        Err(error) => {
+            eprintln!("{} {error}", "ERROR:".red().bold());
+            return 1;
+        }
+    };
     match run_compose_watch_with(
         &dir,
         ComposeWatchOptions {
@@ -599,6 +602,8 @@ const PROJECT_PREFIX: &str = "autore-dev-";
 /// Batas tunggu pemeriksaan pintu kesehatan di `autore dev`. Container butuh
 /// waktu boot (Java paling lama), tapi developer tidak boleh menunggu lama.
 pub(crate) const BATAS_HEALTH_DEV: Duration = Duration::from_secs(30);
+/// Batas tunggu Compose berhenti sendiri setelah Ctrl+C sebelum dimatikan paksa.
+const BATAS_HENTI_SIGINT: Duration = Duration::from_secs(15);
 pub(crate) const JEDA_HEALTH_DEV: Duration = Duration::from_secs(1);
 
 /// Hasil pemeriksaan pintu kesehatan.
@@ -1142,6 +1147,17 @@ fn ringkasan_keluar(
     ))
 }
 
+/// Pasang penjaga Ctrl+C yang mengisi `interrupted` saat SIGINT datang.
+///
+/// Pemanggil harus menyimpan `SigId` yang dikembalikan; membuangnya mencabut
+/// handler sehingga Ctrl+C tidak pernah sampai ke flag.
+fn pasang_penjaga_sigint(
+    interrupted: std::sync::Arc<std::sync::atomic::AtomicBool>,
+) -> Result<signal_hook::SigId, String> {
+    signal_hook::flag::register(signal_hook::consts::SIGINT, interrupted)
+        .map_err(|error| format!("tidak bisa menangani Ctrl+C: {error}"))
+}
+
 fn run_compose_watch_child(
     args: &[OsString],
     project_dir: &Path,
@@ -1159,8 +1175,22 @@ fn run_compose_watch_child(
             }
             Ok(Some(status)) => return Ok(ComposeRunResult::Exited(status.code().unwrap_or(1))),
             Ok(None) if interrupted.swap(false, Ordering::SeqCst) => {
-                let _ = child.kill();
-                let _ = child.wait();
+                // Compose juga menerima SIGINT dari terminal dan berhenti sendiri
+                // dengan rapi; beri waktu, jangan langsung SIGKILL. Batas waktu
+                // menjaga Ctrl+C tidak menggantung bila Compose tersendat.
+                let batas = std::time::Instant::now() + BATAS_HENTI_SIGINT;
+                loop {
+                    match child.try_wait() {
+                        Ok(Some(_)) => break,
+                        Ok(None) if std::time::Instant::now() >= batas => {
+                            let _ = child.kill();
+                            let _ = child.wait();
+                            break;
+                        }
+                        Ok(None) => std::thread::sleep(std::time::Duration::from_millis(50)),
+                        Err(_) => break,
+                    }
+                }
                 return Ok(ComposeRunResult::Interrupted);
             }
             Ok(None) => std::thread::sleep(std::time::Duration::from_millis(50)),
@@ -1191,6 +1221,26 @@ fn tulis_pipeline_kurang(dir: &Path, cfg: &InitConfig) -> Result<Vec<PathBuf>, S
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn penjaga_sigint_mengisi_flag_selama_sigid_disimpan() {
+        let interrupted = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let penjaga = pasang_penjaga_sigint(interrupted.clone()).unwrap();
+        signal_hook::low_level::raise(signal_hook::consts::SIGINT).unwrap();
+        for _ in 0..100 {
+            if interrupted.load(Ordering::SeqCst) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(
+            interrupted.load(Ordering::SeqCst),
+            "SIGINT harus mengisi flag; kalau gagal, SigId kemungkinan dibuang"
+        );
+        // `penjaga` sengaja tetap hidup sampai akhir tes: kalau dibuang lebih
+        // awal, handler dicabut dan flag tidak akan terisi.
+        let _ = &penjaga;
+    }
 
     #[test]
     fn compose_watch_lifecycle_orders_setup_and_uses_unique_project_without_named_removal() {

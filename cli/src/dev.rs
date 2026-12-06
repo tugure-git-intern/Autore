@@ -1157,9 +1157,9 @@ struct PenjagaSinyal {
 
 /// Pasang penjaga yang mengisi `interrupted` saat pengguna minta berhenti.
 ///
-/// Selain SIGINT, di Unix SIGTERM dan SIGHUP ikut ditangani: Compose kini
-/// berada di grup proses sendiri, jadi tanpa ini menutup terminal atau
-/// `kill` ke Autore akan meninggalkan Compose beserta container-nya hidup.
+/// Selain SIGINT, di Unix SIGTERM dan SIGHUP ikut ditangani supaya menutup
+/// terminal atau `kill` ke Autore tetap membersihkan project Compose, bukan
+/// meninggalkan container hidup tanpa pemilik.
 fn pasang_penjaga_sigint(
     interrupted: std::sync::Arc<std::sync::atomic::AtomicBool>,
 ) -> Result<PenjagaSinyal, String> {
@@ -1189,20 +1189,22 @@ fn run_compose_watch_child(
     project_dir: &Path,
     interrupted: &std::sync::Arc<std::sync::atomic::AtomicBool>,
 ) -> Result<ComposeRunResult, String> {
+    // Compose sengaja TIDAK dipisah ke grup proses sendiri: di terminal nyata ia
+    // jadi proses latar, lalu kernel menghentikannya (status `T`) begitu ia
+    // menyentuh terminal — container berhenti di tahap Created dan aplikasi
+    // tidak pernah jalan. Jadi Autore dan Compose tetap berbagi grup proses
+    // terminal; Autore hanya membaca sinyalnya lewat penjaga di bawah.
     let mut command = compose_command(OsStr::new("docker"), args, Some(project_dir));
-    // Ctrl+C harus sampai ke Autore saja, tidak juga ke Compose.
+    // Compose tidak boleh memegang terminal.
     //
-    // Dulu Autore dan `docker compose` berbagi grup proses terminal, jadi satu
-    // Ctrl+C mengenai keduanya. Compose kerap selesai lebih dulu dengan kode 0;
-    // Autore lalu menyimpulkan pemantau mati sendiri dan menyalakan ulang
-    // aplikasi, sehingga Ctrl+C terasa tidak berhenti dan pengguna harus
-    // menekannya dua kali. Dengan grup proses sendiri, Compose hanya berhenti
-    // saat Autore meneruskan sinyalnya secara sadar.
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt;
-        command.process_group(0);
-    }
+    // Kalau stdin-nya tty, Compose mengaktifkan mode raw untuk menangani tombol
+    // pintas; akibatnya Ctrl+C dibaca sebagai byte oleh Compose dan tidak pernah
+    // menjadi sinyal ke Autore. Autore lalu melihat Compose selesai dengan kode 0,
+    // menyimpulkan pemantau mati sendiri, dan menyalakan ulang aplikasi — itulah
+    // sebabnya Ctrl+C harus ditekan dua kali. Dengan stdin dialihkan ke /dev/null,
+    // mode raw tidak aktif, Ctrl+C tetap menjadi SIGINT, dan Autore yang memutuskan
+    // berhenti.
+    command.stdin(std::process::Stdio::null());
     let mut child = command
         .spawn()
         .map_err(|error| format!("docker compose failed to start: {error}"))?;
@@ -1215,16 +1217,15 @@ fn run_compose_watch_child(
             }
             Ok(Some(status)) => return Ok(ComposeRunResult::Exited(status.code().unwrap_or(1))),
             Ok(None) if interrupted.swap(false, Ordering::SeqCst) => {
-                // Compose tidak lagi menerima Ctrl+C langsung dari terminal; Autore
-                // yang meneruskannya supaya berhenti rapi. Batas waktu menjaga
-                // Ctrl+C tidak menggantung bila Compose tersendat.
-                kirim_sigint_ke_compose(&child);
+                // Compose juga menerima SIGINT dari terminal dan berhenti sendiri
+                // dengan rapi; beri waktu, jangan langsung SIGKILL. Batas waktu
+                // menjaga Ctrl+C tidak menggantung bila Compose tersendat.
                 let batas = std::time::Instant::now() + BATAS_HENTI_SIGINT;
                 loop {
                     match child.try_wait() {
                         Ok(Some(_)) => break,
                         Ok(None) if std::time::Instant::now() >= batas => {
-                            matikan_paksa_compose(&mut child);
+                            let _ = child.kill();
                             let _ = child.wait();
                             break;
                         }
@@ -1238,39 +1239,6 @@ fn run_compose_watch_child(
             Err(error) => return Err(format!("failed waiting for docker compose: {error}")),
         }
     }
-}
-
-/// Teruskan Ctrl+C ke seluruh grup proses Compose.
-///
-/// Anak dibuat sebagai pemimpin grup (`process_group(0)`), jadi pgid-nya sama
-/// dengan pid-nya dan `kill(-pid, ...)` menjangkau Compose beserta proses
-/// turunannya. Tanpa ini Compose tidak pernah tahu pengguna minta berhenti.
-#[cfg(unix)]
-fn kirim_sigint_ke_compose(child: &std::process::Child) {
-    let pgid = child.id() as libc::pid_t;
-    // SAFETY: `kill` dengan pgid negatif hanya mengirim sinyal ke grup proses
-    // milik Compose yang kita buat sendiri; tidak menyentuh proses lain.
-    unsafe {
-        libc::kill(-pgid, libc::SIGINT);
-    }
-}
-
-#[cfg(not(unix))]
-fn kirim_sigint_ke_compose(_child: &std::process::Child) {}
-
-/// Matikan paksa grup proses Compose bila ia tidak mau berhenti.
-#[cfg(unix)]
-fn matikan_paksa_compose(child: &mut std::process::Child) {
-    let pgid = child.id() as libc::pid_t;
-    // SAFETY: sama seperti di atas, sasaran hanya grup proses Compose.
-    unsafe {
-        libc::kill(-pgid, libc::SIGKILL);
-    }
-}
-
-#[cfg(not(unix))]
-fn matikan_paksa_compose(child: &mut std::process::Child) {
-    let _ = child.kill();
 }
 
 /// `Jenkinsfile` tidak dibuat di sini — `connect`/`deploy` yang menambahkannya
@@ -1563,41 +1531,6 @@ mod tests {
             "Ctrl+C pada putaran pertama hanya boleh `up` lalu `down`: {calls:?}"
         );
         assert_eq!(calls[1][7], "down", "sisa project tetap dibersihkan");
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn kirim_sigint_ke_compose_menghentikan_seluruh_grup_proses() {
-        use std::os::unix::process::CommandExt;
-        let mut command = std::process::Command::new("sleep");
-        command.arg("30");
-        command.process_group(0);
-        let mut child = command.spawn().expect("sleep harus bisa dijalankan");
-
-        kirim_sigint_ke_compose(&child);
-        let status = child.wait().expect("tunggu sleep");
-        assert!(
-            !status.success(),
-            "grup proses Compose harus berhenti karena sinyal, bukan selesai normal"
-        );
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn matikan_paksa_compose_membunuh_grup_proses_yang_masih_hidup() {
-        use std::os::unix::process::CommandExt;
-        let mut command = std::process::Command::new("sleep");
-        command.arg("30");
-        command.process_group(0);
-        let mut child = command.spawn().expect("sleep harus bisa dijalankan");
-        std::thread::sleep(std::time::Duration::from_millis(200));
-
-        matikan_paksa_compose(&mut child);
-        let status = child.wait().expect("tunggu sleep");
-        assert!(
-            !status.success(),
-            "SIGKILL ke grup proses harus mengakhiri Compose yang tersendat"
-        );
     }
 
     #[test]

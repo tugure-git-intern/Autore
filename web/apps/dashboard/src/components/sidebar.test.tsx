@@ -278,23 +278,28 @@ describe("Sidebar", () => {
     expect(aktif.className).toContain("text-green-700");
     // Latar sidebar kini chrome #F0F5FE; pil green-50 nyaris hilang di atasnya,
     // jadi penanda menu aktif naik satu tingkat ke green-100.
-    expect(aktif.className).toContain("bg-green-100");
-    expect(aktif.className).not.toContain("bg-green-50");
+    // Warna sorotan mengikuti Google Cloud Console: #DBEDFC (light) / #2A3F5E (dark).
+    expect(aktif.className).toContain("bg-[#DBEDFC]");
+    expect(aktif.className).toContain("dark:bg-[#2A3F5E]");
+    expect(aktif.className).not.toContain("bg-green-100");
 
     const nonAktif = screen.getByRole("link", { name: /daftar aplikasi/i });
     expect(nonAktif.className).toContain("text-[#545F72]");
     expect(nonAktif.className).not.toContain("text-muted");
   });
 
-  it("mendukung palet dark mode #282c32 untuk latar sidebar dan #ffffff untuk teks non-aktif", () => {
+  it("mendukung palet dark mode #282c32 untuk latar sidebar dan #9CA6B2 untuk teks non-aktif", () => {
     const { container } = renderSidebar();
     const aside = container.querySelector("aside") as HTMLElement;
     expect(aside.className).toContain("bg-[#F0F5FE]");
     expect(aside.className).toContain("dark:bg-[#282c32]");
 
+    // Teks non-aktif memakai #9CA6B2 (abu kebiruan) seperti menu Google Cloud
+    // Console, bukan putih penuh, supaya sorotan #2A3F5E tetap terbaca sebagai
+    // satu-satunya elemen terang.
     const nonAktif = screen.getByRole("link", { name: /daftar aplikasi/i });
-    expect(nonAktif.className).toContain("dark:text-white");
-    expect(nonAktif.className).toContain("dark:hover:bg-[#353b43]");
+    expect(nonAktif.className).toContain("dark:text-[#9CA6B2]");
+    expect(nonAktif.className).toContain("dark:hover:bg-[#2A3F5E]");
   });
 
   it("menjaga bentuk footer status di pojok bawah", () => {

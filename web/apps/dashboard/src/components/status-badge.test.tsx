@@ -117,12 +117,13 @@ describe("Sidebar", () => {
     const hrefs = screen.getAllByRole("link").map((link) => link.getAttribute("href"));
     expect(hrefs).toEqual(["/", "/applications", "/pipeline", "/security", "/audit"]);
 
-    // Menu aktif memakai hijau pastel yang tetap terbaca di latar chrome #F0F5FE.
+    // Menu aktif memakai sorotan #DBEDFC (pola Google Cloud Console) dengan teks
+    // hijau PRD yang tetap terbaca di latar chrome #F0F5FE.
     const active = screen.getByRole("link", { name: "Dashboard" });
-    expect(active).toHaveClass("bg-green-100", "text-green-700");
+    expect(active).toHaveClass("bg-[#DBEDFC]", "text-green-700");
     expect(active).toHaveAttribute("aria-current", "page");
-    expect(screen.getByRole("link", { name: "Daftar Aplikasi" })).not.toHaveClass("bg-green-100");
-    expect(screen.getByRole("link", { name: "Pipeline & Log" })).not.toHaveClass("bg-green-100");
+    expect(screen.getByRole("link", { name: "Daftar Aplikasi" })).not.toHaveClass("bg-[#DBEDFC]");
+    expect(screen.getByRole("link", { name: "Pipeline & Log" })).not.toHaveClass("bg-[#DBEDFC]");
 
     expect(screen.queryByText(/buat aplikasi|tambah aplikasi|aplikasi baru/i)).toBeNull();
   });

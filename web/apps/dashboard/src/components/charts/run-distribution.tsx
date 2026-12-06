@@ -35,7 +35,7 @@ export function RunDistribution({ totals }: { totals: RunTotals }) {
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
           <span
             data-testid="donut-total"
-            className="text-2xl font-semibold text-gray-900 dark:text-white"
+            className="text-2xl font-semibold text-gray-900 dark:text-[#DDE0E5]"
           >
             {total}
           </span>
@@ -46,7 +46,7 @@ export function RunDistribution({ totals }: { totals: RunTotals }) {
       <ul className="mt-4 space-y-1 text-sm">
         {irisan.map((bagian) => (
           <li key={bagian.key} className="flex items-center justify-between">
-            <span className="flex items-center gap-2 text-gray-600 dark:text-white">
+            <span className="flex items-center gap-2 text-gray-600 dark:text-[#DDE0E5]">
               <span
                 className="h-2 w-2 rounded-full"
                 style={{ backgroundColor: bagian.fill }}
@@ -54,7 +54,7 @@ export function RunDistribution({ totals }: { totals: RunTotals }) {
               />
               {bagian.name}
             </span>
-            <span className="font-medium text-gray-900 dark:text-white">{bagian.value}</span>
+            <span className="font-medium text-gray-900 dark:text-[#DDE0E5]">{bagian.value}</span>
           </li>
         ))}
       </ul>

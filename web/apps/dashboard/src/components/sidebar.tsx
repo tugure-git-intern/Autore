@@ -131,7 +131,7 @@ export function Sidebar({ terbuka }: { terbuka: boolean }) {
           className="h-10 w-auto shrink-0 object-contain"
         />
         <div className="min-w-0">
-          <p className="text-sm font-semibold tracking-tight text-ink dark:text-white">Autore</p>
+          <p className="text-sm font-semibold tracking-tight text-ink dark:text-[#DDE0E5]">Autore</p>
           <p className="text-xs leading-tight text-muted dark:text-[#c9d1d9]">{t("nav.ruangKerja")}</p>
         </div>
       </div>
@@ -147,8 +147,8 @@ export function Sidebar({ terbuka }: { terbuka: boolean }) {
                  Google Cloud Console. px-6 menyelaraskan ikon dengan blok logo. */
               className={`flex h-10 items-center gap-3 text-sm transition-colors ${
                 active
-                  ? "border-l-4 border-l-[#545F72] bg-[#DBEDFC] pl-5 pr-6 font-medium text-[#545F72] dark:border-l-[#9CA6B2] dark:bg-[#2A3F5E] dark:text-[#9CA6B2]"
-                  : "border-l-4 border-l-transparent px-6 text-[#545F72] hover:bg-[#DBEDFC] hover:text-[#3C4657] dark:text-[#9CA6B2] dark:hover:bg-[#2A3F5E] dark:hover:text-white"
+                  ? "border-l-4 border-l-[#2E406B] bg-[#DBEDFC] pl-5 pr-6 font-medium text-[#2E406B] dark:border-l-[#DDE0E5] dark:bg-[#2A3F5E] dark:text-[#DDE0E5]"
+                  : "border-l-4 border-l-transparent px-6 text-[#2E406B] hover:bg-[#DBEDFC] hover:text-[#3C4657] dark:text-[#DDE0E5] dark:hover:bg-[#2A3F5E] dark:hover:text-white"
               }`}
             >
               <Icon className="h-4 w-4" aria-hidden="true" />
@@ -170,7 +170,7 @@ export function Sidebar({ terbuka }: { terbuka: boolean }) {
             data-tone={tone}
             className={`h-2.5 w-2.5 rounded-full ${KELAS_TITIK[tone]}${pulse ? " animate-pulse" : ""}`}
           />
-          <span className="text-sm font-medium text-gray-900 dark:text-white">{t(label)}</span>
+          <span className="text-sm font-medium text-gray-900 dark:text-[#DDE0E5]">{t(label)}</span>
         </div>
         <span
           data-testid="versi-cli"

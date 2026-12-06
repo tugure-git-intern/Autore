@@ -21,9 +21,9 @@ export function RepositoryHealthCard({ health }: { health: RepositoryHealth }) {
         >
           <ShieldCheck className="h-4 w-4" aria-hidden="true" />
         </span>
-        <p className="text-sm text-muted dark:text-white">{t("beranda.kesehatanRepo")}</p>
+        <p className="text-sm text-muted dark:text-[#DDE0E5]">{t("beranda.kesehatanRepo")}</p>
       </div>
-      <p className="mt-3 whitespace-nowrap text-xl font-semibold tabular-nums tracking-tight text-ink dark:text-white">
+      <p className="mt-3 whitespace-nowrap text-xl font-semibold tabular-nums tracking-tight text-ink dark:text-[#DDE0E5]">
         <AnimatedNumber value={health.score_percent} format={(n) => `${n}%`} />
       </p>
       <p className="mt-1 text-xs text-muted dark:text-[#c9d1d9]">

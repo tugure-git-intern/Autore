@@ -25,7 +25,7 @@ export function QualityRadar({ score }: { score: Score }) {
   const sumbu = toRadar(score, bahasa);
 
   if (sumbu.length === 0) {
-    return <p className="text-sm text-gray-500 dark:text-white">{t("keamanan.radarKosong")}</p>;
+    return <p className="text-sm text-gray-500 dark:text-[#DDE0E5]">{t("keamanan.radarKosong")}</p>;
   }
 
   return (

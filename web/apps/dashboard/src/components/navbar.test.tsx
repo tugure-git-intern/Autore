@@ -161,7 +161,7 @@ describe("Navbar", () => {
     return hasil;
   }
 
-  it("menampilkan tagline produk, Sync #545F72, dan pengguna yang masuk", () => {
+  it("menampilkan tagline produk, Sync #2E406B, dan pengguna yang masuk", () => {
     renderNavbar(USER);
 
     expect(screen.queryByRole("heading")).toBeNull();
@@ -171,7 +171,7 @@ describe("Navbar", () => {
     expect(screen.queryByTestId("connection-dot")).toBeNull();
     const syncBtn = screen.getByRole("button", { name: "Sinkronkan" });
     expect(syncBtn).toBeVisible();
-    expect(syncBtn.className).toContain("text-[#545F72]");
+    expect(syncBtn.className).toContain("text-[#2E406B]");
     expect(screen.getByAltText("tugure-git-intern")).toBeVisible();
     expect(screen.getByRole("button", { name: /keluar/i })).toBeVisible();
   });
@@ -197,7 +197,7 @@ describe("Navbar", () => {
     expect(container.querySelector("header")?.className).toContain("bg-[#F0F5FE]");
   });
 
-  it("menjaga topbar polos tanpa lengkungan, tetap #F0F5FE dengan teks #545F72", () => {
+  it("menjaga topbar polos tanpa lengkungan, tetap #F0F5FE dengan teks #2E406B", () => {
     const { container } = renderNavbar(USER);
 
     const header = container.querySelector("header") as HTMLElement;
@@ -211,8 +211,8 @@ describe("Navbar", () => {
 
     const banner = within(screen.getByRole("banner"));
     expect(banner.getByTestId("topbar-tagline")).toHaveTextContent("Automation Tugure");
-    expect(banner.getByRole("button", { name: "Sinkronkan" }).className).toContain("text-[#545F72]");
-    expect(banner.getByText("Alif").className).toContain("text-[#545F72]");
+    expect(banner.getByRole("button", { name: "Sinkronkan" }).className).toContain("text-[#2E406B]");
+    expect(banner.getByText("Alif").className).toContain("text-[#2E406B]");
   });
 
   it("tidak ada status yang menggantung di grup kiri", () => {

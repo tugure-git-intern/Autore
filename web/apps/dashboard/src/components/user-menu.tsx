@@ -25,7 +25,7 @@ export function UserMenu({ user }: { user: SessionUser }) {
 
   return (
     <details className="relative">
-      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-md px-1 text-[#545F72] hover:bg-white/60 dark:text-white dark:hover:bg-[#353b43]">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-md px-1 text-[#2E406B] hover:bg-white/60 dark:text-[#DDE0E5] dark:hover:bg-[#353b43]">
         {user.image ? (
           <img
             src={user.image}
@@ -37,14 +37,14 @@ export function UserMenu({ user }: { user: SessionUser }) {
         ) : (
           <span
             aria-hidden="true"
-            className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-gray-200 bg-white text-xs font-medium text-[#545F72] dark:border-[#50638b] dark:bg-[#353b43] dark:text-white"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-gray-200 bg-white text-xs font-medium text-[#2E406B] dark:border-[#50638b] dark:bg-[#353b43] dark:text-[#DDE0E5]"
           >
             {user.login.slice(0, 2).toUpperCase()}
           </span>
         )}
         {/* Nama pengguna disembunyikan di layar sempit: avatar + aria-label sudah
             cukup, dan topbar 64px harus muat bersama status + tombol Sync. */}
-        <span className="hidden text-xs font-medium text-[#545F72] dark:text-white sm:inline">{label}</span>
+        <span className="hidden text-xs font-medium text-[#2E406B] dark:text-[#DDE0E5] sm:inline">{label}</span>
         {/* Badge role: UI read-only saat token belum ber-role. Penegakan tetap di API. */}
         <span
           data-testid="badge-role"
@@ -60,7 +60,7 @@ export function UserMenu({ user }: { user: SessionUser }) {
         </p>
         <Button
           variant="ghost"
-          className="w-full justify-start dark:text-white dark:hover:bg-[#282c32]"
+          className="w-full justify-start dark:text-[#DDE0E5] dark:hover:bg-[#282c32]"
           onClick={() => void signOut({ callbackUrl: "/login" })}
         >
           <LogOut className="h-4 w-4" aria-hidden="true" />

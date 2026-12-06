@@ -28,7 +28,7 @@ export function RunTrends({ daily }: { daily: readonly DailyPoint[] }) {
 
   if (!adaBuild) {
     return (
-      <p className="text-sm text-gray-500 dark:text-white">{t("grafik.trenKosong")}</p>
+      <p className="text-sm text-gray-500 dark:text-[#DDE0E5]">{t("grafik.trenKosong")}</p>
     );
   }
 

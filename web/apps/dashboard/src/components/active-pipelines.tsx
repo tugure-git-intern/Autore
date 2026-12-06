@@ -53,10 +53,10 @@ export function ActivePipelines({
           <div className="mb-4 rounded-full bg-green-50 dark:bg-green-950/60 p-3">
             <CheckCircle2 className="h-12 w-12 text-green-500" aria-hidden="true" />
           </div>
-          <h3 className="text-lg font-semibold text-gray-900 dark:text-white">
+          <h3 className="text-lg font-semibold text-gray-900 dark:text-[#DDE0E5]">
             {t("aktif.kosongJudul")}
           </h3>
-          <p className="mx-auto mt-2 max-w-md text-sm text-gray-500 dark:text-white">
+          <p className="mx-auto mt-2 max-w-md text-sm text-gray-500 dark:text-[#DDE0E5]">
             {t("aktif.kosongIsi")}
           </p>
         </div>
@@ -68,13 +68,13 @@ export function ActivePipelines({
               <div key={`${p.app}-${p.number}`} data-testid="pipeline-card" className="min-w-0">
                 <Card className="relative flex h-full min-w-0 flex-col gap-2 overflow-hidden p-4">
                   <div className="flex min-w-0 items-center justify-between gap-2">
-                    <span className="truncate text-sm font-medium text-gray-900 dark:text-white">{p.app}</span>
+                    <span className="truncate text-sm font-medium text-gray-900 dark:text-[#DDE0E5]">{p.app}</span>
                     {p.number > 0 ? (
                       <span className="text-xs text-gray-500 dark:text-[#c9d1d9]">#{p.number}</span>
                     ) : null}
                   </div>
 
-                  <span className="inline-flex items-center gap-1 text-xs text-gray-600 dark:text-white">
+                  <span className="inline-flex items-center gap-1 text-xs text-gray-600 dark:text-[#DDE0E5]">
                     <GitBranch className="h-3.5 w-3.5" aria-hidden="true" />
                     {dash(p.branch)}
                   </span>
@@ -90,10 +90,10 @@ export function ActivePipelines({
 
                   {p.author ? (
                     <div className="flex min-w-0 items-center gap-2">
-                      <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gray-100 dark:bg-[#282c32] text-[10px] font-medium text-gray-600 dark:text-white">
+                      <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gray-100 dark:bg-[#282c32] text-[10px] font-medium text-gray-600 dark:text-[#DDE0E5]">
                         {inisial(p.author)}
                       </span>
-                      <span className="truncate text-xs text-gray-600 dark:text-white">{dash(p.author)}</span>
+                      <span className="truncate text-xs text-gray-600 dark:text-[#DDE0E5]">{dash(p.author)}</span>
                     </div>
                   ) : null}
 

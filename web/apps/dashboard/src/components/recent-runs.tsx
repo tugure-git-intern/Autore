@@ -50,11 +50,11 @@ export function RecentRuns({ runs, stale = false }: { runs: readonly RunRecord[]
       }
     >
       {baris.length === 0 ? (
-        <p className="text-sm text-gray-500 dark:text-white">{t("riwayat.kosong")}</p>
+        <p className="text-sm text-gray-500 dark:text-[#DDE0E5]">{t("riwayat.kosong")}</p>
       ) : (
         <div className="-mx-5 -mb-5 overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead className="bg-gray-50 dark:bg-[#282c32] text-xs uppercase tracking-wide text-gray-500 dark:text-white">
+            <thead className="bg-gray-50 dark:bg-[#282c32] text-xs uppercase tracking-wide text-gray-500 dark:text-[#DDE0E5]">
               <tr>
                 {KOLOM.map((kolom) => (
                   <th key={kolom} scope="col" className={`px-5 py-2 font-medium ${sembunyi(kolom)}`}>
@@ -70,7 +70,7 @@ export function RecentRuns({ runs, stale = false }: { runs: readonly RunRecord[]
                   data-testid="recent-run-row"
                   className="border-t border-gray-200 dark:border-[#50638b]"
                 >
-                  <td className="px-5 py-3 font-medium text-gray-900 dark:text-white">
+                  <td className="px-5 py-3 font-medium text-gray-900 dark:text-[#DDE0E5]">
                     {run.app} #{run.number}
                   </td>
                   <td className={`px-5 py-3 ${sembunyi("riwayat.kolomCommit")}`}>
@@ -83,16 +83,16 @@ export function RecentRuns({ runs, stale = false }: { runs: readonly RunRecord[]
                       {shortSha(run.commit_sha)}
                     </a>
                   </td>
-                  <td className={`px-5 py-3 text-gray-600 dark:text-white ${sembunyi("riwayat.kolomPenulis")}`}>
+                  <td className={`px-5 py-3 text-gray-600 dark:text-[#DDE0E5] ${sembunyi("riwayat.kolomPenulis")}`}>
                     {dash(run.author)}
                   </td>
                   <td className="px-5 py-3">
                     <StatusBadge status={run.status as AppStatus} />
                   </td>
-                  <td className={`px-5 py-3 text-gray-600 dark:text-white ${sembunyi("riwayat.kolomDurasi")}`}>
+                  <td className={`px-5 py-3 text-gray-600 dark:text-[#DDE0E5] ${sembunyi("riwayat.kolomDurasi")}`}>
                     {formatDuration(run.duration_ms)}
                   </td>
-                  <td className="px-5 py-3 text-gray-600 dark:text-white">
+                  <td className="px-5 py-3 text-gray-600 dark:text-[#DDE0E5]">
                     <time dateTime={run.started_at}>
                       {relativeTime(run.started_at, Date.now(), bahasa)}
                     </time>

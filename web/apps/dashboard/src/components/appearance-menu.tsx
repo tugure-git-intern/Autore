@@ -193,7 +193,7 @@ export function AppearanceMenu() {
         aria-haspopup="menu"
         aria-expanded={menuTerbuka}
         onClick={() => setMenuTerbuka((buka) => !buka)}
-        className="inline-flex h-11 w-8 -mr-1 items-center justify-center rounded-md text-[#545F72] transition-colors hover:bg-white/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 dark:text-white dark:hover:bg-[#353b43]"
+        className="inline-flex h-11 w-8 -mr-1 items-center justify-center rounded-md text-[#2E406B] transition-colors hover:bg-white/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 dark:text-[#DDE0E5] dark:hover:bg-[#353b43]"
       >
         <MoreVertical className="h-4 w-4" aria-hidden="true" />
       </button>
@@ -211,7 +211,7 @@ export function AppearanceMenu() {
               setMenuTerbuka(false);
               setModalTerbuka(true);
             }}
-            className="flex min-h-11 w-full items-center gap-2 rounded px-2 text-sm text-gray-700 hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 dark:text-white dark:hover:bg-[#353b43]"
+            className="flex min-h-11 w-full items-center gap-2 rounded px-2 text-sm text-gray-700 hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 dark:text-[#DDE0E5] dark:hover:bg-[#353b43]"
           >
             <Palette className="h-4 w-4" aria-hidden="true" />
             {t("menu.penampilan")}
@@ -224,7 +224,7 @@ export function AppearanceMenu() {
               setMenuTerbuka(false);
               setBahasaTerbuka(true);
             }}
-            className="flex min-h-11 w-full items-center gap-2 rounded px-2 text-sm text-gray-700 hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 dark:text-white dark:hover:bg-[#353b43]"
+            className="flex min-h-11 w-full items-center gap-2 rounded px-2 text-sm text-gray-700 hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 dark:text-[#DDE0E5] dark:hover:bg-[#353b43]"
           >
             <Languages className="h-4 w-4" aria-hidden="true" />
             {t("menu.bahasa")}
@@ -237,7 +237,7 @@ export function AppearanceMenu() {
               rel="noopener noreferrer"
               role="menuitem"
               onClick={() => setMenuTerbuka(false)}
-              className="flex min-h-11 w-full items-center gap-2 rounded px-2 text-sm text-gray-700 hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 dark:text-white dark:hover:bg-[#353b43]"
+              className="flex min-h-11 w-full items-center gap-2 rounded px-2 text-sm text-gray-700 hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 dark:text-[#DDE0E5] dark:hover:bg-[#353b43]"
             >
               <BookOpen className="h-4 w-4" aria-hidden="true" />
               {t("menu.dokumentasi")}

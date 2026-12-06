@@ -29,9 +29,9 @@ export function StatCard({ label, value, icon: Icon, tone = "blue", hint }: Stat
         >
           <Icon className="h-4 w-4" />
         </span>
-        <p className="text-sm text-muted dark:text-white">{label}</p>
+        <p className="text-sm text-muted dark:text-[#DDE0E5]">{label}</p>
       </div>
-      <p className="mt-3 whitespace-nowrap text-xl font-semibold tabular-nums tracking-tight text-ink dark:text-white">
+      <p className="mt-3 whitespace-nowrap text-xl font-semibold tabular-nums tracking-tight text-ink dark:text-[#DDE0E5]">
         {value}
       </p>
       {hint ? <p className="mt-1 text-xs text-muted dark:text-[#c9d1d9]">{hint}</p> : null}

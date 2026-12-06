@@ -121,7 +121,7 @@ export function ReleaseKeputusan({
             value={alasan}
             onChange={(e) => setAlasan(e.target.value)}
             rows={2}
-            className="w-full rounded-md border border-gray-200 bg-white p-2 text-sm dark:border-[#50638b] dark:bg-[#353b43] dark:text-white"
+            className="w-full rounded-md border border-gray-200 bg-white p-2 text-sm dark:border-[#50638b] dark:bg-[#353b43] dark:text-[#DDE0E5]"
           />
           <div className="flex flex-wrap justify-end gap-2">
             <Button variant="secondary" disabled={kirim} onClick={() => setTanyaAlasan(false)}>

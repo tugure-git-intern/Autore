@@ -20,7 +20,7 @@ function BoardCard({ testId, children }: { testId?: string; children: ReactNode 
   return (
     <div
       data-testid={testId}
-      className="rounded-lg border border-gray-200 bg-white p-5 dark:border-[#50638b] dark:bg-[#353b43] dark:text-white"
+      className="rounded-lg border border-gray-200 bg-white p-5 dark:border-[#50638b] dark:bg-[#353b43] dark:text-[#DDE0E5]"
     >
       {children}
     </div>

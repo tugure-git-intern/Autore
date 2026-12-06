@@ -120,7 +120,7 @@ describe("Sidebar", () => {
     // Menu aktif memakai sorotan #DBEDFC (pola Google Cloud Console) dengan teks
     // hijau PRD yang tetap terbaca di latar chrome #F0F5FE.
     const active = screen.getByRole("link", { name: "Dashboard" });
-    expect(active).toHaveClass("bg-[#DBEDFC]", "text-[#545F72]");
+    expect(active).toHaveClass("bg-[#DBEDFC]", "text-[#2E406B]");
     expect(active).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("link", { name: "Daftar Aplikasi" })).not.toHaveClass("bg-[#DBEDFC]");
     expect(screen.getByRole("link", { name: "Pipeline & Log" })).not.toHaveClass("bg-[#DBEDFC]");
@@ -144,7 +144,7 @@ describe("Sidebar", () => {
       expect(link.className).not.toMatch(/-m[lrxt]/);
       // Baris aktif: border-l-4 + pl-5 = 24px. Baris lain: px-6 = 24px.
       // Jadi tepi kiri ikon tetap sejajar walau strip aksen memakan ruang.
-      if (link.className.includes("border-l-[#545F72]")) {
+      if (link.className.includes("border-l-[#2E406B]")) {
         expect(link).toHaveClass("border-l-4", "pl-5");
       } else {
         expect(link).toHaveClass("border-l-4", "border-l-transparent", "px-6");

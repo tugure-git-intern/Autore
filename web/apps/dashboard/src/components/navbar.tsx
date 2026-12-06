@@ -49,7 +49,7 @@ export function Navbar({
               aria-expanded={sidebarTerbuka}
               aria-controls="sidebar-utama"
               onClick={onToggleSidebar}
-              className="-ml-1 hidden h-11 w-8 shrink-0 items-center justify-center rounded-md text-[#545F72] transition-colors hover:bg-white/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 dark:text-white dark:hover:bg-[#353b43] lg:inline-flex"
+              className="-ml-1 hidden h-11 w-8 shrink-0 items-center justify-center rounded-md text-[#2E406B] transition-colors hover:bg-white/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 dark:text-[#DDE0E5] dark:hover:bg-[#353b43] lg:inline-flex"
             >
               <Menu className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -70,13 +70,13 @@ export function Navbar({
             onClick={onSync}
             disabled={refreshing}
             aria-busy={refreshing ? "true" : undefined}
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-[#50638b] bg-transparent px-3 py-1.5 text-sm font-medium text-[#545F72] transition-colors hover:bg-white/10 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 dark:text-white dark:hover:text-white"
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-[#50638b] bg-transparent px-3 py-1.5 text-sm font-medium text-[#2E406B] transition-colors hover:bg-white/10 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 dark:text-[#DDE0E5] dark:hover:text-white"
           >
             <RefreshCw
               className={
                 refreshing
-                  ? "h-4 w-4 motion-safe:animate-spin text-[#545F72] dark:text-white"
-                  : "h-4 w-4 text-[#545F72] dark:text-white"
+                  ? "h-4 w-4 motion-safe:animate-spin text-[#2E406B] dark:text-[#DDE0E5]"
+                  : "h-4 w-4 text-[#2E406B] dark:text-[#DDE0E5]"
               }
               aria-hidden="true"
             />

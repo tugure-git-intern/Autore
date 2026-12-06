@@ -13,12 +13,12 @@ export function ChartCard({
   children: ReactNode;
 }) {
   return (
-    <section className="rounded-lg border border-gray-200 bg-white p-5 dark:border-[#50638b] dark:bg-[#353b43] dark:text-white">
+    <section className="rounded-lg border border-gray-200 bg-white p-5 dark:border-[#50638b] dark:bg-[#353b43] dark:text-[#DDE0E5]">
       <header
         className={`flex ${subtitle ? "items-start" : "items-center"} justify-between gap-3`}
       >
         <div>
-          <h2 className="text-sm font-medium text-gray-900 dark:text-white">{title}</h2>
+          <h2 className="text-sm font-medium text-gray-900 dark:text-[#DDE0E5]">{title}</h2>
           {subtitle ? (
             <p className="mt-0.5 text-xs text-gray-500 dark:text-[#c9d1d9]">{subtitle}</p>
           ) : null}

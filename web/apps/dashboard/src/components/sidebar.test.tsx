@@ -272,21 +272,21 @@ describe("Sidebar", () => {
     expect(aside.className).not.toContain("shadow");
   });
 
-  it("mewarnai menu non-aktif #545F72 dan membiarkan menu aktif tetap hijau", () => {
+  it("mewarnai menu non-aktif #2E406B dan membiarkan menu aktif memakai warna yang sama", () => {
     renderSidebar();
 
     const aktif = screen.getByRole("link", { name: /pipeline/i });
-    // Teks item aktif memakai warna teks sidebar (#545F72 / #9CA6B2), bukan hijau:
+    // Teks item aktif memakai warna teks sidebar (#2E406B / #DDE0E5), bukan hijau:
     // sorotan penuh sudah jadi penanda, sama seperti menu Google Cloud Console.
-    expect(aktif.className).toContain("text-[#545F72]");
-    expect(aktif.className).toContain("dark:text-[#9CA6B2]");
+    expect(aktif.className).toContain("text-[#2E406B]");
+    expect(aktif.className).toContain("dark:text-[#DDE0E5]");
     // Sorotan mentok: tanpa sudut membulat dan tanpa padding samping di nav.
     expect(aktif.className).not.toContain("rounded-md");
     // Strip aksen di tepi kiri sorotan; border 4px + pl-5 = 24px, jadi ikon
     // tetap sejajar dengan baris lain dan dengan blok logo.
     expect(aktif.className).toContain("border-l-4");
-    expect(aktif.className).toContain("border-l-[#545F72]");
-    expect(aktif.className).toContain("dark:border-l-[#9CA6B2]");
+    expect(aktif.className).toContain("border-l-[#2E406B]");
+    expect(aktif.className).toContain("dark:border-l-[#DDE0E5]");
     expect(aktif.className).toContain("pl-5");
     // Warna sorotan mengikuti Google Cloud Console: #DBEDFC (light) / #2A3F5E (dark).
     expect(aktif.className).toContain("bg-[#DBEDFC]");
@@ -294,21 +294,21 @@ describe("Sidebar", () => {
     expect(aktif.className).not.toContain("bg-green-100");
 
     const nonAktif = screen.getByRole("link", { name: /daftar aplikasi/i });
-    expect(nonAktif.className).toContain("text-[#545F72]");
+    expect(nonAktif.className).toContain("text-[#2E406B]");
     expect(nonAktif.className).not.toContain("text-muted");
   });
 
-  it("mendukung palet dark mode #282c32 untuk latar sidebar dan #9CA6B2 untuk teks non-aktif", () => {
+  it("mendukung palet dark mode #282c32 untuk latar sidebar dan #DDE0E5 untuk teks non-aktif", () => {
     const { container } = renderSidebar();
     const aside = container.querySelector("aside") as HTMLElement;
     expect(aside.className).toContain("bg-[#F0F5FE]");
     expect(aside.className).toContain("dark:bg-[#282c32]");
 
-    // Teks non-aktif memakai #9CA6B2 (abu kebiruan) seperti menu Google Cloud
+    // Teks non-aktif memakai #DDE0E5 (abu terang) agar terbaca di latar gelap
     // Console, bukan putih penuh, supaya sorotan #2A3F5E tetap terbaca sebagai
     // satu-satunya elemen terang.
     const nonAktif = screen.getByRole("link", { name: /daftar aplikasi/i });
-    expect(nonAktif.className).toContain("dark:text-[#9CA6B2]");
+    expect(nonAktif.className).toContain("dark:text-[#DDE0E5]");
     expect(nonAktif.className).toContain("dark:hover:bg-[#2A3F5E]");
   });
 
@@ -343,7 +343,7 @@ describe("Sidebar", () => {
     expect(statusText.className).toContain("text-sm");
     expect(statusText.className).toContain("font-medium");
     expect(statusText.className).toContain("text-gray-900");
-    expect(statusText.className).toContain("dark:text-white");
+    expect(statusText.className).toContain("dark:text-[#DDE0E5]");
     // Satu-satunya status koneksi di UI; layar pembaca butuh role live.
     expect(screen.getByRole("status").textContent).toContain("Server Online");
   });

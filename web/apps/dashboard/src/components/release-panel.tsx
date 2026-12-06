@@ -34,7 +34,7 @@ export function ReleasePanel({ appId, appName }: { appId: string; appName: strin
     return (
       <section
         data-testid="release-panel-kosong"
-        className="rounded-lg border border-dashed border-gray-300 bg-white p-5 dark:border-[#50638b] dark:bg-[#353b43] dark:text-white"
+        className="rounded-lg border border-dashed border-gray-300 bg-white p-5 dark:border-[#50638b] dark:bg-[#353b43] dark:text-[#DDE0E5]"
       >
         <p className="font-medium">{t("rilis.menungguKodePertama")}</p>
         <p className="mt-1 text-sm text-gray-500 dark:text-gray-300">

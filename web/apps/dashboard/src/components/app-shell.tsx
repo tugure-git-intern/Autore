@@ -267,7 +267,7 @@ function Shell({ children, user }: { children: ReactNode; user: SessionUser }) {
             (dan tombol aksinya) tersembunyi di balik bar di layar sempit.
             lg:overflow-y-auto: di desktop scroll terjadi di dalam kartu supaya
             sudut rounded-nya tidak pernah naik ketiban topbar.
-            lg:ml-[274px] = 12px jarak + 250px sidebar + 12px celah, dan lg:ml-3 saat
+            lg:ml-[262px] = 250px sidebar + 12px celah, dan lg:ml-3 saat
             sidebar ditutup: margin itu yang dianimasikan (transition-[margin] 300ms)
             sehingga kartu konten ikut bergeser, bukan melompat. lg:w-auto wajib:
             w-full menang atas margin, jadi tanpa itu marginnya tidak menyusutkan lebar.
@@ -275,7 +275,7 @@ function Shell({ children, user }: { children: ReactNode; user: SessionUser }) {
             bawah) kartu tetap menempel tepi. */}
         <main
           className={`w-full flex-1 bg-white transition-[margin] duration-300 ease-in-out motion-reduce:transition-none dark:bg-[#353b43] dark:text-white lg:mt-1 lg:mb-3 lg:mr-3 lg:w-auto lg:overflow-y-auto lg:rounded-2xl lg:border-y lg:border-r lg:border-gray-200 dark:lg:border-[#50638b] ${
-            sidebarTerbuka ? "lg:ml-[274px]" : "lg:ml-3"
+            sidebarTerbuka ? "lg:ml-[262px]" : "lg:ml-3"
           }`}
         >
           <div className="mx-auto w-full max-w-[1440px] px-3 pt-4 pb-24 sm:px-6 sm:pt-4 lg:pt-6">{children}</div>

@@ -86,9 +86,9 @@ afterEach(() => {
 });
 
 describe("AppShell — sidebar buka/tutup konten", () => {
-  it("mulai terbuka dengan konten menjorok 274px", () => {
+  it("mulai terbuka dengan konten menjorok 262px", () => {
     renderShell();
-    expect(main().className).toContain("lg:ml-[274px]");
+    expect(main().className).toContain("lg:ml-[262px]");
     expect(screen.getByRole("button", { name: "Tutup sidebar" })).toHaveAttribute("aria-expanded", "true");
   });
 
@@ -99,7 +99,7 @@ describe("AppShell — sidebar buka/tutup konten", () => {
     fireEvent.click(screen.getByRole("button", { name: "Tutup sidebar" }));
 
     expect(main().className).toContain("lg:ml-3");
-    expect(main().className).not.toContain("lg:ml-[274px]");
+    expect(main().className).not.toContain("lg:ml-[262px]");
     expect(screen.getByRole("button", { name: "Buka sidebar" })).toHaveAttribute("aria-expanded", "false");
   });
 
@@ -113,7 +113,7 @@ describe("AppShell — sidebar buka/tutup konten", () => {
     nav.pathname = "/pipeline";
     // Komponenten shell tetap sama (layout), hanya pathname-nya yang berubah.
     expect(main().className).toContain("lg:ml-3");
-    expect(main().className).not.toContain("lg:ml-[274px]");
+    expect(main().className).not.toContain("lg:ml-[262px]");
   });
 
   it("tombol memakai ikon hamburger Menu (tiga garis), bukan PanelLeft", () => {
@@ -127,7 +127,7 @@ describe("AppShell — sidebar buka/tutup konten", () => {
   it("hamburger duduk di grup kiri topbar, bersebelahan dengan tagline dan tidak absolut", () => {
     renderShell();
 
-    // Posisi diatur padding baris (274px saat terbuka), bukan absolute left-3.
+    // Posisi diatur padding baris (262px saat terbuka), bukan absolute left-3.
     const btn = screen.getByRole("button", { name: "Tutup sidebar" });
     expect(btn.className).not.toContain("absolute");
     expect(btn.className).not.toContain("left-3");

@@ -243,22 +243,23 @@ describe("Sidebar", () => {
     expect(auditLink).toHaveAttribute("href", "/audit");
   });
 
-  it("berbentuk kartu melayang tanpa sekat: renggang dari tepi, sudut melengkung penuh", () => {
+  it("menempel tepi viewport tanpa sekat maupun sudut membulat", () => {
     const { container } = renderSidebar();
     const aside = container.querySelector("aside") as HTMLElement;
 
-    // Keluar dari alur flex dan menempel 12px dari tepi kiri/atas/bawah viewport,
-    // jadi topbar di belakangnya bisa membentang penuh tanpa terputus.
+    // Keluar dari alur flex dan menempel tepi kiri/atas/bawah viewport, jadi tidak
+    // ada celah 12px antara jendela dan panel yang terbaca sebagai spasi.
     expect(aside.className).toContain("fixed");
-    expect(aside.className).toContain("left-3");
-    expect(aside.className).toContain("top-3");
-    expect(aside.className).toContain("bottom-3");
+    expect(aside.className).toContain("left-0");
+    expect(aside.className).toContain("top-0");
+    expect(aside.className).toContain("bottom-0");
+    expect(aside.className).not.toContain("left-3");
     expect(aside.className).not.toContain("sticky");
     expect(aside.className).not.toContain("h-screen");
     // Menumpuk di atas topbar (z-10).
     expect(aside.className).toContain("z-20");
-    // Sudut melengkung di keempat sisi, bukan cuma sisi kanan.
-    expect(aside.className).toContain("rounded-2xl");
+    // Panel menempel tepi, jadi tidak boleh ada sudut membulat sama sekali.
+    expect(aside.className).not.toContain("rounded");
     expect(aside.className).not.toContain("rounded-br-");
     expect(aside.className).not.toContain("rounded-r-");
     expect(aside.className).not.toContain("rounded-l");

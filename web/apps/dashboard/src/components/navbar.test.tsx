@@ -99,9 +99,9 @@ describe("topbar route context", () => {
 
     const main = container.querySelector("main") as HTMLElement;
     expect(main.className).toContain("bg-white");
-    // Kartu konten melayang: mulai setelah 250px sidebar + 12px jarak + 12px celah,
+    // Kartu konten melayang: mulai setelah 250px sidebar + 12px celah,
     // sudut melengkung di keempat sisi, dan renggang 12px dari kanan & bawah.
-    expect(main.className).toContain("lg:ml-[274px]");
+    expect(main.className).toContain("lg:ml-[262px]");
     expect(main.className).toContain("lg:mr-3");
     expect(main.className).toContain("lg:mt-1");
     expect(main.className).toContain("lg:mb-3");
@@ -133,7 +133,7 @@ describe("topbar route context", () => {
     expect(header.className).toContain("w-full");
     expect(header.className).toContain("z-10");
     // Isi topbar digeser ke kanan supaya tidak tersembunyi di balik kartu sidebar.
-    expect((header.firstElementChild as HTMLElement).className).toContain("lg:pl-[274px]");
+    expect((header.firstElementChild as HTMLElement).className).toContain("lg:pl-[262px]");
     expect((container.querySelector("aside") as HTMLElement).className).toContain("bg-[#F0F5FE]");
   });
 

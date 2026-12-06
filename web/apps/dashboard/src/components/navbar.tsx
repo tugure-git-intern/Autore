@@ -27,13 +27,13 @@ export function Navbar({
        sidebar (z-20) yang warnanya sama dengan topbar, jadi tidak ada garis sambung.
        Di mobile topbar tetap solid karena konten di bawahnya ikut menggulir. */
     <header className="sticky top-0 z-10 w-full bg-[#F0F5FE] dark:bg-[#282c32]">
-      {/* Padding kiri baris = lebar sidebar + celah (274px), jadi hamburger dan
+      {/* Padding kiri baris = lebar sidebar + celah (262px), jadi hamburger dan
           tagline duduk di atas area konten, bukan menabrak kartu sidebar.
           Saat sidebar ditutup padding menyusut ke 12px dengan transisi yang sama
           dengan konten, sehingga tombol ikut meluncur halus (bukan lompat). */}
       <div
         className={`flex h-16 items-center justify-between gap-3 px-4 transition-[padding] duration-300 ease-in-out motion-reduce:transition-none lg:pr-3 ${
-          sidebarTerbuka ? "lg:pl-[274px]" : "lg:pl-3"
+          sidebarTerbuka ? "lg:pl-[262px]" : "lg:pl-3"
         }`}
       >
         <div className="flex min-w-0 items-center gap-2">

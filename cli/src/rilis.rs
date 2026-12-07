@@ -60,6 +60,10 @@ fn siagakan() -> Result<(), String> {
     cetak_temuan(&keadaan);
     preflight(&keadaan)?;
     cetak_rencana(&keadaan);
+    println!("==> Gerbang tes:");
+    for argv in gerbang_tes(&Proses, &keadaan.akar)? {
+        println!("  ✔ {argv}");
+    }
     println!(
         "{} Langkah tulis belum diimplementasikan (fase berikutnya): perintah berhenti di sini.",
         "CATATAN:".yellow().bold()
@@ -129,6 +133,96 @@ fn preflight(k: &Keadaan) -> Result<(), String> {
     )?;
     println!("✔ Preflight lolos.");
     Ok(())
+}
+
+// ------------------------------------------------------------- gerbang tes (disuntik)
+
+/// Cara menjalankan proses luar. Disuntik supaya tes bisa memeriksa urutan langkah dan
+/// mensimulasikan kegagalan tanpa menjalankan cargo sungguhan.
+pub trait Penjalankan {
+    fn jalankan(&self, argv: &[String], dir: &Path) -> Result<(i32, String), String>;
+}
+
+pub struct Proses;
+
+impl Penjalankan for Proses {
+    fn jalankan(&self, argv: &[String], dir: &Path) -> Result<(i32, String), String> {
+        let (program, argumen) = argv.split_first().ok_or("perintah kosong")?;
+        let out = Command::new(program)
+            .args(argumen)
+            .current_dir(dir)
+            .env("PATH", path_dengan_cargo())
+            .output()
+            .map_err(|e| format!("Gagal menjalankan {program}: {e}"))?;
+        let mut keluaran = String::from_utf8_lossy(&out.stdout).to_string();
+        keluaran.push_str(&String::from_utf8_lossy(&out.stderr));
+        Ok((out.status.code().unwrap_or(1), keluaran))
+    }
+}
+
+/// Perintah gerbang rilis, berurutan. Urutannya berarti: unit tes dulu (paling menentukan),
+/// lalu kualitas kode, lalu dokumentasi.
+pub fn gerbang_rilis() -> Vec<Vec<String>> {
+    vec![
+        vec!["cargo", "test", "--manifest-path", "cli/Cargo.toml", "--bin", "autore"],
+        vec![
+            "cargo",
+            "clippy",
+            "--manifest-path",
+            "cli/Cargo.toml",
+            "--locked",
+            "--all-targets",
+            "--",
+            "-D",
+            "warnings",
+        ],
+        vec!["python3", "docs/site/scripts/check-content.py", "docs/site"],
+    ]
+    .into_iter()
+    .map(|argv| argv.into_iter().map(str::to_string).collect())
+    .collect()
+}
+
+/// Jalankan gerbang sampai satu gagal. Kegagalan dikembalikan sebagai pesan yang memuat
+/// perintah lengkapnya — manusianya harus bisa mengulang perintah yang gagal itu persis.
+pub fn gerbang_tes(p: &dyn Penjalankan, akar: &Path) -> Result<Vec<String>, String> {
+    let mut dilalui = Vec::new();
+    for argv in gerbang_rilis() {
+        let (kode, keluaran) = p.jalankan(&argv, akar)?;
+        if kode != 0 {
+            return Err(format!(
+                "Gerbang '{}' gagal (exit {kode}). Jalankan ulang dari {}:\n  {}\n{}",
+                argv[0],
+                akar.display(),
+                argv.join(" "),
+                ekor(&keluaran, 15)
+            ));
+        }
+        dilalui.push(argv.join(" "));
+    }
+    Ok(dilalui)
+}
+
+/// 15 baris terakhir keluaran: cukup untuk tahu penyebabnya, tidak membanjiri layar.
+fn ekor(keluaran: &str, baris: usize) -> String {
+    let semua: Vec<&str> = keluaran.lines().filter(|b| !b.trim().is_empty()).collect();
+    let mulai = semua.len().saturating_sub(baris);
+    semua[mulai..]
+        .iter()
+        .map(|b| format!("    {b}"))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// PATH untuk proses anak: ssh non-interaktif tidak memuat `~/.cargo/bin`, sedangkan
+/// gerbang rilis butuh cargo.
+fn path_dengan_cargo() -> String {
+    let kargo = dirs_home().join(".cargo/bin");
+    match std::env::var("PATH") {
+        Ok(lama) if lama.contains(kargo.to_string_lossy().as_ref()) => lama,
+        Ok(lama) => format!("{}:{lama}", kargo.display()),
+        Err(_) => kargo.display().to_string(),
+    }
 }
 
 // ---------------------------------------------------------------- fungsi murni (diuji)
@@ -342,6 +436,62 @@ mod tests {
     fn versi_rilis_naik_hanya_kalau_tag_sudah_dipakai() {
         assert_eq!(versi_rilis("0.6.52", false).unwrap(), "0.6.52");
         assert_eq!(versi_rilis("0.6.52", true).unwrap(), "0.6.53");
+    }
+
+    /// Penjalankan palsu: mencatat urutan dan bisa dibuat gagal di langkah tertentu.
+    struct Palsu {
+        catatan: std::cell::RefCell<Vec<String>>,
+        gagal_di: usize,
+    }
+
+    impl Palsu {
+        fn baru(gagal_di: usize) -> Self {
+            Self { catatan: std::cell::RefCell::new(Vec::new()), gagal_di }
+        }
+    }
+
+    impl Penjalankan for Palsu {
+        fn jalankan(&self, argv: &[String], _dir: &Path) -> Result<(i32, String), String> {
+            let mut catatan = self.catatan.borrow_mut();
+            catatan.push(argv.join(" "));
+            let urutan = catatan.len() - 1;
+            if urutan == self.gagal_di {
+                return Ok((1, "kesalahan buatan\n".to_string()));
+            }
+            Ok((0, String::new()))
+        }
+    }
+
+    #[test]
+    fn gerbang_lengkap_urutan_tes_lalu_clippy_lalu_dokumentasi() {
+        let p = Palsu::baru(usize::MAX);
+        let akar = Path::new("/tmp");
+        let dilalui = gerbang_tes(&p, akar).unwrap();
+        assert_eq!(dilalui.len(), 3);
+        assert!(dilalui[0].contains("test"), "unit tes harus lebih dulu: {dilalui:?}");
+        assert!(dilalui[1].contains("clippy"), "clippy kedua: {dilalui:?}");
+        assert!(dilalui[2].contains("check-content"), "dokumentasi terakhir: {dilalui:?}");
+        assert_eq!(p.catatan.borrow().len(), 3, "tidak boleh ada perintah tambahan");
+    }
+
+    /// Kegagalan gerbang harus menghentikan perintah: menjalankan clippy sesudah unit tes
+    /// gagal hanya menghabiskan waktu sebelum rilis dibatalkan.
+    #[test]
+    fn gerbang_berhenti_di_kegagalan_pertama() {
+        let p = Palsu::baru(0);
+        let galat = gerbang_tes(&p, Path::new("/tmp")).unwrap_err();
+        assert!(galat.contains("cargo test"), "pesan harus memuat perintah gagal: {galat}");
+        assert!(galat.contains("Jalankan ulang"), "pesan harus bisa diulang manusia: {galat}");
+        assert_eq!(p.catatan.borrow().len(), 1, "langkah sesudahnya tidak dijalankan");
+    }
+
+    #[test]
+    fn gerbang_gagal_di_clippy_tidak_menyentuh_dokumentasi() {
+        let p = Palsu::baru(1);
+        assert!(gerbang_tes(&p, Path::new("/tmp")).is_err());
+        let catatan = p.catatan.borrow();
+        assert_eq!(catatan.len(), 2);
+        assert!(catatan[1].contains("clippy"));
     }
 
     #[test]

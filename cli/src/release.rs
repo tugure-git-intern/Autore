@@ -729,28 +729,53 @@ fn status(json: bool) -> Result<(), String> {
     Ok(())
 }
 
+/// Baca seluruh riwayat rilis.
+///
+/// Masa transisi: segmen bulanan (`release-state/YYYY-MM.jsonl`) dan ledger lama
+/// (`release-state.json`) sama-sama dibaca lalu digabung per id, karena penulis
+/// lama masih menulis ke berkas tunggal. Event yang id-nya sama diambil dari
+/// ledger lama (penulis aktif), lalu hasilnya diurutkan menurut `ts`.
+///
+/// Tidak ada pemangkasan di sini: riwayat hanya boleh dipangkas lewat perintah
+/// manual yang disengaja.
 pub(crate) fn read_ledger_at(dir: &Path) -> Result<Ledger, String> {
+    // Urutan sumber menentukan urutan event ber-`ts` sama (mis. approve lalu reject
+    // pada detik yang sama): ledger lama dulu karena penulis aktif masih menulis ke
+    // sana, lalu segmen mengisi riwayat yang sudah dipangkas dari berkas lama.
+    let mut kandidat: Vec<Event> = Vec::new();
+
     let path = dir.join(EVENTS);
-    let raw = match fs::read_to_string(&path) {
-        Ok(raw) => raw,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            return Ok(Ledger {
-                version: 1,
-                events: Vec::new(),
-            });
+    match fs::read_to_string(&path) {
+        Ok(raw) => {
+            let lama: Ledger =
+                serde_json::from_str(&raw).map_err(|e| format!("ledger rusak: {e}"))?;
+            if lama.version != 1 {
+                return Err(format!("versi ledger tidak dikenal: {}", lama.version));
+            }
+            kandidat.extend(lama.events);
         }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
         Err(e) => return Err(format!("gagal baca {}: {e}", path.display())),
-    };
-    let mut ledger: Ledger =
-        serde_json::from_str(&raw).map_err(|e| format!("ledger rusak: {e}"))?;
-    if ledger.version != 1 {
-        return Err(format!("versi ledger tidak dikenal: {}", ledger.version));
     }
-    if ledger.events.len() > MAX_EVENTS {
-        let keep = ledger.events.len() - MAX_EVENTS;
-        ledger.events.drain(..keep);
+
+    let (nilai, _baris_rusak) = crate::ledger::baca_semua(dir)?;
+    for item in nilai {
+        if let Ok(event) = serde_json::from_value::<Event>(item) {
+            kandidat.push(event);
+        }
     }
-    Ok(ledger)
+
+    // Buang duplikat per id (yang pertama menang), lalu urutkan menurut `ts`
+    // dengan sortir stabil supaya urutan asli event ber-`ts` sama tidak berubah.
+    let mut terlihat: std::collections::HashSet<String> = std::collections::HashSet::new();
+    let mut events: Vec<Event> = Vec::with_capacity(kandidat.len());
+    for event in kandidat {
+        if terlihat.insert(event.id.clone()) {
+            events.push(event);
+        }
+    }
+    events.sort_by(|a, b| a.ts.cmp(&b.ts));
+    Ok(Ledger { version: 1, events })
 }
 
 pub(crate) fn append_event_at(dir: &Path, event: Event) -> Result<(), String> {
@@ -1140,6 +1165,63 @@ mod tests {
     fn ledger_kosong_dibaca_sebagai_event_kosong() {
         let tmp = TempDir::new().unwrap();
         assert!(read_ledger_at(tmp.path()).unwrap().events.is_empty());
+    }
+
+    fn tulis_ledger_lama(dir: &Path, events: Vec<Event>) {
+        let ledger = Ledger {
+            version: 1,
+            events,
+        };
+        fs::write(
+            dir.join(EVENTS),
+            serde_json::to_string_pretty(&ledger).unwrap(),
+        )
+        .unwrap();
+    }
+
+    fn tulis_segmen(dir: &Path, events: &[Event]) {
+        for event in events {
+            let nilai = serde_json::to_value(event).unwrap();
+            crate::ledger::tambah(dir, &nilai).unwrap();
+        }
+    }
+
+    #[test]
+    fn segmen_dan_ledger_lama_digabung_tanpa_duplikat() {
+        let tmp = TempDir::new().unwrap();
+        let mut a = event("sama");
+        a.ts = "2026-11-26T10:00:00Z".into();
+        let mut b = event("baru");
+        b.ts = "2026-11-27T10:00:00Z".into();
+        tulis_ledger_lama(tmp.path(), vec![a.clone()]);
+        tulis_segmen(tmp.path(), &[a, b]);
+        let ledger = read_ledger_at(tmp.path()).unwrap();
+        assert_eq!(ledger.events.len(), 2);
+        assert_eq!(ledger.events[0].id, "sama");
+        assert_eq!(ledger.events[1].id, "baru");
+    }
+
+    #[test]
+    fn hanya_segmen_tanpa_ledger_lama_tetap_terbaca() {
+        let tmp = TempDir::new().unwrap();
+        tulis_segmen(tmp.path(), &[event("satu"), event("dua")]);
+        let ledger = read_ledger_at(tmp.path()).unwrap();
+        assert_eq!(ledger.events.len(), 2);
+    }
+
+    #[test]
+    fn membaca_tidak_lagi_memangkas_riwayat() {
+        let tmp = TempDir::new().unwrap();
+        let banyak: Vec<Event> = (0..600)
+            .map(|i| {
+                let mut e = event(&format!("e{i}"));
+                e.ts = format!("2026-11-{:02}T10:00:00Z", (i % 28) + 1);
+                e
+            })
+            .collect();
+        tulis_ledger_lama(tmp.path(), banyak);
+        let ledger = read_ledger_at(tmp.path()).unwrap();
+        assert_eq!(ledger.events.len(), 600);
     }
 
     fn event_keputusan(id: &str, kind: &str, actor: &str) -> Event {

@@ -112,8 +112,15 @@ bash scripts/cek-rilis.sh v<versi>
 ```
 
 Perintah itu menyebut aset mana yang hilang dan apakah hash cocok dengan berkas
-yang benar-benar terbit. Penerbitan rilis adalah langkah manual — CI tidak pernah
-menulis aset rilis:
+yang benar-benar terbit. CI tidak pernah menulis aset rilis — penerbitan terjadi di
+host rilis, dan cara biasanya satu perintah:
+
+```bash
+autore rilis
+```
+
+Perintah itu menentukan versi, menjalankan gerbang, build, unggah, verifikasi dari luar,
+lalu memasang hasilnya; berhenti di kegagalan pertama. Padanan manualnya, urutan sama:
 
 ```bash
 bash scripts/build-musl-release.sh

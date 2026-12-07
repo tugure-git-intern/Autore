@@ -127,8 +127,10 @@ configuration and approves the change. Upgrade one component, verify, then start
    and commit. The build must not change the live ledger/config.
 3. Compare the CLI/API contract used by web and Jenkins. Ledger format changes or CLI option
    changes require an approved compatibility/recovery plan.
-4. Deploy the binary only through a host mechanism verified by an admin. The live CLI
-   upgrade method, binary installation, and version rollback are not verified (**Draft**).
+4. Deploy the binary only through a host mechanism verified by an admin. On the release
+   host, `autore rilis` is that mechanism: it publishes the release and installs the
+   binary, the CI copy and the repo hook, and it stops at the first failing step. Version
+   rollback is still not verified by this runbook (**Draft**).
 5. Verify the binary version from approved metadata; if running `autore doctor`, treat its
    output as operational information and make sure the command does not print secrets. Test
    non-production flows only; do not trigger a production deploy to test the binary.

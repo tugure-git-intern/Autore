@@ -110,7 +110,16 @@ bash scripts/cek-rilis.sh v<version>
 ```
 
 It reports which asset is missing and whether the hashes match the files that are
-actually published. Publishing is a manual step — CI never writes release assets:
+actually published. CI never writes release assets — publishing happens on the release
+host, and the normal way is one command:
+
+```bash
+autore rilis
+```
+
+It picks the version, runs the gates, builds, uploads, verifies from the outside and
+installs the result, stopping at the first failure. The manual equivalent, in the same
+order:
 
 ```bash
 bash scripts/build-musl-release.sh

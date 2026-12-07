@@ -13,7 +13,6 @@ use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::Duration;
 
-const EVENTS: &str = "release-state.json";
 const APPEND_LOCK: &str = "release-state.append.lock";
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -738,43 +737,26 @@ fn status(json: bool) -> Result<(), String> {
 /// Tidak ada pemangkasan di sini: riwayat hanya boleh dipangkas lewat perintah
 /// manual yang disengaja.
 pub(crate) fn read_ledger_at(dir: &Path) -> Result<Ledger, String> {
-    // Urutan sumber menentukan urutan event ber-`ts` sama (mis. approve lalu reject
-    // pada detik yang sama): ledger lama dulu karena penulis aktif masih menulis ke
-    // sana, lalu segmen mengisi riwayat yang sudah dipangkas dari berkas lama.
-    let mut kandidat: Vec<Event> = Vec::new();
-
-    let path = dir.join(EVENTS);
-    match fs::read_to_string(&path) {
-        Ok(raw) => {
-            let lama: Ledger =
-                serde_json::from_str(&raw).map_err(|e| format!("ledger rusak: {e}"))?;
-            if lama.version != 1 {
-                return Err(format!("versi ledger tidak dikenal: {}", lama.version));
-            }
-            kandidat.extend(lama.events);
-        }
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-        Err(e) => return Err(format!("gagal baca {}: {e}", path.display())),
-    }
-
-    let (nilai, _baris_rusak) = crate::ledger::baca_semua(dir)?;
+    // Penggabungan segmen + ledger lama ada di satu tempat (`ledger::baca_gabungan`)
+    // supaya CLI, perintah `autore ledger`, dan pembaca lain tidak punya aturan urutan
+    // yang berbeda-beda.
+    let (nilai, _baris_rusak) = crate::ledger::baca_gabungan(dir)?;
+    let mut events = Vec::with_capacity(nilai.len());
+    let mut dilewati = 0usize;
     for item in nilai {
-        if let Ok(event) = serde_json::from_value::<Event>(item) {
-            kandidat.push(event);
+        match serde_json::from_value::<Event>(item) {
+            Ok(event) => events.push(event),
+            // Satu event berbentuk asing tidak boleh menjatuhkan seluruh riwayat.
+            Err(_) => dilewati += 1,
         }
     }
-
-    // Buang duplikat per id (yang pertama menang), lalu urutkan menurut `ts`
-    // dengan sortir stabil supaya urutan asli event ber-`ts` sama tidak berubah.
-    let mut terlihat: std::collections::HashSet<String> = std::collections::HashSet::new();
-    let mut events: Vec<Event> = Vec::with_capacity(kandidat.len());
-    for event in kandidat {
-        if terlihat.insert(event.id.clone()) {
-            events.push(event);
-        }
+    if dilewati > 0 {
+        eprintln!("peringatan: {dilewati} event tidak dikenali dan dilewati");
     }
-    events.sort_by(|a, b| a.ts.cmp(&b.ts));
-    Ok(Ledger { version: 1, events })
+    Ok(Ledger {
+        version: 1,
+        events,
+    })
 }
 
 pub(crate) fn append_event_at(dir: &Path, event: Event) -> Result<(), String> {
@@ -1158,7 +1140,7 @@ mod tests {
             events,
         };
         fs::write(
-            dir.join(EVENTS),
+            dir.join(crate::ledger::LEDGER_LAMA),
             serde_json::to_string_pretty(&ledger).unwrap(),
         )
         .unwrap();

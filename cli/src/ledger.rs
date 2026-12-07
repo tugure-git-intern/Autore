@@ -17,14 +17,16 @@ use clap::Subcommand;
 use serde_json::{json, Value};
 use std::fs::{self, OpenOptions};
 use std::io::{BufRead, BufReader, Write};
+use std::io;
 use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Nama direktori segmen di dalam workspace.
 pub const DIR: &str = "release-state";
 /// Akhiran berkas segmen.
 const AKHIRAN: &str = ".jsonl";
-/// Nama ledger format lama; hanya dibaca untuk laporan, tidak pernah ditulis.
-const LEDGER_LAMA: &str = "release-state.json";
+/// Nama ledger format lama; hanya dibaca, tidak pernah ditulis lagi.
+pub const LEDGER_LAMA: &str = "release-state.json";
 
 #[derive(Subcommand)]
 pub enum Aksi {
@@ -46,6 +48,34 @@ pub enum Aksi {
         /// Benar-benar menulis segmen; tanpa ini hanya laporan
         #[arg(long)]
         terapkan: bool,
+    },
+    /// Riwayat rilis satu aplikasi (atau semua aplikasi), terbaru lebih dulu
+    Riwayat {
+        /// Nama aplikasi; tanpa ini semua aplikasi ditampilkan
+        #[arg(long)]
+        app: Option<String>,
+        /// Jumlah event terbaru yang ditampilkan
+        #[arg(long, default_value_t = 50)]
+        batas: usize,
+        /// Cetak sebagai JSON
+        #[arg(long)]
+        json: bool,
+    },
+    /// Cari event berdasarkan pelaku (login GitHub)
+    Cari {
+        /// Login yang dicari, mis. `budi`
+        #[arg(long)]
+        login: String,
+        /// Cetak sebagai JSON
+        #[arg(long)]
+        json: bool,
+    },
+    /// Arsipkan lalu hapus event yang lebih tua dari tanggal tertentu.
+    /// Satu-satunya jalur penghapusan; harus dikonfirmasi dengan mengetik `hapus`.
+    Bersihkan {
+        /// Batas tanggal `YYYY-MM-DD`; event sebelum tanggal ini diarsipkan lalu dihapus
+        #[arg(long)]
+        sebelum: String,
     },
 }
 
@@ -247,6 +277,111 @@ pub fn migrasi(ws: &Path, terapkan: bool) -> Result<Value, String> {
     }))
 }
 
+fn ts_of(event: &Value) -> &str {
+    event.get("ts").and_then(Value::as_str).unwrap_or("")
+}
+
+/// Baca ledger gabungan: berkas lama dulu (urutan penulisan asli), lalu segmen,
+/// dibuang duplikatnya per id, diurutkan stabil menurut `ts`.
+///
+/// Urutan itu penting: approve dan reject bisa punya `ts` yang sama, dan yang
+/// terakhir ditulis harus tetap terbaca terakhir.
+pub fn baca_gabungan(ws: &Path) -> Result<(Vec<Value>, usize), String> {
+    let mut kandidat: Vec<Value> = Vec::new();
+
+    let jalur = ws.join(LEDGER_LAMA);
+    match fs::read_to_string(&jalur) {
+        Ok(raw) => {
+            let isi: Value =
+                serde_json::from_str(&raw).map_err(|e| format!("ledger lama rusak: {e}"))?;
+            if isi.get("version").and_then(Value::as_u64) != Some(1) {
+                return Err(format!("versi ledger lama tidak dikenal di {}", jalur.display()));
+            }
+            if let Some(events) = isi.get("events").and_then(Value::as_array) {
+                kandidat.extend(events.iter().cloned());
+            }
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(format!("gagal baca {}: {e}", jalur.display())),
+    }
+
+    let (segmen, rusak) = baca_semua(ws)?;
+    kandidat.extend(segmen);
+
+    let mut terlihat = std::collections::HashSet::new();
+    let mut events: Vec<Value> = Vec::with_capacity(kandidat.len());
+    for event in kandidat {
+        let id = id_event(&event);
+        if !id.is_empty() && !terlihat.insert(id) {
+            continue;
+        }
+        events.push(event);
+    }
+    events.sort_by(|a, b| ts_of(a).cmp(ts_of(b)));
+    Ok((events, rusak))
+}
+
+/// Satu baris ringkas untuk dibaca manusia: waktu, jenis, app, lingkungan, build, pelaku.
+fn cetak_event(event: &Value) {
+    let teks = |kunci: &str| event.get(kunci).and_then(Value::as_str).unwrap_or("");
+    let build = event
+        .get("build_number")
+        .and_then(Value::as_u64)
+        .map(|n| n.to_string())
+        .unwrap_or_else(|| "-".to_string());
+    let commit = teks("commit");
+    let commit_pendek = if commit.len() >= 8 { &commit[..8] } else { commit };
+    let pelaku = {
+        let actor = teks("actor");
+        if actor.is_empty() {
+            "-".to_string()
+        } else {
+            actor.to_string()
+        }
+    };
+    println!(
+        "{}  {:<14} {:<14} {:<10} build {:<5} {}  {}",
+        teks("ts"),
+        teks("kind"),
+        teks("app"),
+        teks("environment"),
+        build,
+        commit_pendek,
+        pelaku
+    );
+}
+
+/// Event yang pelakunya (actor/login/email) sama dengan `login`, tanpa peduli besar-kecil huruf.
+fn pilih_pelaku<'a>(events: &'a [Value], login: &str) -> Vec<&'a Value> {
+    let cari = login.to_lowercase();
+    events
+        .iter()
+        .filter(|event| {
+            ["actor", "login", "email"].iter().any(|kunci| {
+                event
+                    .get(*kunci)
+                    .and_then(Value::as_str)
+                    .map(|isi| isi.to_lowercase() == cari)
+                    .unwrap_or(false)
+            })
+        })
+        .collect()
+}
+
+fn pilih<'a>(events: &'a [Value], kunci: &str, nilai: &str) -> Vec<&'a Value> {
+    let cari = nilai.to_lowercase();
+    events
+        .iter()
+        .filter(|event| {
+            event
+                .get(kunci)
+                .and_then(Value::as_str)
+                .map(|isi| isi.to_lowercase() == cari)
+                .unwrap_or(false)
+        })
+        .collect()
+}
+
 fn laporan(ws: &Path) -> Result<Value, String> {
     let (events, rusak) = baca_semua(ws)?;
     let mut segmen = Vec::new();
@@ -264,8 +399,10 @@ fn laporan(ws: &Path) -> Result<Value, String> {
             .unwrap_or("")
             .to_string()
     };
+    let gabungan = baca_gabungan(ws)?.0.len();
     Ok(json!({
         "jumlah": events.len(),
+        "gabungan": gabungan,
         "baris_rusak": rusak,
         "segmen": segmen,
         "pertama": ts(events.first()),
@@ -282,6 +419,9 @@ fn cetak_manusia(l: &Value) {
         l.get("segmen").and_then(Value::as_array).map(Vec::len).unwrap_or(0),
         angka("baris_rusak")
     );
+    if let Some(gabungan) = l.get("gabungan").and_then(Value::as_u64) {
+        println!("Total setelah digabung dengan ledger lama: {gabungan} event");
+    }
     let kosong = String::new();
     let teks = |kunci: &str| l.get(kunci).and_then(Value::as_str).unwrap_or(&kosong).to_string();
     if !teks("pertama").is_empty() {
@@ -301,8 +441,91 @@ fn cetak_manusia(l: &Value) {
         }
     }
     if let Some(lama) = l.get("ledger_lama").and_then(Value::as_u64) {
-        println!("Ledger lama (release-state.json): {lama} event (tidak dipakai)");
+        println!("Ledger lama (release-state.json): {lama} event (ikut dibaca, bukan sumber utama)");
     }
+}
+
+/// Arsipkan lalu hapus event yang `ts`-nya lebih awal dari `sebelum` (YYYY-MM-DD).
+///
+/// `konfirmasi` harus sama dengan `hapus`; tanpa itu tidak ada berkas yang disentuh.
+/// Event yang lebih dulu disalin ke `<ws>/arsip/` sebelum segmen ditulis ulang,
+/// jadi penghapusan selalu bisa dibatalkan dengan menyalin arsip kembali.
+pub fn bersihkan(ws: &Path, sebelum: &str, konfirmasi: &str) -> Result<Value, String> {
+    let batas = sebelum.trim();
+    // Tanggal diperiksa bentuk DAN nilainya: "2026-13-01" bentuknya benar tapi
+    // tidak pernah ada, dan batas tanggal yang salah berarti menghapus event salah.
+    let angka = |teks: &str| teks.parse::<u32>().ok();
+    let sah = batas.len() == 10
+        && batas.as_bytes()[4] == b'-'
+        && batas.as_bytes()[7] == b'-'
+        && batas[..4].bytes().all(|b| b.is_ascii_digit())
+        && matches!(angka(&batas[5..7]), Some(1..=12))
+        && matches!(angka(&batas[8..]), Some(1..=31));
+    if !sah {
+        return Err(format!("tanggal harus berbentuk YYYY-MM-DD yang sah, bukan '{batas}'"));
+    }
+    if konfirmasi.trim() != "hapus" {
+        return Err("dibatalkan: konfirmasi harus diketik persis `hapus`".to_string());
+    }
+
+    let (events, _rusak) = baca_gabungan(ws)?;
+    let (dibuang, disimpan): (Vec<Value>, Vec<Value>) = events
+        .into_iter()
+        .partition(|event| {
+            let ts = ts_of(event);
+            !ts.is_empty() && &ts[..ts.len().min(10)] < batas
+        });
+    if dibuang.is_empty() {
+        return Ok(json!({"dihapus": 0, "disimpan": disimpan.len(), "arsip": ""}));
+    }
+
+    let dir_arsip = ws.join("arsip");
+    fs::create_dir_all(&dir_arsip).map_err(|e| format!("gagal buat arsip: {e}"))?;
+    let cap = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let arsip = dir_arsip.join(format!("release-state-dihapus-{cap}.json"));
+    let isi = serde_json::to_string_pretty(&json!({"version": 1, "events": dibuang}))
+        .map_err(|e| e.to_string())?;
+    fs::write(&arsip, format!("{isi}\n")).map_err(|e| format!("gagal tulis arsip: {e}"))?;
+
+    // Segmen ditulis ulang satu per satu; arsip sudah ada, jadi isi yang dibuang
+    // tetap bisa dipulihkan kalau ternyata salah tanggal.
+    let mut dipangkas = Vec::new();
+    for jalur in daftar(ws)? {
+        let raw = fs::read_to_string(&jalur).map_err(|e| format!("gagal baca {}: {e}", jalur.display()))?;
+        let mut sisa = String::new();
+        let mut jumlah = 0usize;
+        for baris in raw.lines() {
+            if baris.trim().is_empty() {
+                continue;
+            }
+            let event: Value = serde_json::from_str(baris)
+                .map_err(|e| format!("baris rusak di {}: {e}", jalur.display()))?;
+            let ts = ts_of(&event);
+            let buang = !ts.is_empty() && &ts[..ts.len().min(10)] < batas;
+            if !buang {
+                sisa.push_str(baris);
+                sisa.push('\n');
+                jumlah += 1;
+            }
+        }
+        let tmp = jalur.with_extension("jsonl.tmp");
+        fs::write(&tmp, sisa).map_err(|e| format!("gagal tulis tmp: {e}"))?;
+        fs::rename(&tmp, &jalur).map_err(|e| format!("gagal ganti {}: {e}", jalur.display()))?;
+        dipangkas.push(json!({
+            "nama": jalur.file_name().and_then(|n| n.to_str()).unwrap_or(""),
+            "sisa": jumlah,
+        }));
+    }
+
+    Ok(json!({
+        "dihapus": dibuang.len(),
+        "disimpan": disimpan.len(),
+        "arsip": arsip.display().to_string(),
+        "segmen": dipangkas,
+    }))
 }
 
 pub fn jalankan(aksi: Aksi) -> i32 {
@@ -364,6 +587,86 @@ pub fn jalankan(aksi: Aksi) -> i32 {
                 1
             }
         },
+        Aksi::Riwayat { app, batas, json: keluaran_json } => match baca_gabungan(&ws) {
+            Ok((events, _rusak)) => {
+                let saring: Vec<&Value> = match app.as_deref() {
+                    Some(nama) => pilih(&events, "app", nama),
+                    None => events.iter().collect(),
+                };
+                let tampil: Vec<&Value> = saring.iter().rev().take(batas).copied().collect();
+                if keluaran_json {
+                    println!("{}", json!(tampil));
+                } else if tampil.is_empty() {
+                    println!("Tidak ada event.");
+                } else {
+                    println!("{} event (terbaru lebih dulu, maks {}):", saring.len(), batas);
+                    for event in tampil {
+                        cetak_event(event);
+                    }
+                }
+                0
+            }
+            Err(e) => {
+                eprintln!("{e}");
+                1
+            }
+        },
+        Aksi::Cari { login, json: keluaran_json } => match baca_gabungan(&ws) {
+            Ok((events, _rusak)) => {
+                let ketemu = pilih_pelaku(&events, &login);
+                if keluaran_json {
+                    println!("{}", json!(ketemu));
+                } else if ketemu.is_empty() {
+                    println!("Tidak ada event untuk pelaku \"{login}\".");
+                } else {
+                    println!("{} event oleh \"{login}\" (terbaru lebih dulu):", ketemu.len());
+                    for event in ketemu.iter().rev() {
+                        cetak_event(event);
+                    }
+                }
+                0
+            }
+            Err(e) => {
+                eprintln!("{e}");
+                1
+            }
+        },
+        Aksi::Bersihkan { sebelum } => {
+            println!("Event sebelum {sebut} akan diarsipkan ke <workspace>/arsip/ lalu dihapus.", sebut = sebelum);
+            print!("Ketik `hapus` untuk melanjutkan: ");
+            let _ = io::Write::flush(&mut io::stdout());
+            let mut konfirmasi = String::new();
+            if io::stdin().read_line(&mut konfirmasi).is_err() {
+                eprintln!("gagal membaca konfirmasi");
+                return 1;
+            }
+            match bersihkan(&ws, &sebelum, &konfirmasi) {
+                Ok(l) => {
+                    let angka = |kunci: &str| l.get(kunci).and_then(Value::as_u64).unwrap_or(0);
+                    println!(
+                        "Bersihkan: {} event diarsipkan, {} event disimpan",
+                        angka("dihapus"),
+                        angka("disimpan")
+                    );
+                    if let Some(arsip) = l.get("arsip").and_then(Value::as_str) {
+                        if !arsip.is_empty() {
+                            println!("  arsip: {arsip}");
+                        }
+                    }
+                    if let Some(lama) = jumlah_ledger_lama(&ws) {
+                        println!(
+                            "  peringatan: ledger lama masih berisi {lama} event dan ikut dibaca; \
+                             arsipkan berkasnya supaya event lama benar-benar tidak muncul lagi"
+                        );
+                    }
+                    0
+                }
+                Err(e) => {
+                    eprintln!("{e}");
+                    1
+                }
+            }
+        }
         Aksi::Ekspor { keluaran } => match baca_semua(&ws) {
             Ok((events, rusak)) => {
                 if rusak > 0 {
@@ -401,6 +704,109 @@ mod tests {
 
     fn event(ts: &str, id: &str) -> Value {
         json!({"id": id, "ts": ts, "kind": "deploy_result", "app": "cek-cek"})
+    }
+
+    fn tulis_segmen(ws: &Path, nama: &str, events: &[Value]) {
+        let dir = dir_segmen(ws);
+        std::fs::create_dir_all(&dir).unwrap();
+        let isi: String = events
+            .iter()
+            .map(|e| format!("{}\n", serde_json::to_string(e).unwrap()))
+            .collect();
+        std::fs::write(dir.join(nama), isi).unwrap();
+    }
+
+    #[test]
+    fn baca_gabungan_menggabungkan_ledger_lama_dan_segmen() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        tulis_ledger_lama(
+            tmp.path(),
+            &[json!({"id": "sama", "ts": "2026-11-26T10:00:00Z", "app": "a"})],
+        );
+        tulis_segmen(
+            tmp.path(),
+            "2026-11.jsonl",
+            &[
+                json!({"id": "sama", "ts": "2026-11-26T10:00:00Z", "app": "a"}),
+                json!({"id": "baru", "ts": "2026-11-27T10:00:00Z", "app": "a"}),
+            ],
+        );
+        let (events, rusak) = baca_gabungan(tmp.path()).unwrap();
+        assert_eq!(rusak, 0);
+        assert_eq!(events.len(), 2);
+        assert_eq!(id_event(&events[0]), "sama");
+        assert_eq!(id_event(&events[1]), "baru");
+    }
+
+    #[test]
+    fn riwayat_menyaring_per_app() {
+        let events = vec![
+            json!({"id": "1", "ts": "2026-12-01T00:00:00Z", "app": "cek-cek"}),
+            json!({"id": "2", "ts": "2026-12-02T00:00:00Z", "app": "tes-push"}),
+        ];
+        let hasil = pilih(&events, "app", "CEK-CEK");
+        assert_eq!(hasil.len(), 1);
+        assert_eq!(id_event(hasil[0]), "1");
+    }
+
+    #[test]
+    fn cari_menemukan_pelaku_tanpa_peduli_huruf_besar() {
+        let events = vec![
+            json!({"id": "1", "ts": "2026-12-01T00:00:00Z", "actor": "Budi"}),
+            json!({"id": "2", "ts": "2026-12-02T00:00:00Z", "actor": "siti"}),
+            json!({"id": "3", "ts": "2026-12-03T00:00:00Z", "app": "tanpa-pelaku"}),
+        ];
+        let hasil = pilih_pelaku(&events, "budi");
+        assert_eq!(hasil.len(), 1);
+        assert_eq!(id_event(hasil[0]), "1");
+    }
+
+    #[test]
+    fn bersihkan_menolak_tanpa_konfirmasi_dan_tidak_menyentuh_berkas() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        tulis_segmen(
+            tmp.path(),
+            "2026-11.jsonl",
+            &[event("2026-11-01T00:00:00Z", "lama")],
+        );
+        let sebelum = std::fs::read_to_string(dir_segmen(tmp.path()).join("2026-11.jsonl")).unwrap();
+        assert!(bersihkan(tmp.path(), "2026-12-01", "tidak").is_err());
+        assert!(bersihkan(tmp.path(), "2026-12-01", "").is_err());
+        assert!(bersihkan(tmp.path(), "2026-13-01", "hapus").is_err());
+        let sesudah = std::fs::read_to_string(dir_segmen(tmp.path()).join("2026-11.jsonl")).unwrap();
+        assert_eq!(sebelum, sesudah);
+    }
+
+    #[test]
+    fn bersihkan_mengarsipkan_lalu_memangkas() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        tulis_segmen(
+            tmp.path(),
+            "2026-11.jsonl",
+            &[event("2026-11-01T00:00:00Z", "lama")],
+        );
+        tulis_segmen(
+            tmp.path(),
+            "2026-12.jsonl",
+            &[
+                event("2026-12-01T00:00:00Z", "baru"),
+                event("2026-12-02T00:00:00Z", "lebih-baru"),
+            ],
+        );
+        let hasil = bersihkan(tmp.path(), "2026-12-01", "hapus").unwrap();
+        assert_eq!(hasil.get("dihapus").and_then(Value::as_u64), Some(1));
+        assert_eq!(hasil.get("disimpan").and_then(Value::as_u64), Some(2));
+
+        let sisa_nov = std::fs::read_to_string(dir_segmen(tmp.path()).join("2026-11.jsonl")).unwrap();
+        assert!(sisa_nov.trim().is_empty());
+        let sisa_des = std::fs::read_to_string(dir_segmen(tmp.path()).join("2026-12.jsonl")).unwrap();
+        assert_eq!(sisa_des.lines().count(), 2);
+
+        let arsip = hasil.get("arsip").and_then(Value::as_str).unwrap();
+        let isi: Value = serde_json::from_str(&std::fs::read_to_string(arsip).unwrap()).unwrap();
+        let events = isi.get("events").and_then(Value::as_array).unwrap();
+        assert_eq!(events.len(), 1);
+        assert_eq!(id_event(&events[0]), "lama");
     }
 
     #[test]

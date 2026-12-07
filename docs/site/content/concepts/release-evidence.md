@@ -15,7 +15,7 @@ the sources below instead of relying on memory or screenshots of chats.
 | Rejection (`rejected`) with reason | Release ledger `rejected` event (`error` = reason) | Dashboard release card (`Rejection reason: {alasan}`) |
 | Deployment result per environment | Release ledger `deploy_result` event (`outcome`, `health`, `deployment_id`) | Dashboard environment board |
 | Rollback | Release ledger `deploy_result` event (`outcome` = `rolled_back`, `rollback_failed`, or `failed_no_active`; plus `health`/`error`) | Jenkins `<app>-rollback` console |
-| CLI actions run from the dashboard (deploy, scan, quick-start, connect, remove) and user/role changes | Dashboard **Audit Log** page | API audit records |
+| CLI actions run from the dashboard (deploy, scan, quick-start, connect, remove), release decisions (approve, reject, promote, rollback), and user/role changes | Dashboard **Audit Log** page | API audit records |
 | Build failures | Release ledger `build_failed` event | Jenkins console |
 
 Release actions (approve, reject, promote, rollback) are **not** in the Audit

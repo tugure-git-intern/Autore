@@ -13,6 +13,13 @@ export type BarisAudit = {
   action: string;
   target: string;
   exit: number;
+  /**
+   * Lingkungan yang disentuh aksi rilis (`staging`/`production`). Kosong untuk
+   * aksi yang tidak terikat lingkungan (connect, scan, pengaturan pengguna).
+   * Dipisah dari `target` supaya filter per aplikasi di halaman Catatan Audit
+   * tetap bekerja apa adanya.
+   */
+  lingkungan?: string;
 };
 
 /**
@@ -27,6 +34,7 @@ export type BarisAuditLengkap = {
   action: string;
   target: string;
   exit: number | null;
+  lingkungan: string;
 };
 
 /** Nilai yang bukan string jadi string kosong, bukan "[object Object]" atau undefined. */
@@ -71,8 +79,9 @@ export async function catatAudit(baris: BarisAudit, jalur = jalurAudit()): Promi
   } catch (error) {
     console.error(`audit log gagal ditulis ke ${jalur}: ${String(error)}`);
   }
+  const lingkungan = (baris.lingkungan ?? "").trim();
   console.log(
-    `audit ${lengkap.ts} ${baris.action} ${baris.target} oleh ${baris.login || "tanpa-sesi"} exit=${baris.exit}`,
+    `audit ${lengkap.ts} ${baris.action} ${baris.target} oleh ${baris.login || "tanpa-sesi"} exit=${baris.exit}${lingkungan ? ` lingkungan=${lingkungan}` : ""}`,
   );
 }
 
@@ -99,6 +108,7 @@ export async function bacaAudit(max = 100, jalur = jalurAudit()): Promise<BarisA
             email: teks(item.email),
             target: teks(item.target),
             exit: typeof item.exit === "number" ? item.exit : null,
+            lingkungan: teks(item.lingkungan),
           });
           if (hasil.length >= max) break;
         }

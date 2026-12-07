@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { ReleaseEvent } from "@autore/contracts";
 import { ambilKunci, lepasSemuaKunci } from "./kunci";
 import { hatchApprovals, jalurLedger } from "./release-approval";
@@ -276,5 +276,58 @@ describe("ledger rusak", () => {
     const berkas = join(dir, "release-state.json");
     const hasil = await hatchApprovals({ ledger: () => berkas }).approve(ID, orang("budi"));
     expect(hasil.ok === false && hasil.status).toBe(404);
+  });
+});
+
+describe("jejak audit keputusan rilis", () => {
+  it("approve menulis satu baris audit staging atas nama penyetuju", async () => {
+    const berkas = ledgerTemp(menungguPersetujuan());
+    const audit = vi.fn();
+
+    const hasil = await hatchApprovals({ ledger: () => berkas, audit }).approve(ID, orang("budi"));
+
+    expect(hasil.ok).toBe(true);
+    expect(audit).toHaveBeenCalledTimes(1);
+    expect(audit.mock.calls[0][0]).toMatchObject({
+      login: "budi",
+      email: "budi@contoh.test",
+      action: "approve",
+      target: APP,
+      lingkungan: "staging",
+      exit: 0,
+    });
+  });
+
+  it("reject menulis baris audit dengan aksi reject, bukan approve", async () => {
+    const berkas = ledgerTemp(menungguPersetujuan());
+    const audit = vi.fn();
+
+    const hasil = await hatchApprovals({ ledger: () => berkas, audit }).reject(
+      ID,
+      orang("sari"),
+      "hasil uji tidak lolos",
+    );
+
+    expect(hasil.ok).toBe(true);
+    expect(audit.mock.calls[0][0]).toMatchObject({
+      login: "sari",
+      action: "reject",
+      target: APP,
+      lingkungan: "staging",
+      exit: 0,
+    });
+  });
+
+  it("keputusan yang ditolak guard tidak menulis baris audit", async () => {
+    // Pembuat release tidak boleh menyetujui rilisnya sendiri: 403, ledger utuh,
+    // dan audit tidak boleh mengklaim ada keputusan yang terjadi.
+    const berkas = ledgerTemp(menungguPersetujuan(1, "budi"));
+    const audit = vi.fn();
+
+    const hasil = await hatchApprovals({ ledger: () => berkas, audit }).approve(ID, orang("budi"));
+
+    expect(hasil).toMatchObject({ ok: false, status: 403 });
+    expect(audit).not.toHaveBeenCalled();
+    expect(eventsDi(berkas)).toHaveLength(4);
   });
 });

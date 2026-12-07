@@ -8,6 +8,7 @@ import {
   isReleaseEvent,
   type ReleaseEvent,
 } from "@autore/contracts";
+import { catatAudit, type PencatatAudit } from "./audit";
 import { ambilKunci } from "./kunci";
 import { bacaLingkungan, type KonfigLingkungan } from "./lingkungan";
 import { appDariId, bacaLedgerMentah, jalurLedger } from "./release-approval";
@@ -35,6 +36,8 @@ export type RollbackDeps = {
   spawn?: (bin: string, args: string[]) => Promise<{ code: number; stderr: string }>;
   /** Konfigurasi environment per app; default membaca `environments.json`. */
   lingkungan?: (app: string) => KonfigLingkungan;
+  /** Pencatat jejak audit; default menulis ke `audit.log` yang sama dengan CLI. */
+  audit?: PencatatAudit;
 };
 
 const PESAN_BODY = 'body wajib JSON {"environment":"staging"|"production"}';
@@ -112,6 +115,7 @@ export function hatchRollback(deps: RollbackDeps = {}): RollbackHandler {
   const job = deps.job ?? ((app: string) => process.env.AUTORE_ROLLBACK_JOB ?? jobRollback(app));
   const spawn = deps.spawn ?? jalankanAutore;
   const konfig = deps.lingkungan ?? bacaLingkungan;
+  const audit = deps.audit ?? catatAudit;
 
   return {
     async rollback(id, environment, aktor) {
@@ -209,12 +213,28 @@ export function hatchRollback(deps: RollbackDeps = {}): RollbackHandler {
         args.push("--health-path", jalurHealth);
         const keluaran = await spawn(bin, args);
         if (keluaran.code !== 0) {
+          void audit({
+            login: aktor.login,
+            email: aktor.email,
+            action: "rollback",
+            target: app,
+            lingkungan: environment,
+            exit: keluaran.code,
+          });
           return {
             ok: false,
             status: 502,
             error: `gagal memicu job rollback: ${keluaran.stderr || `exit ${keluaran.code}`}`,
           };
         }
+        void audit({
+          login: aktor.login,
+          email: aktor.email,
+          action: "rollback",
+          target: app,
+          lingkungan: environment,
+          exit: 0,
+        });
         return {
           ok: true,
           status: 202,

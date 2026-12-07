@@ -15,7 +15,7 @@ di bawah, bukan dari ingatan atau tangkapan layar chat.
 | Penolakan (`rejected`) beserta alasan | Event `rejected` di ledger rilis (`error` = alasan) | Kartu rilis di dashboard (`Alasan penolakan: {alasan}`) |
 | Hasil deployment per environment | Event `deploy_result` di ledger rilis (`outcome`, `health`, `deployment_id`) | Papan environment di dashboard |
 | Rollback | Event `deploy_result` di ledger (`outcome` = `rolled_back`, `rollback_failed`, atau `failed_no_active`; beserta `health`/`error`) | Konsol Jenkins `<app>-rollback` |
-| Aksi CLI dari dashboard (deploy, scan, quick-start, connect, remove) dan perubahan pengguna/role | Halaman **Catatan Audit** di dashboard | Catatan audit API |
+| Aksi CLI dari dashboard (deploy, scan, quick-start, connect, remove), keputusan rilis (approve, reject, promote, rollback), dan perubahan pengguna/role | Halaman **Catatan Audit** di dashboard | Catatan audit API |
 | Kegagalan build | Event `build_failed` di ledger rilis | Konsol Jenkins |
 
 Keputusan rilis (approve, reject, promote, rollback) **tidak** dicatat di Catatan

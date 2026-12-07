@@ -1,7 +1,7 @@
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { ReleaseEvent } from "@autore/contracts";
 import { lepasSemuaKunci } from "./kunci";
 import { bacaEnvironmentRollback, hatchRollback, pilihTargetRollback } from "./release-rollback";
@@ -333,6 +333,32 @@ describe("handler rollback", () => {
       const kedua = await tahan.hatch.rollback(`${APP}:${COMMIT}:2`, "staging", orang("budi"));
       expect(kedua).toMatchObject({ ok: false, status: 409 });
       await pertama;
+    } finally {
+      lepasSemuaKunci();
+    }
+  });
+});
+
+describe("jejak audit rollback", () => {
+  it("rollback production menulis audit dengan lingkungan production", async () => {
+    const berkas = ledgerTemp(duaRelease());
+    const audit = vi.fn();
+    const hatch = hatchRollback({
+      ledger: berkas,
+      bin: "autore",
+      spawn: async () => ({ code: 0, stderr: "" }),
+      audit,
+    });
+    try {
+      const hasil = await hatch.rollback(`${APP}:${COMMIT}:2`, "production", orang("budi"));
+      expect(hasil).toMatchObject({ ok: true, status: 202 });
+      expect(audit.mock.calls[0][0]).toMatchObject({
+        login: "budi",
+        action: "rollback",
+        target: APP,
+        lingkungan: "production",
+        exit: 0,
+      });
     } finally {
       lepasSemuaKunci();
     }

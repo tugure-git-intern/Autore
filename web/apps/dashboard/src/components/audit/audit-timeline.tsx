@@ -1,7 +1,17 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { PlusCircle, Rocket, Search, SearchX, ShieldCheck, UsersRound } from "lucide-react";
+import {
+  BadgeCheck,
+  PlusCircle,
+  Rocket,
+  Search,
+  SearchX,
+  ShieldCheck,
+  Undo2,
+  UsersRound,
+  XCircle,
+} from "lucide-react";
 import { useBahasa } from "@/components/bahasa-provider";
 import type { AuditEntry } from "@/lib/audit-client";
 import type { KunciTerjemah } from "@/lib/i18n";
@@ -36,6 +46,30 @@ function getActionInfo(action: string): {
         verb: "audit.verbQuickStart",
         icon: PlusCircle,
         iconTone: "bg-purple-50 text-purple-600 border-purple-200 dark:border-purple-800 dark:bg-purple-950/80 dark:text-purple-300",
+      };
+    case "approve":
+      return {
+        verb: "audit.verbApprove",
+        icon: BadgeCheck,
+        iconTone: "bg-emerald-50 text-emerald-600 border-emerald-200 dark:border-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300",
+      };
+    case "reject":
+      return {
+        verb: "audit.verbReject",
+        icon: XCircle,
+        iconTone: "bg-rose-50 text-rose-600 border-rose-200 dark:border-rose-800 dark:bg-rose-950/80 dark:text-rose-300",
+      };
+    case "promote":
+      return {
+        verb: "audit.verbPromote",
+        icon: Rocket,
+        iconTone: "bg-indigo-50 text-indigo-600 border-indigo-200 dark:border-indigo-800 dark:bg-indigo-950/80 dark:text-indigo-300",
+      };
+    case "rollback":
+      return {
+        verb: "audit.verbRollback",
+        icon: Undo2,
+        iconTone: "bg-amber-50 text-amber-600 border-amber-200 dark:border-amber-800 dark:bg-amber-950/80 dark:text-amber-300",
       };
     case "settings-users":
       // Dari halaman Pengaturan: yang berubah adalah siapa boleh masuk, bukan
@@ -128,6 +162,10 @@ export function AuditTimeline({ entries }: AuditTimelineProps) {
               <option value="deploy">Deploy</option>
               <option value="scan">Scan</option>
               <option value="quick-start">Quick-Start</option>
+              <option value="approve">{t("audit.aksiApprove")}</option>
+              <option value="reject">{t("audit.aksiReject")}</option>
+              <option value="promote">{t("audit.aksiPromote")}</option>
+              <option value="rollback">{t("audit.aksiRollback")}</option>
               <option value="settings-users">{t("audit.labelPengaturan")}</option>
             </select>
           </div>
@@ -220,6 +258,13 @@ export function AuditTimeline({ entries }: AuditTimelineProps) {
                         <code className="rounded border border-gray-200 bg-gray-100 px-1.5 py-0.5 font-mono text-xs text-gray-800 dark:border-[var(--color-line)] dark:bg-[var(--bg-sidebar)] dark:text-[var(--color-ink)]">
                           {item.target}
                         </code>
+                        {/* Aksi rilis menyentuh satu lingkungan tertentu: promote dan
+                            rollback production tidak boleh tertukar dengan staging. */}
+                        {item.lingkungan ? (
+                          <span className="rounded-full border border-gray-200 bg-gray-50 px-2 py-0.5 text-xs font-medium text-gray-600 dark:border-[var(--color-line)] dark:bg-[var(--bg-sidebar)] dark:text-[var(--color-muted)]">
+                            {item.lingkungan}
+                          </span>
+                        ) : null}
                       </div>
 
                       {/* Status Badge */}

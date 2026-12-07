@@ -217,3 +217,41 @@ describe("AuditTimeline — garis timeline", () => {
     expect(lingkaran.className).toContain("dark:ring-[#353b43]");
   });
 });
+
+describe("AuditTimeline aksi rilis", () => {
+  const RILIS: AuditEntry[] = [
+    {
+      ts: "2026-12-07T03:42:49.000Z",
+      login: "Tugure Git",
+      email: "bot@tugu.com",
+      action: "promote",
+      target: "cek-cek",
+      exit: 0,
+      lingkungan: "production",
+    },
+    {
+      ts: "2026-12-07T03:39:41.000Z",
+      login: "Sari",
+      email: "sari@tugu.com",
+      action: "approve",
+      target: "cek-cek",
+      exit: 0,
+      lingkungan: "staging",
+    },
+  ];
+
+  it("promote dan approve tampil sebagai narasi, bukan slug mentah", () => {
+    render(<AuditTimeline entries={RILIS} />);
+
+    expect(screen.getByText("mempromosikan rilis ke production pada")).toBeTruthy();
+    expect(screen.getByText("menyetujui rilis staging pada")).toBeTruthy();
+    expect(screen.queryByText(/menjalankan promote pada/)).toBeNull();
+  });
+
+  it("lingkungan tampil sebagai badge supaya staging dan production tidak tertukar", () => {
+    render(<AuditTimeline entries={RILIS} />);
+
+    expect(screen.getAllByText("production")).toHaveLength(1);
+    expect(screen.getAllByText("staging")).toHaveLength(1);
+  });
+});

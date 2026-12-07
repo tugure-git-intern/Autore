@@ -1,7 +1,7 @@
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { ReleaseEvent } from "@autore/contracts";
 import { lepasSemuaKunci } from "./kunci";
 import { hatchPromote } from "./release-promote";
@@ -332,6 +332,58 @@ describe("handler promosi production", () => {
       const hasil = await h.hatch.promote(`${APP}:${COMMIT}:1`, orang("SARI"));
       expect(hasil).toMatchObject({ ok: false, status: 403 });
       expect(h.panggilan).toHaveLength(0);
+    } finally {
+      lepasSemuaKunci();
+    }
+  });
+});
+
+describe("jejak audit promosi", () => {
+  it("promote sukses menulis audit production atas nama pelaku", async () => {
+    const berkas = ledgerTemp(disetujui(1, DIGEST_1));
+    const audit = vi.fn();
+    const hatch = hatchPromote({
+      ledger: berkas,
+      bin: "autore",
+      spawn: async () => ({ code: 0, stderr: "" }),
+      audit,
+    });
+    try {
+      const hasil = await hatch.promote(`${APP}:${COMMIT}:1`, orang("budi"));
+      expect(hasil).toMatchObject({ ok: true, status: 202 });
+      expect(audit).toHaveBeenCalledTimes(1);
+      expect(audit.mock.calls[0][0]).toMatchObject({
+        login: "budi",
+        email: "budi@contoh.test",
+        action: "promote",
+        target: APP,
+        lingkungan: "production",
+        exit: 0,
+      });
+    } finally {
+      lepasSemuaKunci();
+    }
+  });
+
+  it("promote yang gagal memicu job tetap tercatat dengan exit bukan nol", async () => {
+    const berkas = ledgerTemp(disetujui(1, DIGEST_1));
+    const audit = vi.fn();
+    const hatch = hatchPromote({
+      ledger: berkas,
+      bin: "autore",
+      spawn: async () => ({ code: 7, stderr: "jenkins mati" }),
+      audit,
+    });
+    try {
+      const hasil = await hatch.promote(`${APP}:${COMMIT}:1`, orang("budi"));
+      expect(hasil).toMatchObject({ ok: false, status: 502 });
+      expect(audit).toHaveBeenCalledTimes(1);
+      expect(audit.mock.calls[0][0]).toMatchObject({
+        action: "promote",
+        target: APP,
+        lingkungan: "production",
+        exit: 7,
+      });
     } finally {
       lepasSemuaKunci();
     }

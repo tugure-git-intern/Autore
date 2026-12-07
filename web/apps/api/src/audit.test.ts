@@ -161,9 +161,10 @@ describe("bacaAudit", () => {
     const hasil = await bacaAudit(100, jalur);
     expect(hasil).toHaveLength(3);
     // Terbaru (baris3) harus di urutan index 0
-    expect(hasil[0]).toEqual(baris3);
-    expect(hasil[1]).toEqual(baris2);
-    expect(hasil[2]).toEqual(baris1);
+    // `lingkungan` dinormalkan jadi string kosong untuk baris lama tanpa field itu.
+    expect(hasil[0]).toEqual({ ...baris3, lingkungan: "" });
+    expect(hasil[1]).toEqual({ ...baris2, lingkungan: "" });
+    expect(hasil[2]).toEqual({ ...baris1, lingkungan: "" });
   });
 
   it("membatasi jumlah baris sesuai parameter max", async () => {
@@ -191,7 +192,7 @@ describe("bacaAudit", () => {
     await writeFile(jalur, `\n{bukan json}\n${JSON.stringify(barisSah)}\n   \n`, "utf8");
 
     const hasil = await bacaAudit(100, jalur);
-    expect(hasil).toEqual([barisSah]);
+    expect(hasil).toEqual([{ ...barisSah, lingkungan: "" }]);
   });
 });
 describe("bacaAudit — QA audit log", () => {
@@ -241,6 +242,24 @@ describe("bacaAudit — QA audit log", () => {
       email: "",
       target: "",
       exit: null,
+      lingkungan: "",
     });
+  });
+});
+
+describe("lingkungan pada baris audit", () => {
+  it("lingkungan ikut tersimpan dan terbaca kembali, aksi tanpa lingkungan tetap kosong", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "autore-audit-"));
+    const jalur = join(dir, "audit.log");
+    vi.spyOn(console, "log").mockImplementation(() => {});
+
+    await catatAudit({ ...BARIS, action: "promote", lingkungan: "production", exit: 0 }, jalur);
+    await catatAudit({ ...BARIS, action: "connect", exit: 0 }, jalur);
+
+    const hasil = await bacaAudit(10, jalur);
+    expect(hasil).toHaveLength(2);
+    // Urut terbaru dulu: connect tanpa lingkungan, lalu promote production.
+    expect(hasil[0]).toMatchObject({ action: "connect", lingkungan: "" });
+    expect(hasil[1]).toMatchObject({ action: "promote", lingkungan: "production" });
   });
 });

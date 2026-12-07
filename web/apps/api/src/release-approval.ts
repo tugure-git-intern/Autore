@@ -8,6 +8,7 @@ import {
   type Release,
   type ReleaseEvent,
 } from "@autore/contracts";
+import { catatAudit, type PencatatAudit } from "./audit";
 import { ambilKunci, pemegangKunci } from "./kunci";
 import { bacaLingkungan, type KonfigLingkungan } from "./lingkungan";
 import { jalurWorkspace } from "./workspace";
@@ -132,6 +133,12 @@ export type ApprovalDeps = {
   clock?: () => string;
   /** Konfigurasi environment per app; default membaca `environments.json`. */
   lingkungan?: (app: string) => KonfigLingkungan;
+  /**
+   * Pencatat jejak audit. Default menulis ke `audit.log` yang sama dengan aksi
+   * CLI, supaya "siapa menyetujui/menolak" ikut terbaca di halaman Catatan Audit
+   * tanpa harus membuka ledger. Gagal menulis audit tidak menggagalkan keputusan.
+   */
+  audit?: PencatatAudit;
 };
 
 /**
@@ -143,6 +150,7 @@ export function hatchApprovals(deps: ApprovalDeps = {}): ApprovalHandler {
   const jalur = deps.ledger ?? (() => jalurLedger());
   const jam = deps.clock ?? (() => new Date().toISOString());
   const konfig = deps.lingkungan ?? bacaLingkungan;
+  const audit = deps.audit ?? catatAudit;
 
   async function keputusan(
     kind: "approved" | "rejected",
@@ -248,6 +256,18 @@ export function hatchApprovals(deps: ApprovalDeps = {}): ApprovalHandler {
       }
 
       tulisEvent(berkas, event);
+      // Jejak audit ditulis SETELAH event mendarat di ledger: kalau penulisan
+      // ledger gagal, tidak ada baris audit yang mengklaim keputusan terjadi.
+      // Sengaja tidak ditunggu (`void`): audit efek samping, dan menunggunya
+      // memperpanjang kunci aplikasi sampai dua approve bersamaan saling tolak.
+      void audit({
+        login: actor.login,
+        email: actor.email,
+        action: kind === "approved" ? "approve" : "reject",
+        target: app,
+        lingkungan: "staging",
+        exit: 0,
+      });
       return {
         ok: true,
         status: 200,

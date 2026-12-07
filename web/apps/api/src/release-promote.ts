@@ -7,6 +7,7 @@ import {
   isReleaseEvent,
   type ReleaseEvent,
 } from "@autore/contracts";
+import { catatAudit, type PencatatAudit } from "./audit";
 import { ambilKunci } from "./kunci";
 import { bacaLingkungan, type KonfigLingkungan } from "./lingkungan";
 import { appDariId, bacaLedgerMentah, jalurLedger } from "./release-approval";
@@ -33,6 +34,8 @@ export type PromoteDeps = {
   ) => Promise<{ code: number; stderr: string }>;
   /** Konfigurasi environment per app; default membaca `environments.json`. */
   lingkungan?: (app: string) => KonfigLingkungan;
+  /** Pencatat jejak audit; default menulis ke `audit.log` yang sama dengan CLI. */
+  audit?: PencatatAudit;
 };
 
 export type PromoteHandler = {
@@ -126,6 +129,7 @@ export function hatchPromote(deps: PromoteDeps = {}): PromoteHandler {
     ((app: string) => process.env.AUTORE_PROMOTE_JOB ?? jobPromote(app));
   const spawn = deps.spawn ?? jalankanAutore;
   const konfig = deps.lingkungan ?? bacaLingkungan;
+  const audit = deps.audit ?? catatAudit;
 
   return {
     async promote(id, aktor) {
@@ -307,12 +311,31 @@ export function hatchPromote(deps: PromoteDeps = {}): PromoteHandler {
         ];
         const keluaran = await spawn(bin, args);
         if (keluaran.code !== 0) {
+          // Kegagalan memicu job tetap dicatat: tanpa baris ini, promote yang
+          // ditolak Jenkins tidak meninggalkan jejak siapa yang menekannya.
+          // Tidak ditunggu: audit efek samping, bukan prasyarat promosi.
+          void audit({
+            login: aktor.login,
+            email: aktor.email,
+            action: "promote",
+            target: app,
+            lingkungan: "production",
+            exit: keluaran.code,
+          });
           return {
             ok: false,
             status: 502,
             error: `gagal memicu job promosi: ${keluaran.stderr || `exit ${keluaran.code}`}`,
           };
         }
+        void audit({
+          login: aktor.login,
+          email: aktor.email,
+          action: "promote",
+          target: app,
+          lingkungan: "production",
+          exit: 0,
+        });
         return {
           ok: true,
           status: 202,

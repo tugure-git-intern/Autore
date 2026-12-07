@@ -13,6 +13,8 @@ export interface AuditEntry {
   target: string;
   /** null = baris tidak mencatat kode keluar; UI tidak boleh mengarang Sukses/Gagal. */
   exit: number | null;
+  /** `staging`/`production` untuk aksi rilis; string kosong untuk aksi lain. */
+  lingkungan?: string;
 }
 
 export interface AuditResponse {

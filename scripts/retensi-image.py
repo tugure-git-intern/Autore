@@ -18,8 +18,26 @@ PREFIX = "127.0.0.1:5000/"
 TAG_RE = re.compile(r"^build-(\d+)-commit-")
 KEEP = int(os.environ.get("AUTORE_KEEP_BUILDS", "10"))
 LEDGER = Path(os.environ.get("AUTORE_LEDGER", str(Path.home() / "autore-workspace/release-state.json")))
+SEGMEN = Path(os.environ.get("AUTORE_SEGMEN_DIR", str(LEDGER.parent / "release-state")))
 LOG = Path(os.environ.get("AUTORE_RETENTION_LOG", str(Path.home() / "autore-workspace/image-retention.log")))
 DIRUJUK = ("approved", "rejected")
+
+
+def baca_events():
+    """Semua event rilis: segmen `*.jsonl` plus ledger lama kalau masih ada.
+
+    Kalau pembacaan ini salah, `dilindungi` jadi kosong dan retensi bisa menghapus
+    image yang masih dirujuk rilis yang disetujui — jadi format baru wajib dibaca.
+    """
+    events = []
+    if LEDGER.exists():
+        events.extend(json.loads(LEDGER.read_text()).get("events", []))
+    if SEGMEN.exists():
+        for berkas in sorted(SEGMEN.glob("*.jsonl")):
+            for baris in berkas.read_text().splitlines():
+                if baris.strip():
+                    events.append(json.loads(baris))
+    return events
 
 
 def build_dirujuk(events):
@@ -79,10 +97,7 @@ def galat_dipakai(stderr):
 
 def main():
     apply = "--apply" in sys.argv
-    events = []
-    if LEDGER.exists():
-        events = json.loads(LEDGER.read_text()).get("events", [])
-    dilindungi = build_dirujuk(events)
+    dilindungi = build_dirujuk(baca_events())
     kandidat = pilih_hapus(daftar_image(), dilindungi)
 
     baris = [f"{datetime.now(timezone.utc).isoformat(timespec='seconds')} mode={'apply' if apply else 'dry-run'} kandidat={len(kandidat)}"]
@@ -131,6 +146,26 @@ def self_test():
         {"kind": "deploy_result", "app": "a", "build_number": 8, "environment": "staging", "outcome": "success"},
         {"kind": "approved", "app": "a", "build_number": 3, "environment": "staging"},
     ]) == {("a", 8), ("a", 3)}
+    # Pembacaan format baru: segmen JSONL + ledger lama harus terbaca bersama.
+    import tempfile
+    with tempfile.TemporaryDirectory(prefix="autore-retensi-tes-") as tmp:
+        global LEDGER, SEGMEN
+        akar = Path(tmp)
+        lama_ledger, lama_segmen = LEDGER, SEGMEN
+        LEDGER = akar / "release-state.json"
+        SEGMEN = akar / "release-state"
+        SEGMEN.mkdir()
+        LEDGER.write_text(json.dumps({"version": 1, "events": [
+            {"kind": "approved", "app": "a", "build_number": 1},
+        ]}))
+        (SEGMEN / "2026-12.jsonl").write_text(
+            '{"kind": "deploy_result", "app": "a", "build_number": 2, "environment": "staging", "outcome": "success"}\n'
+        )
+        assert build_dirujuk(baca_events()) == {("a", 1), ("a", 2)}
+        # Tanpa ledger lama (sudah diarsipkan) segmen tetap terbaca.
+        LEDGER.unlink()
+        assert build_dirujuk(baca_events()) == {("a", 2)}
+        LEDGER, SEGMEN = lama_ledger, lama_segmen
     assert galat_dipakai("Error response from daemon: conflict: unable to delete abc (must be forced) - image is being used by stopped container def")
     assert not galat_dipakai("permission denied while trying to connect to the Docker daemon socket")
     print("self-test ok")

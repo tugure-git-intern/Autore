@@ -1379,7 +1379,7 @@ enum Commands {
         json: bool,
     },
 
-    /// Periksa dan ekspor ledger rilis (segmen JSONL per bulan)
+    /// Kelola ledger rilis: periksa, riwayat, cari, ekspor, migrasi, bersihkan
     Ledger {
         #[command(subcommand)]
         aksi: ledger::Aksi,

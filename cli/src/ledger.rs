@@ -40,6 +40,13 @@ pub enum Aksi {
         #[arg(long)]
         keluaran: Option<PathBuf>,
     },
+    /// Salin event dari ledger lama (release-state.json) ke segmen bulanan.
+    /// Tanpa --terapkan hanya melapor (dry-run); ledger lama tidak pernah diubah.
+    Migrasi {
+        /// Benar-benar menulis segmen; tanpa ini hanya laporan
+        #[arg(long)]
+        terapkan: bool,
+    },
 }
 
 pub fn dir_segmen(ws: &Path) -> PathBuf {
@@ -163,6 +170,83 @@ fn jumlah_ledger_lama(ws: &Path) -> Option<usize> {
     nilai.get("events")?.as_array().map(Vec::len)
 }
 
+/// Baca larik `events` dari ledger format lama tanpa mengubah berkasnya.
+fn baca_ledger_lama(ws: &Path) -> Result<Vec<Value>, String> {
+    let jalur = ws.join(LEDGER_LAMA);
+    let mentah =
+        fs::read_to_string(&jalur).map_err(|e| format!("gagal baca {}: {e}", jalur.display()))?;
+    let nilai: Value =
+        serde_json::from_str(&mentah).map_err(|e| format!("ledger lama rusak: {e}"))?;
+    nilai
+        .get("events")
+        .and_then(Value::as_array)
+        .cloned()
+        .ok_or_else(|| "ledger lama tanpa larik events".to_string())
+}
+
+fn id_event(nilai: &Value) -> String {
+    nilai
+        .get("id")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string()
+}
+
+/// Salin event dari ledger lama ke segmen bulanan.
+///
+/// Idempoten: event yang id-nya sudah ada di segmen tidak ditulis dua kali, jadi
+/// perintah ini aman diulang. Ledger lama **tidak** diubah atau dipindahkan —
+/// pemindahan baru dilakukan setelah pembaca dan penulis pindah ke segmen.
+pub fn migrasi(ws: &Path, terapkan: bool) -> Result<Value, String> {
+    let lama = baca_ledger_lama(ws)?;
+    let mut urut = lama.clone();
+    urut.sort_by_key(|e| {
+        e.get("ts")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string()
+    });
+
+    let mut per_bulan: std::collections::BTreeMap<String, usize> = Default::default();
+    for event in &urut {
+        let ts = event
+            .get("ts")
+            .and_then(Value::as_str)
+            .ok_or_else(|| format!("event {} tanpa ts", id_event(event)))?;
+        *per_bulan.entry(nama_segmen(ts)?).or_default() += 1;
+    }
+
+    let (sudah, _) = baca_semua(ws)?;
+    let id_sudah: std::collections::HashSet<String> = sudah.iter().map(id_event).collect();
+    let belum: Vec<&Value> = urut
+        .iter()
+        .filter(|e| !id_sudah.contains(&id_event(e)))
+        .collect();
+
+    if terapkan {
+        for event in &belum {
+            tambah(ws, event)?;
+        }
+    }
+
+    let (sesudah, rusak) = baca_semua(ws)?;
+    let id_sesudah: std::collections::HashSet<String> = sesudah.iter().map(id_event).collect();
+    let id_lama: std::collections::HashSet<String> = lama.iter().map(id_event).collect();
+    let hilang = id_lama.difference(&id_sesudah).count();
+
+    Ok(json!({
+        "terapkan": terapkan,
+        "event_lama": lama.len(),
+        "event_segmen_sebelum": sudah.len(),
+        "event_ditulis": if terapkan { belum.len() } else { 0 },
+        "event_segmen_sesudah": sesudah.len(),
+        "per_bulan": per_bulan,
+        "id_hilang": hilang,
+        "baris_rusak": rusak,
+        "ledger_lama_utuh": ws.join(LEDGER_LAMA).exists(),
+    }))
+}
+
 fn laporan(ws: &Path) -> Result<Value, String> {
     let (events, rusak) = baca_semua(ws)?;
     let mut segmen = Vec::new();
@@ -230,6 +314,48 @@ pub fn jalankan(aksi: Aksi) -> i32 {
                     println!("{l}");
                 } else {
                     cetak_manusia(&l);
+                }
+                0
+            }
+            Err(e) => {
+                eprintln!("{e}");
+                1
+            }
+        },
+        Aksi::Migrasi { terapkan } => match migrasi(&ws, terapkan) {
+            Ok(l) => {
+                let angka = |kunci: &str| l.get(kunci).and_then(Value::as_u64).unwrap_or(0);
+                let judul = if terapkan { "Migrasi" } else { "Migrasi (dry-run)" };
+                println!(
+                    "{judul}: {} event lama, {} sudah ada di segmen, {} ditulis",
+                    angka("event_lama"),
+                    angka("event_segmen_sebelum"),
+                    angka("event_ditulis")
+                );
+                if let Some(bulan) = l.get("per_bulan").and_then(Value::as_object) {
+                    for (nama, n) in bulan {
+                        println!("  {nama}: {} event", n.as_u64().unwrap_or(0));
+                    }
+                }
+                println!(
+                    "  event di segmen sekarang: {} | id hilang: {} | baris rusak: {}",
+                    angka("event_segmen_sesudah"),
+                    angka("id_hilang"),
+                    angka("baris_rusak")
+                );
+                println!(
+                    "  ledger lama tetap utuh: {}",
+                    if l.get("ledger_lama_utuh").and_then(Value::as_bool).unwrap_or(false) {
+                        "ya"
+                    } else {
+                        "TIDAK"
+                    }
+                );
+                // Dry-run memang belum menulis apa pun, jadi `id_hilang` baru
+                // bermakna sebagai kegagalan setelah --terapkan dijalankan.
+                if terapkan && angka("id_hilang") > 0 {
+                    eprintln!("GAGAL: ada event lama yang tidak masuk segmen");
+                    return 1;
                 }
                 0
             }
@@ -335,6 +461,50 @@ mod tests {
         let (events, rusak) = baca_semua(tmp.path()).unwrap();
         assert!(events.is_empty());
         assert_eq!(rusak, 0);
+    }
+
+    fn tulis_ledger_lama(ws: &Path, events: &[Value]) {
+        let isi = json!({"version": 1, "events": events});
+        fs::write(ws.join(LEDGER_LAMA), serde_json::to_string_pretty(&isi).unwrap()).unwrap();
+    }
+
+    #[test]
+    fn migrasi_dry_run_tidak_menulis_segmen() {
+        let tmp = tempfile::tempdir().unwrap();
+        tulis_ledger_lama(tmp.path(), &[event("2026-12-07T00:00:00Z", "a")]);
+        let l = migrasi(tmp.path(), false).unwrap();
+        assert_eq!(l["event_lama"], 1);
+        assert_eq!(l["event_ditulis"], 0);
+        assert_eq!(l["event_segmen_sesudah"], 0);
+        assert!(daftar(tmp.path()).unwrap().is_empty());
+    }
+
+    #[test]
+    fn migrasi_menyalin_semua_event_dan_menjaga_ledger_lama() {
+        let tmp = tempfile::tempdir().unwrap();
+        let events = [
+            event("2026-11-26T06:57:21Z", "a"),
+            event("2026-11-30T10:00:00Z", "b"),
+            event("2026-12-07T07:07:49Z", "c"),
+        ];
+        tulis_ledger_lama(tmp.path(), &events);
+        let l = migrasi(tmp.path(), true).unwrap();
+        assert_eq!(l["event_ditulis"], 3);
+        assert_eq!(l["event_segmen_sesudah"], 3);
+        assert_eq!(l["id_hilang"], 0);
+        assert_eq!(l["ledger_lama_utuh"], true);
+        assert_eq!(daftar(tmp.path()).unwrap().len(), 2);
+        assert!(tmp.path().join(LEDGER_LAMA).exists());
+    }
+
+    #[test]
+    fn migrasi_diulang_tidak_menggandakan_event() {
+        let tmp = tempfile::tempdir().unwrap();
+        tulis_ledger_lama(tmp.path(), &[event("2026-12-07T00:00:00Z", "a")]);
+        migrasi(tmp.path(), true).unwrap();
+        let l = migrasi(tmp.path(), true).unwrap();
+        assert_eq!(l["event_ditulis"], 0);
+        assert_eq!(l["event_segmen_sesudah"], 1);
     }
 
     #[test]

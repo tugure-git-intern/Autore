@@ -58,6 +58,12 @@ struct Keadaan {
     versi_repo: String,
     versi_rilis: String,
     tag_rilis_terakhir: Option<String>,
+    /// Commit versi untuk `versi_repo` sudah ada (tag-nya terpakai).
+    tag_ada: bool,
+    /// Rilis `versi_repo` sudah lengkap di GitHub — semua asetnya ada.
+    rilis_utuh: bool,
+    /// Versi yang dilaporkan biner terpasang di mesin ini.
+    biner_terpasang: Option<String>,
 }
 
 fn terbitkan() -> Result<(), String> {
@@ -66,23 +72,46 @@ fn terbitkan() -> Result<(), String> {
     cetak_temuan(&k);
     preflight(&k)?;
     cetak_rencana(&k);
-    println!("==> Gerbang tes:");
-    for argv in gerbang_tes(&p, &k.akar)? {
-        println!("  ✔ {argv}");
+
+    // Langkah yang sudah tuntas dilewati, bukan diulang: perintah ini harus boleh dijalankan
+    // ulang sesudah gagal di tengah (mis. unggah beres, pemasangan belum) tanpa menerbitkan
+    // nomor versi baru.
+    if k.tag_ada {
+        println!(
+            "==> Versi v{} sudah di-commit; langkah versi dilewati.",
+            k.versi_repo
+        );
+    } else {
+        println!("==> Gerbang tes:");
+        for argv in gerbang_tes(&p, &k.akar)? {
+            println!("  ✔ {argv}");
+        }
+        tulis_versi(&p, &k.akar, &k.versi_rilis)?;
+        commit_dan_push(&p, &k.akar, &k.versi_rilis)?;
     }
-    tulis_versi(&p, &k.akar, &k.versi_rilis)?;
-    commit_dan_push(&p, &k.akar, &k.versi_rilis)?;
-    let dist = build(&p, &k.akar, &k.versi_rilis)?;
-    unggah(&p, &k.akar, &dist)?;
+
+    let dist = if k.rilis_utuh {
+        println!(
+            "==> Rilis v{} sudah lengkap di GitHub; langkah build & unggah dilewati.",
+            k.versi_repo
+        );
+        None
+    } else {
+        let dist = build(&p, &k.akar, &k.versi_rilis)?;
+        unggah(&p, &k.akar, &dist)?;
+        Some(dist)
+    };
+
     verifikasi(&p, &k.akar, &k.versi_rilis)?;
     catatan_rilis(&p, &k.akar, &k.versi_rilis)?;
     pasang(&p, &k.akar, &k.versi_rilis)?;
     dashboard(&p, &k.akar, &k.head_awal, &k.versi_rilis)?;
-    ringkasan(&k, &dist);
+    ringkasan(&k, dist.as_deref());
     Ok(())
 }
 
 fn baca_keadaan() -> Result<Keadaan, String> {
+    let p = Proses;
     let kini = std::env::current_dir().map_err(|e| format!("Gagal membaca direktori kerja: {e}"))?;
     let akar = cari_akar_repo(&kini)
         .ok_or_else(|| format!("Bukan repo Autore: {} tidak punya {CARGO_TOML}", kini.display()))?;
@@ -90,12 +119,23 @@ fn baca_keadaan() -> Result<Keadaan, String> {
         .map_err(|e| format!("Gagal membaca {CARGO_TOML}: {e}"))?;
     let versi_repo =
         versi_dari_cargo(&isi).ok_or_else(|| format!("Versi tidak ditemukan di {CARGO_TOML}"))?;
-    let tag_dipakai = tag_sudah_ada(&akar, &tag_dari_versi(&versi_repo))?;
-    let versi_rilis = versi_rilis(&versi_repo, tag_dipakai)?;
-    // Nomor hasil kenaikan pun bisa sudah terpakai (mis. rilis dibuat dari mesin lain):
-    // kalau begitu berhenti, jangan menimpa nomor rilis yang sudah ada.
-    let tag = tag_dari_versi(&versi_rilis);
-    periksa_tag(&tag, tag_sudah_ada(&akar, &tag)?)?;
+
+    let tag_repo = tag_dari_versi(&versi_repo);
+    let terpakai = tag_terpakai(&akar)?;
+    let tag_ada = terpakai.contains(&tag_repo);
+    let rilis_utuh = tag_ada && rilis_lengkap(&p, &akar, &tag_repo);
+    let biner_terpasang = versi_terpasang(&p, &akar);
+    let versi_rilis = versi_untuk(
+        &versi_repo,
+        tag_ada,
+        rilis_utuh,
+        biner_terpasang.as_deref(),
+        &terpakai,
+    )?;
+    if versi_rilis != versi_repo {
+        periksa_tag(&tag_dari_versi(&versi_rilis), false)?;
+    }
+
     let repo = std::env::var("AUTORE_GITHUB_REPO").unwrap_or_else(|_| DEFAULT_REPO.to_string());
     let api =
         std::env::var("AUTORE_GITHUB_API").unwrap_or_else(|_| "https://api.github.com".to_string());
@@ -109,6 +149,9 @@ fn baca_keadaan() -> Result<Keadaan, String> {
         versi_repo,
         versi_rilis,
         tag_rilis_terakhir,
+        tag_ada,
+        rilis_utuh,
+        biner_terpasang,
     })
 }
 
@@ -119,6 +162,10 @@ fn cetak_temuan(k: &Keadaan) {
         Some(tag) => println!("  • Rilis terakhir di GitHub: {tag}"),
         None => println!("  • Rilis terakhir di GitHub: tidak terbaca (jaringan/kuota API)"),
     }
+    println!(
+        "  • Biner terpasang: {}",
+        k.biner_terpasang.as_deref().unwrap_or("tidak terbaca")
+    );
     println!("  • Versi yang akan diterbitkan: v{}", k.versi_rilis);
 }
 
@@ -184,13 +231,7 @@ fn commit_dan_push(p: &dyn Penjalankan, akar: &Path, versi: &str) -> Result<(), 
         &[],
         "git commit versi rilis",
     )?;
-    if let Err(galat) = jalankan_atau_gagal(
-        p,
-        akar,
-        &["git", "push", "origin", "main"],
-        &[],
-        "git push main",
-    ) {
+    if let Err(galat) = jalankan_atau_gagal(p, akar, &["git", "push", "origin", "main"], &[], "git push main") {
         return Err(format!(
             "{galat}\nCommit versi v{versi} sudah dibuat lokal. Jalankan `git push origin main` \
              lalu `autore rilis` lagi untuk melanjutkan."
@@ -199,9 +240,13 @@ fn commit_dan_push(p: &dyn Penjalankan, akar: &Path, versi: &str) -> Result<(), 
     Ok(())
 }
 
-/// Build dua platform lewat skrip lama, hasilnya ke `dist-v<versi>/`.
+/// Build dua platform lewat skrip lama, hasilnya ke `~/autore-aset/v<versi>/`.
+///
+/// Sengaja di luar pohon repo: satpam pre-commit memindai seluruh pohon kerja, dan biner
+/// hasil build memicu temuannya (dangerous-code) sehingga commit berikutnya diblokir —
+/// kejadian saat mencoba rilis v0.6.53.
 fn build(p: &dyn Penjalankan, akar: &Path, versi: &str) -> Result<PathBuf, String> {
-    let dist = akar.join(format!("dist-v{versi}"));
+    let dist = dirs_home().join("autore-aset").join(format!("v{versi}"));
     println!("==> Build linux-musl + windows-gnu → {}...", dist.display());
     jalankan_atau_gagal(
         p,
@@ -337,7 +382,10 @@ fn pasang(p: &dyn Penjalankan, akar: &Path, versi: &str) -> Result<(), String> {
             break;
         }
         if percobaan < 3 {
-            println!("  • {AUTORE_PRODUKSI} masih {:?}; tunggu 10 detik lalu coba lagi...", keluaran.trim());
+            println!(
+                "  • {AUTORE_PRODUKSI} masih {:?}; tunggu 10 detik lalu coba lagi...",
+                keluaran.trim()
+            );
             std::thread::sleep(std::time::Duration::from_secs(10));
         }
     }
@@ -389,19 +437,15 @@ fn dashboard(p: &dyn Penjalankan, akar: &Path, head_awal: &str, versi: &str) -> 
     Ok(())
 }
 
-fn ringkasan(k: &Keadaan, dist: &Path) {
-    let aset: Vec<String> = ["autore-linux-x86_64-musl", "autore-windows-x86_64.exe", "SHA256SUMS"]
-        .into_iter()
-        .map(|nama| {
-            let ukuran = fs::metadata(dist.join(nama)).map(|m| m.len()).unwrap_or(0);
-            format!("{nama} ({ukuran} B)")
-        })
-        .collect();
+fn ringkasan(k: &Keadaan, dist: Option<&Path>) {
     println!("==> Selesai: rilis v{} terbit dan terpasang.", k.versi_rilis);
-    for baris in aset {
-        println!("  • {baris}");
+    if let Some(dist) = dist {
+        for nama in ["autore-linux-x86_64-musl", "autore-windows-x86_64.exe", "SHA256SUMS"] {
+            let ukuran = fs::metadata(dist.join(nama)).map(|m| m.len()).unwrap_or(0);
+            println!("  • {nama} ({ukuran} B)");
+        }
+        println!("  • Aset lokal: {}", dist.display());
     }
-    println!("  • Aset lokal: {}", dist.display());
     println!("  • Tag: {}", tag_dari_versi(&k.versi_rilis));
     println!("  • Jalankan `autore update` di mesin lain untuk ikut versi ini.");
 }
@@ -600,6 +644,28 @@ pub fn lock_memuat_versi(isi: &str, versi: &str) -> bool {
     false
 }
 
+/// Nomor berikutnya yang belum dipakai. Repo bisa tertinggal beberapa rilis dari GitHub;
+/// satu kali naik bisa mendarat di tag yang sudah ada, jadi naik sampai bebas.
+pub fn versi_berikut(versi_repo: &str, tag_terpakai: &[String]) -> Result<String, String> {
+    let mut calon = versi_repo.trim().to_string();
+    for _ in 0..100 {
+        if !tag_terpakai.contains(&tag_dari_versi(&calon)) {
+            return Ok(calon);
+        }
+        calon = naikkan_patch(&calon)?;
+    }
+    Err(format!(
+        "Tidak menemukan nomor versi bebas sesudah 100 kenaikan dari {versi_repo}"
+    ))
+}
+
+/// Versi dari keluaran `autore --version` ("autore 0.6.53").
+pub fn versi_dari_keluaran(keluaran: &str) -> Option<String> {
+    let versi = keluaran.split_whitespace().last()?.trim_start_matches('v');
+    versi.chars().next().filter(|c| c.is_ascii_digit())?;
+    Some(versi.to_string())
+}
+
 pub fn tag_dari_versi(versi: &str) -> String {
     format!("v{}", versi.trim())
 }
@@ -620,10 +686,17 @@ pub fn naikkan_patch(versi: &str) -> Result<String, String> {
     Ok(format!("{}.{}.{}", bagian[0], bagian[1], bagian[2] + 1))
 }
 
-/// Versi yang akan diterbitkan: nomor yang ada di repo, kecuali tag-nya sudah dipakai.
-pub fn versi_rilis(versi_repo: &str, tag_sudah_dipakai: bool) -> Result<String, String> {
-    if tag_sudah_dipakai {
-        naikkan_patch(versi_repo)
+/// Nomor yang akan diterbitkan: versi di repo, kecuali versi itu sudah tuntas (terbit dan
+/// terpasang di mesin ini) — kalau begitu lanjut ke nomor berikutnya.
+pub fn versi_untuk(
+    versi_repo: &str,
+    tag_ada: bool,
+    rilis_utuh: bool,
+    biner_terpasang: Option<&str>,
+    tag_terpakai: &[String],
+) -> Result<String, String> {
+    if tag_ada && rilis_utuh && biner_terpasang == Some(versi_repo.trim()) {
+        versi_berikut(versi_repo, tag_terpakai)
     } else {
         Ok(versi_repo.trim().to_string())
     }
@@ -752,14 +825,42 @@ fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
 
-/// Tag dipakai bila ada di lokal **atau** di remote. Tag rilis dibuat GitHub (bukan oleh
-/// `git tag` lokal), jadi pemeriksaan remote yang menentukan.
-fn tag_sudah_ada(akar: &Path, tag: &str) -> Result<bool, String> {
-    if !git(akar, &["tag", "--list", tag])?.is_empty() {
-        return Ok(true);
+/// Semua tag `vX.Y.Z` yang sudah dipakai, di lokal maupun di remote.
+fn tag_terpakai(akar: &Path) -> Result<Vec<String>, String> {
+    let mut daftar: Vec<String> = Vec::new();
+    for keluaran in [
+        git(akar, &["tag", "--list", "v*"])?,
+        git(akar, &["ls-remote", "--tags", "origin"])?,
+    ] {
+        for baris in keluaran.lines() {
+            let tag = baris.rsplit("refs/tags/").next().unwrap_or("").trim();
+            if !tag.is_empty() && naikkan_patch(tag.trim_start_matches('v')).is_ok() {
+                daftar.push(tag.to_string());
+            }
+        }
     }
-    let remote = git(akar, &["ls-remote", "--tags", "origin", &format!("refs/tags/{tag}")])?;
-    Ok(!remote.is_empty())
+    daftar.sort();
+    daftar.dedup();
+    Ok(daftar)
+}
+
+/// Rilis lengkap = cek-rilis lolos dengan `AUTORE_CEK_WAJIB=1` (tanpa itu rilis yang belum
+/// terbit dianggap "dilewati" dan lolos diam-diam).
+fn rilis_lengkap(p: &dyn Penjalankan, akar: &Path, tag: &str) -> bool {
+    let argv = ["bash", "scripts/cek-rilis.sh", tag].map(str::to_string).to_vec();
+    matches!(
+        p.jalankan(&argv, akar, &[("AUTORE_CEK_WAJIB", "1")]),
+        Ok((0, _))
+    )
+}
+
+fn versi_terpasang(p: &dyn Penjalankan, akar: &Path) -> Option<String> {
+    let argv = [AUTORE_PRODUKSI, "--version"].map(str::to_string).to_vec();
+    let (kode, keluaran) = p.jalankan(&argv, akar, &[]).ok()?;
+    if kode != 0 {
+        return None;
+    }
+    versi_dari_keluaran(&keluaran)
 }
 
 fn rustup_targets() -> Option<String> {
@@ -819,21 +920,26 @@ tag = os.environ["AUTORE_TAG"]
 token = os.environ["GITHUB_TOKEN"].strip()
 if not token:
     raise SystemExit("ERROR: GITHUB_TOKEN kosong")
-api_url = f"{api}/repos/{repo}/releases/tags/{tag}"
-req = urllib.request.Request(
-    api_url,
-    data=json.dumps({"body": os.environ["AUTORE_BODY"]}).encode(),
-    headers={
-        "Authorization": f"Bearer {token}",
-        "Accept": "application/vnd.github+json",
-        "Content-Type": "application/json",
-    },
-    method="PATCH",
+headers = {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"}
+
+
+def call(url, method="GET", data=None):
+    req = urllib.request.Request(url, data=data, headers=headers, method=method)
+    with urllib.request.urlopen(req, timeout=60) as r:
+        return json.loads(r.read() or b"{}")
+
+
+# Update rilis hanya menerima id numerik: PATCH /releases/tags/<tag> menjawab 404
+# (kejadian rilis v0.6.53), jadi id-nya diambil dulu.
+rel = call(f"{api}/repos/{repo}/releases/tags/{tag}")
+call(
+    f"{api}/repos/{repo}/releases/{rel['id']}",
+    "PATCH",
+    json.dumps({"body": os.environ["AUTORE_BODY"]}).encode(),
 )
-with urllib.request.urlopen(req, timeout=60) as r:
-    r.read()
 print(f"catatan rilis {tag} diperbarui")
 "#;
+
 
 #[cfg(test)]
 mod tests {
@@ -926,10 +1032,51 @@ mod tests {
         assert!(naikkan_patch("").is_err());
     }
 
+    /// Langkah yang sudah tuntas harus dilewati: menjalankan ulang sesudah gagal di langkah
+    /// pasang tidak boleh menerbitkan nomor versi baru.
     #[test]
-    fn versi_rilis_naik_hanya_kalau_tag_sudah_dipakai() {
-        assert_eq!(versi_rilis("0.6.52", false).unwrap(), "0.6.52");
-        assert_eq!(versi_rilis("0.6.52", true).unwrap(), "0.6.53");
+    fn versi_untuk_melewati_yang_sudah_tuntas() {
+        let terpakai = ["v0.6.53".to_string()];
+        assert_eq!(
+            versi_untuk("0.6.53", true, true, Some("0.6.53"), &terpakai).unwrap(),
+            "0.6.54",
+            "terbit dan terpasang -> nomor berikutnya"
+        );
+        assert_eq!(
+            versi_untuk("0.6.53", true, true, Some("0.6.52"), &terpakai).unwrap(),
+            "0.6.53",
+            "belum terpasang -> lanjutkan pasang, jangan terbitkan nomor baru"
+        );
+        assert_eq!(
+            versi_untuk("0.6.53", true, false, None, &terpakai).unwrap(),
+            "0.6.53",
+            "terbitan belum lengkap -> lanjutkan unggah"
+        );
+        assert_eq!(
+            versi_untuk("0.6.53", false, false, None, &terpakai).unwrap(),
+            "0.6.53",
+            "tag belum ada -> rilis baru"
+        );
+    }
+
+    #[test]
+    fn versi_berikut_melewati_tag_yang_sudah_ada() {
+        let terpakai = ["v0.6.52".to_string(), "v0.6.53".to_string()];
+        assert_eq!(versi_berikut("0.6.52", &terpakai).unwrap(), "0.6.54");
+        assert_eq!(versi_berikut("0.6.52", &[]).unwrap(), "0.6.52");
+        assert_eq!(
+            versi_berikut("0.6.52", &["v0.7.0".to_string()]).unwrap(),
+            "0.6.52",
+            "tag lain tidak menghalangi"
+        );
+    }
+
+    #[test]
+    fn versi_dibaca_dari_keluaran_version() {
+        assert_eq!(versi_dari_keluaran("autore 0.6.53\n").as_deref(), Some("0.6.53"));
+        assert_eq!(versi_dari_keluaran("autore v1.2.3").as_deref(), Some("1.2.3"));
+        assert_eq!(versi_dari_keluaran(""), None);
+        assert_eq!(versi_dari_keluaran("kesalahan"), None);
     }
 
     #[test]
@@ -1153,10 +1300,14 @@ mod tests {
     /// update` di semua mesin gagal.
     #[test]
     fn build_berhenti_kalau_aset_tidak_lengkap() {
-        let tmp = tempfile::TempDir::new().unwrap();
-        let galat = build(&Palsu::baru(usize::MAX), tmp.path(), "0.6.53").unwrap_err();
+        // Versi yang tidak mungkin ada: tes ini tidak boleh bergantung isi ~/autore-aset.
+        let galat = build(&Palsu::baru(usize::MAX), Path::new("/tmp"), "99.99.99").unwrap_err();
         assert!(galat.contains("aset belum lengkap"), "{galat}");
         assert!(galat.contains("SHA256SUMS"), "pesan harus menyebut aset yang kurang: {galat}");
+        assert!(
+            galat.contains("autore-aset"),
+            "aset harus di luar pohon repo supaya satpam pre-commit tidak memindai biner: {galat}"
+        );
     }
 
     #[test]

@@ -119,7 +119,10 @@ On production and CI runner hosts:
   ```bash
   sudo install -o root -g root -m 0755 scripts/ci-web-tests.sh /usr/local/lib/autore-ci/ci-web-tests.sh
   ```
-- When updating the Rust CLI, install the release binary to `/usr/local/bin/autore`:
+- When updating the Rust CLI, do not hand-copy the binary: `autore rilis` publishes the
+  version, builds both platforms, verifies the assets and installs the result to
+  `/usr/local/bin/autore` (plus the CI copy and the repo hook). Only a local build that is
+  not a release may be installed by hand:
   ```bash
   sudo install -o root -g root -m 0755 cli/target/release/autore /usr/local/bin/autore
   ```

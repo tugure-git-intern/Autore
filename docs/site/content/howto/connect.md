@@ -60,6 +60,16 @@ from a failed attempt on the same repo, Autore resumes it on its own. A folder
 holding a different repo is never overwritten — Autore asks for another
 application name.
 
+## One application, one process
+
+`connect` and `deploy` lock the application name through `.kunci/<name>.lock` in
+the workspace. Every process reads that lock, so an `autore` command in a
+terminal and a button in the dashboard cannot work on the same application at the
+same time. If you see "sedang diproses oleh ..." (already being processed), wait
+for that action to finish. A lock left behind by a dead process (e.g. the VPS
+rebooted) is taken over automatically after two hours, or you can delete
+`.kunci/<name>.lock` yourself.
+
 ## If the push is rejected with `403` (bot not a collaborator yet)
 
 `connect` pushes to your repo as the bot account. While that account is not

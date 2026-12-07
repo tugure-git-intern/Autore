@@ -312,6 +312,13 @@ pub fn jalankan(opts: &ConnectOpts, interactive: bool) -> i32 {
         Ok(n) => n,
         Err(e) => return gagal(&e),
     };
+    // Satu proses per aplikasi. Kunci berbasis berkas di workspace, bukan di memori
+    // proses: dashboard (lewat API) dan terminal memakai kunci yang sama, jadi dua
+    // connect untuk nama yang sama tidak bisa saling menimpa checkout dan registry.
+    let _kunci = match crate::kunci_kerja::ambil(&opts.path, &nama, "connect") {
+        Ok(k) => k,
+        Err(e) => return gagal(&e),
+    };
     // Repo yang di-clone ke dalam repo git lain jadi repo bersarang dan
     // mengotori status repo induk. Lebih baik gagal cepat daripada
     // meninggalkan sisa aneh.

@@ -9,6 +9,7 @@ mod hapus;
 mod hooks;
 mod jenkins;
 mod kebijakan;
+mod kunci_kerja;
 mod launcher;
 mod lingkungan;
 mod pipeline_identity;
@@ -2119,6 +2120,20 @@ fn execute_command(
             };
 
             let job_name = jenkins::infer_project_job_name(&target_dir);
+            // Satu proses per aplikasi: kunci yang sama dipakai connect, deploy,
+            // dan dashboard (lewat API), jadi tidak ada dua push/serah-terima yang
+            // berjalan bersamaan untuk folder yang sama.
+            let _kunci = match kunci_kerja::ambil(
+                target_dir.parent().unwrap_or(&target_dir),
+                &job_name,
+                "deploy",
+            ) {
+                Ok(k) => k,
+                Err(e) => {
+                    eprintln!("{e}");
+                    return 1;
+                }
+            };
             let existing_remote = jenkins::read_git_remote_origin(&target_dir);
             let resolved_git_url = match (git_url, existing_remote) {
                 (Some(u), _) => u,

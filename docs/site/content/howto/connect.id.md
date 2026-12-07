@@ -61,6 +61,16 @@ yang gagal dan repo-nya sama, Autore melanjutkan sendiri dengan `--resume`.
 Folder yang ternyata berisi repo lain tidak pernah ditimpa — Autore meminta nama
 aplikasi lain.
 
+## Satu aplikasi, satu proses
+
+`connect` dan `deploy` mengunci nama aplikasinya lewat berkas
+`.kunci/<nama>.lock` di workspace. Kuncinya dibaca semua proses, jadi perintah
+`autore` di terminal dan tombol di dashboard tidak bisa memproses aplikasi yang
+sama bersamaan. Kalau Anda melihat pesan "sedang diproses oleh ...", tunggu
+sampai aksi itu selesai. Kunci yang tertinggal karena prosesnya mati (mis. VPS
+reboot) diambil alih otomatis setelah dua jam, atau bisa dihapus manual berkas
+`.kunci/<nama>.lock`-nya.
+
 ## Kalau push ditolak `403` (akun bot belum jadi collaborator)
 
 `connect` push ke repo Anda sebagai akun bot. Selama akun itu belum diundang,

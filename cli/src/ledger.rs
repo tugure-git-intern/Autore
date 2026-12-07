@@ -237,21 +237,23 @@ pub fn migrasi(ws: &Path, terapkan: bool) -> Result<Value, String> {
             .to_string()
     });
 
-    let mut per_bulan: std::collections::BTreeMap<String, usize> = Default::default();
-    for event in &urut {
-        let ts = event
-            .get("ts")
-            .and_then(Value::as_str)
-            .ok_or_else(|| format!("event {} tanpa ts", id_event(event)))?;
-        *per_bulan.entry(nama_segmen(ts)?).or_default() += 1;
-    }
-
     let (sudah, _) = baca_semua(ws)?;
     let id_sudah: std::collections::HashSet<String> = sudah.iter().map(id_event).collect();
     let belum: Vec<&Value> = urut
         .iter()
         .filter(|e| !id_sudah.contains(&id_event(e)))
         .collect();
+
+    // Rincian per bulan dihitung dari event yang BELUM ada di segmen, bukan seluruh
+    // ledger lama: angka itulah yang menentukan berapa baris yang akan ditulis.
+    let mut per_bulan: std::collections::BTreeMap<String, usize> = Default::default();
+    for event in &belum {
+        let ts = event
+            .get("ts")
+            .and_then(Value::as_str)
+            .ok_or_else(|| format!("event {} tanpa ts", id_event(event)))?;
+        *per_bulan.entry(nama_segmen(ts)?).or_default() += 1;
+    }
 
     if terapkan {
         for event in &belum {
@@ -268,6 +270,7 @@ pub fn migrasi(ws: &Path, terapkan: bool) -> Result<Value, String> {
         "terapkan": terapkan,
         "event_lama": lama.len(),
         "event_segmen_sebelum": sudah.len(),
+        "akan_ditulis": belum.len(),
         "event_ditulis": if terapkan { belum.len() } else { 0 },
         "event_segmen_sesudah": sesudah.len(),
         "per_bulan": per_bulan,
@@ -383,7 +386,9 @@ fn pilih<'a>(events: &'a [Value], kunci: &str, nilai: &str) -> Vec<&'a Value> {
 }
 
 fn laporan(ws: &Path) -> Result<Value, String> {
-    let (events, rusak) = baca_semua(ws)?;
+    // Laporan memakai ledger gabungan yang sudah terurut: `events.last()` dari
+    // berkas mentah bisa berisi event lama yang baru disalin, bukan yang terbaru.
+    let (events, rusak) = baca_gabungan(ws)?;
     let mut segmen = Vec::new();
     for jalur in daftar(ws)? {
         let byte = fs::metadata(&jalur).map(|m| m.len()).unwrap_or(0);
@@ -399,10 +404,8 @@ fn laporan(ws: &Path) -> Result<Value, String> {
             .unwrap_or("")
             .to_string()
     };
-    let gabungan = baca_gabungan(ws)?.0.len();
     Ok(json!({
         "jumlah": events.len(),
-        "gabungan": gabungan,
         "baris_rusak": rusak,
         "segmen": segmen,
         "pertama": ts(events.first()),
@@ -419,9 +422,6 @@ fn cetak_manusia(l: &Value) {
         l.get("segmen").and_then(Value::as_array).map(Vec::len).unwrap_or(0),
         angka("baris_rusak")
     );
-    if let Some(gabungan) = l.get("gabungan").and_then(Value::as_u64) {
-        println!("Total setelah digabung dengan ledger lama: {gabungan} event");
-    }
     let kosong = String::new();
     let teks = |kunci: &str| l.get(kunci).and_then(Value::as_str).unwrap_or(&kosong).to_string();
     if !teks("pertama").is_empty() {
@@ -561,8 +561,9 @@ pub fn jalankan(aksi: Aksi) -> i32 {
                     }
                 }
                 println!(
-                    "  event di segmen sekarang: {} | id hilang: {} | baris rusak: {}",
+                    "  event di segmen sekarang: {} | akan ditulis: {} | id hilang: {} | baris rusak: {}",
                     angka("event_segmen_sesudah"),
+                    angka("akan_ditulis"),
                     angka("id_hilang"),
                     angka("baris_rusak")
                 );

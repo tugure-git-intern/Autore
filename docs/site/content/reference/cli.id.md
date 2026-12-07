@@ -8,6 +8,7 @@ Binary: `autore`. Semua subcommand punya `--help`.
 |---|---|
 | `autore doctor` | periksa Runner, Docker, Java, Jenkins, dan port |
 | `autore update` | naikkan ke rilis stabil terbaru dari GitHub Releases |
+| `autore rilis` | terbitkan rilis CLI dari awal sampai terpasang: versi, gerbang, build, unggah, verifikasi |
 | `autore hook` | pasang/copot git pre-commit hook |
 
 Hook pre-commit menjalankan biner yang memasangnya: `AUTORE_BIN` kalau diisi, lalu
@@ -136,6 +137,32 @@ ditinjau yang ada. `deploy` dapat men-stage dan commit file project, push `main`
 untuk diagnosa atau rotasi credential; ikuti runbook credential. `--author-name`
 mengisi identitas commit saat aksi datang dari sesi dashboard (audit trail);
 tanpa itu dipakai bot `Autore CLI`.
+
+### Menerbitkan rilis
+
+```bash
+autore rilis
+```
+
+Satu perintah menerbitkan CLI. Nomor versi ditentukan perintah sendiri — patch naik kalau tag
+`v<versi>` untuk `cli/Cargo.toml` sudah terbit **dan** sudah terpasang — lalu gerbang dijalankan
+(`cargo test`, `clippy --locked -D warnings`, `check-content.py`), versi ditulis ke
+`cli/Cargo.toml` + `Cargo.lock`, di-commit dan di-push ke `main`, dibangun Linux musl + Windows ke
+`~/autore-aset/v<versi>/`, aset dan `SHA256SUMS` diunggah ke GitHub Releases, diverifikasi dari
+luar (tiga aset ada, tag menunjuk commit yang `cli/Cargo.toml`-nya memuat versi itu), catatan
+rilis diisi dari `git log`, lalu dipasang di mesin ini: `autore update`, salinan jalur CI di
+`/usr/local/lib/autore-ci/autore` (yang lama dicadangkan `.bak-<stempel>`), dan hook pre-commit
+repo.
+
+Hasil build sengaja di luar repo: satpam pre-commit memindai seluruh pohon kerja, dan biner rilis
+memicu aturan dangerous-code-nya sehingga commit berikutnya bisa diblokir. Versi di dashboard
+mengikuti `/api/version` (dibaca dari biner terpasang), jadi build ulang hanya perlu kalau rilis
+menyentuh `web/`.
+
+Menjalankan ulang aman: langkah yang sudah beres dilewati, dan nomor versi hanya naik kalau rilis
+sebelumnya sudah terbit sekaligus terpasang. Langkah yang gagal menghentikan perintah dan mencetak
+perintah persisnya untuk diulang. `autore rilis` tidak menyentuh ledger rilis, job Jenkins, maupun
+promosi staging/production.
 
 ### Penjaga port
 

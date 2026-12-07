@@ -8,6 +8,7 @@ Binary: `autore`. Every subcommand has `--help`.
 |---|---|
 | `autore doctor` | check Runner, Docker, Java, Jenkins, and ports |
 | `autore update` | upgrade to the latest stable GitHub release |
+| `autore rilis` | publish a CLI release end to end: version, gates, build, upload, verify, install |
 | `autore hook` | install/remove the git pre-commit hook |
 
 The pre-commit hook runs the binary that installed it: `AUTORE_BIN` when set, then
@@ -135,6 +136,32 @@ force-push if the normal push fails), then trigger Jenkins. Do not use it for
 diagnostics or credential rotation; follow the credential runbook instead.
 `--author-name` fills the commit identity when the action comes from a dashboard
 session (audit trail); without it the `Autore CLI` bot identity is used.
+
+### Publishing a release
+
+```bash
+autore rilis
+```
+
+One command publishes the CLI. It picks the version number itself — a patch bump when the
+`v<version>` tag for `cli/Cargo.toml` is already published **and** installed — then runs the
+gates (`cargo test`, `clippy --locked -D warnings`, `check-content.py`), writes the version to
+`cli/Cargo.toml` + `Cargo.lock`, commits and pushes `main`, builds Linux musl + Windows into
+`~/autore-aset/v<version>/`, uploads the assets and `SHA256SUMS` to GitHub Releases, verifies
+them from the outside (all three assets present, tag pointing at a commit whose `cli/Cargo.toml`
+carries that version), fills the release notes from `git log`, and finally installs here:
+`autore update`, the CI copy at `/usr/local/lib/autore-ci/autore` (the previous one kept as
+`.bak-<stamp>`), and the repo pre-commit hook.
+
+Build output sits outside the repo on purpose: the pre-commit gate scans the whole working
+tree, and release binaries trip its dangerous-code rules, which would block your next commit.
+The dashboard version follows `/api/version` (read from the installed binary), so it is only
+rebuilt when the release touches `web/`.
+
+Rerunning is safe: steps whose work is already done are skipped, and the number only bumps
+once the previous release is both published and installed. A failing step stops the run and
+prints the exact command to repeat. `autore rilis` does not touch the release ledger, Jenkins
+jobs, or staging/production promotion.
 
 ### Port guard
 

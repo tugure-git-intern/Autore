@@ -19,6 +19,7 @@ mod port;
 mod progress;
 mod rahasia;
 mod release;
+mod rilis;
 mod runs;
 mod sbom;
 mod scanner;
@@ -1139,6 +1140,9 @@ enum Commands {
     #[command(visible_alias = "doc")]
     Doctor,
 
+    /// Terbitkan rilis Autore: versi, tes, build, unggah, verifikasi, pasang
+    Rilis,
+
     /// Update Autore ke versi rilis stabil terbaru di GitHub Releases
     Update,
 
@@ -2096,6 +2100,8 @@ fn execute_command(
         },
 
         Commands::Release { action } => release::run(action),
+
+        Commands::Rilis => rilis::jalankan(),
 
         Commands::Deploy {
             path,

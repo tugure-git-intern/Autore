@@ -3,7 +3,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-const DEFAULT_REPO: &str = "tugure-git-intern/Autore";
+pub(crate) const DEFAULT_REPO: &str = "tugure-git-intern/Autore";
 const CURRENT_VERSION: &str = env!("AUTORE_VERSION");
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -230,7 +230,7 @@ fn petunjuk_cek_rilis_gagal(pesan_curl: &str) -> &'static str {
     }
 }
 
-fn fetch_latest_tag(repo: &str, api_base: &str) -> Result<String, String> {
+pub(crate) fn fetch_latest_tag(repo: &str, api_base: &str) -> Result<String, String> {
     let url = format!("{api_base}/repos/{repo}/releases/latest");
     let mut args = vec![
         "-fsSL".to_string(),

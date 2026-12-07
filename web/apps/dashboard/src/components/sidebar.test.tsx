@@ -284,7 +284,10 @@ describe("Sidebar", () => {
     // portal Azure): rounded-lg 8px, bukan bidang mentok tepi.
     expect(aktif.className).toContain("rounded-lg");
     expect(aktif.className).not.toContain("rounded-full");
-    // Tanpa strip aksen kiri: pembeda cukup bidang berwarna + teks tebal.
+    // Strip aksen kiri tetap ada, digambar sebagai inset shadow 3px supaya
+    // tidak memakan lebar isi (ikon tidak bergeser) dan ikut melengkung.
+    expect(aktif.className).toContain("shadow-[inset_3px_0_0_0_#2E406B]");
+    expect(aktif.className).toContain("dark:shadow-[inset_3px_0_0_0_#DDE0E5]");
     expect(aktif.className).not.toContain("border-l-4");
     // px-3 di nav + px-3 di baris = 24px, jadi ikon sejajar blok logo (px-6).
     expect(aktif.className).toContain("px-3");

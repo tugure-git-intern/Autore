@@ -146,11 +146,14 @@ export function Sidebar({ terbuka }: { terbuka: boolean }) {
               /* Sorotan berbentuk kapsul membulat (8px) yang berhenti 12px dari
                  tepi panel, seperti menu portal Azure: bukan bidang mentok tepi.
                  nav px-3 + baris px-3 = 24px, jadi ikon tetap sejajar dengan
-                 blok logo (px-6) dan dengan baris lain. Tanpa strip aksen kiri:
-                 pembeda menu aktif cukup bidang berwarna + teks lebih tebal. */
+                 blok logo (px-6) dan dengan baris lain.
+                 Strip aksen kiri dipertahankan, tapi digambar dengan inset
+                 box-shadow alih-alih border: tidak memakan lebar isi, jadi ikon
+                 tidak bergeser 3px, dan garisnya otomatis ikut melengkung
+                 mengikuti sudut kapsul. */
               className={`flex h-10 items-center gap-3 rounded-lg px-3 text-sm transition-colors ${
                 active
-                  ? "bg-[#DBEDFC] font-medium text-[#2E406B] dark:bg-[#2A3F5E] dark:text-[#DDE0E5]"
+                  ? "bg-[#DBEDFC] font-medium text-[#2E406B] shadow-[inset_3px_0_0_0_#2E406B] dark:bg-[#2A3F5E] dark:text-[#DDE0E5] dark:shadow-[inset_3px_0_0_0_#DDE0E5]"
                   : "text-[#2E406B] hover:bg-[#DBEDFC] hover:text-[#3C4657] dark:text-[#DDE0E5] dark:hover:bg-[#2A3F5E] dark:hover:text-white"
               }`}
             >

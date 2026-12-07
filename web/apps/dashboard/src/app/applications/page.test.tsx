@@ -6,7 +6,7 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
-import { StatusProvider } from "@/components/app-shell";
+import { StatusProvider, UserContext } from "@/components/app-shell";
 import { BahasaProvider } from "@/components/bahasa-provider";
 import ApplicationsPage from "./page";
 
@@ -84,12 +84,35 @@ function pasangLayarSempit() {
   );
 }
 
-const renderPage = () =>
+const renderPage = (peran: "dev" | "qa" | "admin" | null = null) =>
   render(
-    <StatusProvider>
-      <ApplicationsPage />
-    </StatusProvider>,
+    <UserContext.Provider value={{ login: "alif", name: "Alif", image: null, role: peran }}>
+      <StatusProvider>
+        <ApplicationsPage />
+      </StatusProvider>
+    </UserContext.Provider>,
   );
+
+test("tombol Hapus hanya ditawarkan ke admin", async () => {
+  mockFetch(TWO_APPS);
+
+  renderPage("admin");
+
+  await screen.findByText("Portal Klaim");
+  expect(screen.getAllByRole("button", { name: "Hapus" }).length).toBeGreaterThan(0);
+});
+
+test("peran qa tidak ditawari tombol Hapus, tapi tetap boleh scan", async () => {
+  mockFetch(TWO_APPS);
+
+  renderPage("qa");
+
+  await screen.findByText("Portal Klaim");
+  // API menolak remove untuk peran di bawah admin; tombolnya tidak ditawarkan
+  // supaya user tidak mengetik nama aplikasi lalu berakhir dengan 403.
+  expect(screen.queryByRole("button", { name: "Hapus" })).toBeNull();
+  expect(screen.getAllByRole("button", { name: /scan/i }).length).toBeGreaterThan(0);
+});
 
 test("kartu isi tanpa bingkai: putihnya menyatu dengan kanvas", async () => {
   mockFetch(EMPTY);
@@ -407,11 +430,14 @@ test("seluruh daftar ikut bahasa Inggris", async () => {
   mockFetch(TWO_APPS);
 
   render(
-    <BahasaProvider awal="en">
-      <StatusProvider>
-        <ApplicationsPage />
-      </StatusProvider>
-    </BahasaProvider>,
+    // Admin supaya tombol Hapus ikut tampil: tes ini soal terjemahan, bukan izin.
+    <UserContext.Provider value={{ login: "alif", name: "Alif", image: null, role: "admin" }}>
+      <BahasaProvider awal="en">
+        <StatusProvider>
+          <ApplicationsPage />
+        </StatusProvider>
+      </BahasaProvider>
+    </UserContext.Provider>,
   );
 
   expect(await screen.findByText("Portal Klaim")).toBeVisible();

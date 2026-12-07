@@ -68,7 +68,7 @@ Urutan role: `dev` < `qa` < `admin`; role yang lebih tinggi mewarisi izin role d
 | Mempromosikan rilis yang disetujui ke production | — | — | Ya |
 | Rollback production, mengelola pengguna/role, atau menghapus aplikasi | — | — | Ya |
 
-API membaca role dari allowlist server pada setiap request, bukan dari data role di token browser. Kontrol di dashboard hanya kemudahan; pemeriksaan API yang berwenang. Promote production juga menerapkan pemisahan tugas: pelaku harus berbeda dari penyetuju, dan job Jenkins memverifikasi approval lagi. Penolakan wajib menyertakan alasan.
+API membaca role dari allowlist server pada setiap request, bukan dari data role di token browser. Kontrol di dashboard hanya kemudahan; pemeriksaan API yang berwenang. Tombol Hapus disembunyikan dari role di bawah `admin`, supaya pengguna `dev` atau `qa` tidak diminta mengonfirmasi tindakan yang pasti ditolak API. Promote production juga menerapkan pemisahan tugas: pelaku harus berbeda dari penyetuju, dan job Jenkins memverifikasi approval lagi. Penolakan wajib menyertakan alasan.
 
 ## State dan batas keamanan
 

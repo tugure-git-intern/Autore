@@ -4,10 +4,11 @@ import Link from "next/link";
 
 import { useState } from "react";
 import { Layers } from "lucide-react";
+import { roleAtLeast } from "@autore/contracts";
 import type { StatusValue } from "@/lib/contracts";
 import { dash } from "@/lib/format";
 import { filterApps, type StatusFilter } from "@/lib/filter-apps";
-import { useStatus } from "@/components/app-shell";
+import { useCurrentUser, useStatus } from "@/components/app-shell";
 import { ActionButton } from "@/components/actions/action-button";
 import { ConnectDialog } from "@/components/actions/connect-dialog";
 import { QuickStartDialog } from "@/components/actions/quick-start-dialog";
@@ -35,6 +36,12 @@ function toBadge(status: StatusValue): AppStatus {
  */
 function AksiAplikasi({ app, onDone, sentuh }: { app: string; onDone: () => void; sentuh?: boolean }) {
   const { t } = useBahasa();
+  // Hapus aplikasi mematikan job + container + folder, jadi API menolak semua
+  // peran di bawah admin. Tombolnya disembunyikan untuk peran itu: menawarkan
+  // aksi yang pasti ditolak hanya membuat user mengetik nama lalu kena 403.
+  // Penegakan sebenarnya tetap di API; ini soal tampilan, bukan izin.
+  const { role } = useCurrentUser();
+  const bolehHapus = role != null && roleAtLeast(role, "admin");
   const kelasTautan = sentuh
     ? "inline-flex min-h-11 items-center text-sm text-blue-600 hover:underline dark:text-blue-300"
     : "whitespace-nowrap text-blue-600 hover:underline dark:text-blue-300";
@@ -48,18 +55,20 @@ function AksiAplikasi({ app, onDone, sentuh }: { app: string; onDone: () => void
         {t("aplikasi.lihatSbom")}
       </Link>
       <ActionButton label={t("aplikasi.scanKeamanan")} action="scan" app={app} onDone={onDone} />
-      <ActionButton
-        label={t("aplikasi.hapus")}
-        action="remove"
-        app={app}
-        confirm={{
-          title: t("aplikasi.hapusJudul"),
-          warning: t("aplikasi.hapusPeringatan"),
-          confirmLabel: t("aplikasi.hapusKonfirmasi"),
-          requireTypedName: app,
-        }}
-        onDone={onDone}
-      />
+      {bolehHapus ? (
+        <ActionButton
+          label={t("aplikasi.hapus")}
+          action="remove"
+          app={app}
+          confirm={{
+            title: t("aplikasi.hapusJudul"),
+            warning: t("aplikasi.hapusPeringatan"),
+            confirmLabel: t("aplikasi.hapusKonfirmasi"),
+            requireTypedName: app,
+          }}
+          onDone={onDone}
+        />
+      ) : null}
     </div>
   );
 }

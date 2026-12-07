@@ -67,7 +67,7 @@ Roles are ordered `dev` < `qa` < `admin`; higher roles inherit lower-role permis
 | Promote an approved release to production | — | — | Yes |
 | Roll back production, manage users/roles, or remove an app | — | — | Yes |
 
-The API derives roles from the server allowlist on every request, not from role data in the browser token. Dashboard controls are convenience only; API checks are authoritative. Production promotion also enforces separation of duties: promoter must differ from approver, and the Jenkins job verifies approval again. Rejection requires a reason.
+The API derives roles from the server allowlist on every request, not from role data in the browser token. Dashboard controls are convenience only; API checks are authoritative. The dashboard hides the Delete button from roles below `admin`, so a `dev` or `qa` user is never invited to confirm an action the API will refuse. Production promotion also enforces separation of duties: promoter must differ from approver, and the Jenkins job verifies approval again. Rejection requires a reason.
 
 ## State and security boundaries
 

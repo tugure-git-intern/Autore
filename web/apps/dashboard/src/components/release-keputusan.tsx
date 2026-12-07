@@ -11,8 +11,10 @@ type Aksi = "approve" | "reject" | "promote" | "rollback";
 
 /**
  * Tombol aksi release di kartu: approval staging (qa), promosi production
- * (admin), rollback production (qa). UI hanya menyembunyikan, API yang
- * menolak; role di prop sudah dihitung server dari allowlist, bukan token.
+ * (admin), rollback production (admin). Satu-satunya rollback yang ditawarkan
+ * komponen ini adalah rollback production, dan API menolaknya untuk role di
+ * bawah admin — jadi tombolnya pun hanya untuk admin. UI hanya menyembunyikan,
+ * API yang menolak; role di prop dihitung server dari allowlist, bukan token.
  */
 export function ReleaseKeputusan({
   releaseId,
@@ -39,7 +41,8 @@ export function ReleaseKeputusan({
   const bolehTolak = status === "menunggu_persetujuan" && roleAtLeast(efektif, "qa");
   const bolehSetujui = bolehTolak && !digantikan;
   const bolehPromosi = status === "disetujui" && roleAtLeast(efektif, "admin");
-  const bolehRollback = status === "aktif" && roleAtLeast(efektif, "qa");
+  // Production, bukan staging: rollback staging tidak lewat tombol ini.
+  const bolehRollback = status === "aktif" && roleAtLeast(efektif, "admin");
 
   async function jalankan(aksi: Aksi, body: unknown) {
     setKirim(true);

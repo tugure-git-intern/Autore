@@ -361,7 +361,7 @@ describe("ReleaseEnvironmentBoard", () => {
     expect(screen.queryByRole("button", { name: "Promosikan ke Production" })).toBeNull();
   });
 
-  it("menampilkan tombol rollback production untuk qa saat release aktif", () => {
+  it("menyembunyikan tombol rollback production dari role qa: API menolaknya", () => {
     const aktif = [{ ...releases[0], status: "aktif" as const }];
     render(
       <ReleaseEnvironmentBoard
@@ -369,6 +369,22 @@ describe("ReleaseEnvironmentBoard", () => {
         environments={environments}
         deployments={deployments}
         role="qa"
+      />,
+    );
+
+    // Rollback production mematikan layanan aktif; API menuntut admin, jadi
+    // tombolnya tidak ditawarkan supaya qa tidak menekan lalu kena 403.
+    expect(screen.queryByRole("button", { name: "Rollback Production" })).toBeNull();
+  });
+
+  it("menampilkan tombol rollback production untuk admin saat release aktif", () => {
+    const aktif = [{ ...releases[0], status: "aktif" as const }];
+    render(
+      <ReleaseEnvironmentBoard
+        releases={aktif}
+        environments={environments}
+        deployments={deployments}
+        role="admin"
       />,
     );
 
@@ -473,7 +489,7 @@ describe("ReleaseEnvironmentBoard", () => {
         releases={aktif}
         environments={environments}
         deployments={deployments}
-        role="qa"
+        role="admin"
       />,
     );
 

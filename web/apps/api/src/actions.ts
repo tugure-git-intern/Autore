@@ -158,6 +158,32 @@ export function pesanGagalBaru(kind: "quick-start" | "connect", exitCode: number
   return alasan ? `${ringkas}: ${alasan}` : ringkas;
 }
 
+/** URL remote `origin` dari checkout yang sudah ada, atau null kalau tak terbaca. */
+async function asalRepoCheckout(dir: string): Promise<string | null> {
+  const isi = await readFile(join(dir, ".git", "config"), "utf8").catch(() => "");
+  // `match`, bukan `exec`: gate keamanan repo memblokir pemanggilan exec().
+  const cocok = isi.match(/^[ \t]*url[ \t]*=[ \t]*(\S+)[ \t]*$/m);
+  return cocok ? cocok[1] : null;
+}
+
+/**
+ * `git@github.com:o/r.git`, `ssh://git@github.com/o/r` dan `https://github.com/o/r`
+ * menunjuk repo yang sama. Dipakai supaya folder sisa percobaan hanya dilanjutkan
+ * kalau memang repo yang sama — bukan menimpa checkout repo lain yang kebetulan
+ * bernama sama.
+ */
+function samaRepo(a: string, b: string): boolean {
+  const norm = (u: string) =>
+    u
+      .trim()
+      .replace(/^git@([^:]+):/, "https://$1/")
+      .replace(/^ssh:\/\/git@/, "https://")
+      .replace(/\.git$/, "")
+      .replace(/\/+$/, "")
+      .toLowerCase();
+  return norm(a) === norm(b);
+}
+
 /**
  * Petunjuk izin untuk kegagalan connect: kalau GitHub menolak push karena akun
  * bot belum jadi collaborator, dashboard bisa menawarkan tautan undang langsung
@@ -455,6 +481,7 @@ export function hatchActions(deps: {
     args: string[],
     author?: Identitas,
     lanjut = false,
+    urlRepo?: string,
   ): Promise<ActionResult> {
     if (!workspace) {
       return failed(503, "AUTORE_WORKSPACE belum diset di unit API");
@@ -475,17 +502,34 @@ export function hatchActions(deps: {
       // Belum ada: itu keadaan yang diinginkan.
     }
     if (folderAdaSebelumnya && !lanjut) {
-      // Folder sisa percobaan yang gagal di tengah (mis. push ditolak) TIDAK boleh
-      // jadi jalan buntu: CLI sudah punya `--resume` untuk melanjutkan checkout yang
-      // sudah ada, jadi tawarkan itu alih-alih menyuruh user menghapus foldernya.
-      return kind === "connect"
-        ? {
-            ok: false,
-            status: 409,
-            error: `folder aplikasi "${nama}" sudah ada di workspace; lanjutkan percobaan sebelumnya atau hapus foldernya`,
-            bisaLanjut: true,
-          }
-        : failed(409, `folder aplikasi "${nama}" sudah ada di workspace`);
+      if (kind === "quick-start") {
+        return failed(409, `folder aplikasi "${nama}" sudah ada di workspace`);
+      }
+      // `connect` pada folder yang sudah ada hampir selalu berarti percobaan
+      // sebelumnya berhenti di tengah (mis. push ditolak 403) dan meninggalkan
+      // checkout. Dulu API menjawab 409 "lanjutkan atau hapus" — padahal aplikasi
+      // itu tidak muncul di dashboard (tidak ada di registry), jadi pertanyaannya
+      // membingungkan dan berulang tiap kali user mencoba lagi.
+      // Sekarang: kalau repo-nya sama, lanjutkan sendiri lewat `--resume`. Kalau
+      // folder itu ternyata berisi repo LAIN, jangan ditimpa — minta nama lain.
+      const terdaftar = bacaRegistry(
+        await readFile(join(workspace, "registry.tsv"), "utf8").catch(() => ""),
+      ).some((baris) => baris.nama === nama);
+      if (terdaftar) {
+        return failed(
+          409,
+          `aplikasi "${nama}" sudah terdaftar; hapus dulu aplikasinya kalau mau menyambungkan ulang`,
+        );
+      }
+      const repoLama = await asalRepoCheckout(dir);
+      if (repoLama && urlRepo && !samaRepo(repoLama, urlRepo)) {
+        return failed(
+          409,
+          `folder "${nama}" berisi checkout repo lain (${repoLama}); pakai nama aplikasi lain atau hapus foldernya`,
+        );
+      }
+      lanjut = true;
+      if (!args.includes("--resume")) args.push("--resume");
     }
 
     // Kunci per aplikasi (K2): aplikasi lama atau sedang deploy juga ikut menahan
@@ -584,6 +628,7 @@ export function hatchActions(deps: {
       argvConnect(workspace, input, author),
       author,
       input.lanjut === true,
+      input.repo,
     );
     if (hasil.ok) return hasil;
     // Penolakan izin GitHub bukan kegagalan kode: tunjukkan halaman yang harus dibuka

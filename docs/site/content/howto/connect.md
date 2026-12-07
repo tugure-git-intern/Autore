@@ -55,6 +55,11 @@ Accepted `--repo` forms: `<owner>/<repo>`, `github.com/<owner>/<repo>`, or a ful
 contents match, `--resume` continues from the push instead of starting over at the
 clone — useful when step 4 or 5 failed and you do not want to redo everything.
 
+From the dashboard you do not have to choose anything: if the folder is left over
+from a failed attempt on the same repo, Autore resumes it on its own. A folder
+holding a different repo is never overwritten — Autore asks for another
+application name.
+
 ## If the push is rejected with `403` (bot not a collaborator yet)
 
 `connect` pushes to your repo as the bot account. While that account is not

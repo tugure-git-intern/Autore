@@ -760,12 +760,13 @@ describe("connect", () => {
     expect(out.ok && out.peringatan).toBe("Repo ini belum punya endpoint /health.");
   });
 
-  it("menolak folder aplikasi yang sudah ada tanpa menjalankan apa pun", async () => {
+  it("melanjutkan folder sisa percobaan alih-alih menolaknya", async () => {
     const dir = await workspace(["coba-connect"]);
     const { actions, spawn } = make(dir);
 
-    expect(await actions.connect(INPUT)).toMatchObject({ ok: false, status: 409 });
-    expect(spawn).not.toHaveBeenCalled();
+    expect(await actions.connect(INPUT)).toMatchObject({ ok: true, status: 200 });
+    const args = spawn.mock.calls[0][1] as string[];
+    expect(args).toContain("--resume");
   });
 
   it("deploy dan connect tidak boleh jalan bersamaan untuk aplikasi mana pun", async () => {
@@ -886,14 +887,45 @@ describe("connect", () => {
     });
   });
 
-  it("menawarkan lanjut kalau folder sisa percobaan sebelumnya sudah ada", async () => {
+  it("melanjutkan sendiri folder sisa percobaan yang gagal (tanpa 409)", async () => {
+    // Percobaan sebelumnya berhenti di push dan meninggalkan checkout, tapi app
+    // tidak pernah masuk registry — dulu ini dijawab 409 "lanjutkan atau hapus",
+    // pertanyaan yang berulang tiap kali user mencoba lagi.
     const dir = await workspace(["coba-connect"]);
     const { actions, spawn } = make(dir);
 
     const out = await actions.connect(INPUT);
 
-    expect(out).toMatchObject({ ok: false, status: 409, bisaLanjut: true });
-    expect(out.ok === false && out.error).toContain("lanjutkan percobaan sebelumnya");
+    expect(out).toMatchObject({ ok: true, status: 200, action: "connect" });
+    const args = spawn.mock.calls[0][1] as string[];
+    expect(args).toContain("--resume");
+  });
+
+  it("menolak melanjutkan kalau folder itu berisi repo lain", async () => {
+    const dir = await workspace(["coba-connect"]);
+    await mkdir(join(dir, "coba-connect", ".git"), { recursive: true });
+    await writeFile(
+      join(dir, "coba-connect", ".git", "config"),
+      '[remote "origin"]\n\turl = git@github.com:lain/proyek-lain.git\n',
+    );
+    const { actions, spawn } = make(dir);
+
+    const out = await actions.connect(INPUT);
+
+    expect(out).toMatchObject({ ok: false, status: 409 });
+    expect(out.ok === false && out.error).toContain("checkout repo lain");
+    expect(spawn).not.toHaveBeenCalled();
+  });
+
+  it("menolak connect ulang kalau aplikasinya sudah terdaftar", async () => {
+    const dir = await workspace(["coba-connect"]);
+    await writeFile(join(dir, "registry.tsv"), "coba-connect\t8000\t8001\n");
+    const { actions, spawn } = make(dir);
+
+    const out = await actions.connect(INPUT);
+
+    expect(out).toMatchObject({ ok: false, status: 409 });
+    expect(out.ok === false && out.error).toContain("sudah terdaftar");
     expect(spawn).not.toHaveBeenCalled();
   });
 

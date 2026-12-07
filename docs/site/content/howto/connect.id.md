@@ -56,6 +56,11 @@ URL penuh.
 cocok, `--resume` melanjutkan dari push alih-alih mengulang dari clone — berguna
 saat langkah 4 atau 5 gagal dan Anda tidak mau mengulang semuanya.
 
+Dari dashboard Anda tidak perlu memilih apa pun: kalau folder itu sisa percobaan
+yang gagal dan repo-nya sama, Autore melanjutkan sendiri dengan `--resume`.
+Folder yang ternyata berisi repo lain tidak pernah ditimpa — Autore meminta nama
+aplikasi lain.
+
 ## Kalau push ditolak `403` (akun bot belum jadi collaborator)
 
 `connect` push ke repo Anda sebagai akun bot. Selama akun itu belum diundang,

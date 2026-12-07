@@ -64,6 +64,8 @@ struct Keadaan {
     rilis_utuh: bool,
     /// Versi yang dilaporkan biner terpasang di mesin ini.
     biner_terpasang: Option<String>,
+    /// Pohon masih di commit yang di-tag untuk `versi_repo`.
+    head_pada_tag: bool,
 }
 
 fn terbitkan() -> Result<(), String> {
@@ -122,18 +124,37 @@ fn baca_keadaan() -> Result<Keadaan, String> {
 
     let tag_repo = tag_dari_versi(&versi_repo);
     let terpakai = tag_terpakai(&akar)?;
-    let tag_ada = terpakai.contains(&tag_repo);
-    let rilis_utuh = tag_ada && rilis_lengkap(&p, &akar, &tag_repo);
+    let tag_repo_ada = terpakai.contains(&tag_repo);
+    let rilis_repo_utuh = tag_repo_ada && rilis_lengkap(&p, &akar, &tag_repo);
     let biner_terpasang = versi_terpasang(&p, &akar);
+    let head_awal = git(&akar, &["rev-parse", "HEAD"])?;
+    let head_pada_tag_repo = commit_dari_tag(&akar, &tag_repo)
+        .is_some_and(|c| c == head_awal.trim());
     let versi_rilis = versi_untuk(
         &versi_repo,
-        tag_ada,
-        rilis_utuh,
+        tag_repo_ada,
+        rilis_repo_utuh,
+        head_pada_tag_repo,
         biner_terpasang.as_deref(),
         &terpakai,
     )?;
-    if versi_rilis != versi_repo {
-        periksa_tag(&tag_dari_versi(&versi_rilis), false)?;
+
+    // Yang menentukan langkah mana yang jalan adalah keadaan versi yang DITERBITKAN, bukan
+    // versi di repo: sesudah nomor naik, langkah versi harus jalan dari awal.
+    let tag_rilis = tag_dari_versi(&versi_rilis);
+    let tag_ada = terpakai.contains(&tag_rilis);
+    let rilis_utuh = if versi_rilis == versi_repo {
+        rilis_repo_utuh
+    } else {
+        false
+    };
+    let head_pada_tag = if versi_rilis == versi_repo {
+        head_pada_tag_repo
+    } else {
+        false
+    };
+    if !tag_ada {
+        periksa_tag(&tag_rilis, false)?;
     }
 
     let repo = std::env::var("AUTORE_GITHUB_REPO").unwrap_or_else(|_| DEFAULT_REPO.to_string());
@@ -142,7 +163,6 @@ fn baca_keadaan() -> Result<Keadaan, String> {
     // Gagal membaca rilis terbaru bukan alasan membatalkan: itu hanya pelaporan. Yang
     // menentukan (nomor mana yang diterbitkan) diperiksa lewat git.
     let tag_rilis_terakhir = fetch_latest_tag(&repo, &api).ok();
-    let head_awal = git(&akar, &["rev-parse", "HEAD"])?;
     Ok(Keadaan {
         akar,
         head_awal,
@@ -152,6 +172,7 @@ fn baca_keadaan() -> Result<Keadaan, String> {
         tag_ada,
         rilis_utuh,
         biner_terpasang,
+        head_pada_tag,
     })
 }
 
@@ -166,6 +187,13 @@ fn cetak_temuan(k: &Keadaan) {
         "  • Biner terpasang: {}",
         k.biner_terpasang.as_deref().unwrap_or("tidak terbaca")
     );
+    if k.tag_ada {
+        println!(
+            "  • Pohon di commit tag v{}: {}",
+            k.versi_rilis,
+            if k.head_pada_tag { "ya" } else { "tidak (sudah maju)" }
+        );
+    }
     println!("  • Versi yang akan diterbitkan: v{}", k.versi_rilis);
 }
 
@@ -686,20 +714,29 @@ pub fn naikkan_patch(versi: &str) -> Result<String, String> {
     Ok(format!("{}.{}.{}", bagian[0], bagian[1], bagian[2] + 1))
 }
 
-/// Nomor yang akan diterbitkan: versi di repo, kecuali versi itu sudah tuntas (terbit dan
-/// terpasang di mesin ini) — kalau begitu lanjut ke nomor berikutnya.
+/// Nomor yang akan diterbitkan.
+///
+/// Lanjutkan nomor yang sama hanya kalau pekerjaan yang tersisa memang tinggal menyelesaikan
+/// rilis **itu**: pohon masih di commit yang di-tag, dan entah asetnya belum lengkap atau
+/// binernya belum terpasang. Begitu ada commit baru sesudah tag, aset lama sudah tidak
+/// mewakili pohon — terbitkan nomor berikutnya.
 pub fn versi_untuk(
     versi_repo: &str,
     tag_ada: bool,
     rilis_utuh: bool,
+    head_pada_tag: bool,
     biner_terpasang: Option<&str>,
     tag_terpakai: &[String],
 ) -> Result<String, String> {
-    if tag_ada && rilis_utuh && biner_terpasang == Some(versi_repo.trim()) {
-        versi_berikut(versi_repo, tag_terpakai)
-    } else {
-        Ok(versi_repo.trim().to_string())
+    if !tag_ada {
+        return Ok(versi_repo.trim().to_string());
     }
+    let masih_bisa_dilanjutkan = head_pada_tag
+        && (!rilis_utuh || biner_terpasang != Some(versi_repo.trim()));
+    if masih_bisa_dilanjutkan {
+        return Ok(versi_repo.trim().to_string());
+    }
+    versi_berikut(versi_repo, tag_terpakai)
 }
 
 /// Ringkasan `git log --oneline` untuk badan rilis. Dibatasi 20 baris supaya catatan tetap
@@ -823,6 +860,10 @@ fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
         ));
     }
     Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+}
+
+fn commit_dari_tag(akar: &Path, tag: &str) -> Option<String> {
+    git(akar, &["rev-parse", &format!("{tag}^{{commit}}")]).ok()
 }
 
 /// Semua tag `vX.Y.Z` yang sudah dipakai, di lokal maupun di remote.
@@ -1032,30 +1073,30 @@ mod tests {
         assert!(naikkan_patch("").is_err());
     }
 
-    /// Langkah yang sudah tuntas harus dilewati: menjalankan ulang sesudah gagal di langkah
-    /// pasang tidak boleh menerbitkan nomor versi baru.
+    /// Langkah yang sudah tuntas dilewati, langkah yang belum diselesaikan dilanjutkan —
+    /// tapi hanya selama pohon masih di commit yang di-tag.
     #[test]
-    fn versi_untuk_melewati_yang_sudah_tuntas() {
+    fn versi_untuk_memilih_lanjut_atau_naik() {
         let terpakai = ["v0.6.53".to_string()];
+        let pilih = |tag_ada: bool, utuh: bool, head_pada_tag: bool, biner: Option<&str>| {
+            versi_untuk("0.6.53", tag_ada, utuh, head_pada_tag, biner, &terpakai).unwrap()
+        };
+        assert_eq!(pilih(false, false, false, None), "0.6.53", "rilis baru");
         assert_eq!(
-            versi_untuk("0.6.53", true, true, Some("0.6.53"), &terpakai).unwrap(),
+            pilih(true, true, true, Some("0.6.53")),
             "0.6.54",
             "terbit dan terpasang -> nomor berikutnya"
         );
         assert_eq!(
-            versi_untuk("0.6.53", true, true, Some("0.6.52"), &terpakai).unwrap(),
+            pilih(true, true, true, Some("0.6.52")),
             "0.6.53",
-            "belum terpasang -> lanjutkan pasang, jangan terbitkan nomor baru"
+            "belum terpasang -> lanjutkan pasang"
         );
+        assert_eq!(pilih(true, false, true, None), "0.6.53", "unggah belum beres -> lanjutkan");
         assert_eq!(
-            versi_untuk("0.6.53", true, false, None, &terpakai).unwrap(),
-            "0.6.53",
-            "terbitan belum lengkap -> lanjutkan unggah"
-        );
-        assert_eq!(
-            versi_untuk("0.6.53", false, false, None, &terpakai).unwrap(),
-            "0.6.53",
-            "tag belum ada -> rilis baru"
+            pilih(true, true, false, Some("0.6.52")),
+            "0.6.54",
+            "pohon sudah maju sesudah tag -> aset lama tidak mewakili pohon, terbitkan baru"
         );
     }
 

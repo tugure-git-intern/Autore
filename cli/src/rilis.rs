@@ -158,7 +158,7 @@ fn tulis_versi(p: &dyn Penjalankan, akar: &Path, versi: &str) -> Result<(), Stri
     jalankan_atau_gagal(
         p,
         akar,
-        &["cargo", "update", "-p", "autore", "--offline"],
+        &["cargo", "update", "--manifest-path", CARGO_TOML, "-p", "autore", "--offline"],
         &[],
         "menyegarkan Cargo.lock",
     )?;
@@ -1065,7 +1065,10 @@ mod tests {
                 dir: &Path,
                 _env: &[(&str, &str)],
             ) -> Result<(i32, String), String> {
-                assert!(argv.join(" ").contains("cargo update -p autore"), "{argv:?}");
+                let baris = argv.join(" ");
+                assert!(baris.contains("cargo update"), "{baris}");
+                assert!(baris.contains("--manifest-path cli/Cargo.toml"), "{baris}");
+                assert!(baris.contains("-p autore --offline"), "{baris}");
                 fs::write(
                     dir.join(CARGO_LOCK),
                     "[[package]]\nname = \"autore\"\nversion = \"0.6.53\"\n",

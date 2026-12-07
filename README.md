@@ -61,7 +61,7 @@ flowchart LR
     U["User Browser (Desktop / Mobile)"] -->|"HTTP (tailnet):9120"| D["Frontend — Next.js 15<br/>(Auth.js GitHub OAuth + Whitelist)"]
     D -->|"Proxy /api/* to 127.0.0.1:9121"| A["API — Hono<br/>session roles + release workflow"]
     A -->|"Subprocess for host/Jenkins operations"| C["Core — Rust Binary autore"]
-    A -->|"Approval events: append-only ledger"| WS["Workspace: ~/autore-workspace<br/>(registry.tsv + dashboard-status.json + release-state.json)"]
+    A -->|"Approval events: append-only ledger"| WS["Workspace: ~/autore-workspace<br/>(registry.tsv + dashboard-status.json + release-state/*.jsonl)"]
     C -->|"Release facts / Jenkins triggers"| WS
     C --> J["Jenkins (Pipeline Orchestration)"]
     J --> S["SonarQube (Quality Gate)"]
@@ -271,6 +271,7 @@ Access the dashboard at `http://localhost:9120` (or through your assigned host/T
 | `autore release trigger-promote` | — | Triggers the `<app>-promote` Jenkins job by digest (called by the Hono API) after the API has enforced the role, status and four-eyes rules. |
 | `autore release rollback-id` / `promote-id` | — | Prints the next ledger event id for a build so the caller can record the outcome. |
 | `autore release verify-approval` | — | Gerbang empat mata promosi production (called by `Jenkinsfile.promote`, not by humans): menolak bila release belum disetujui, keputusan terakhirnya `rejected`, atau pelaku = penyetuju. Batasnya: `PROMOTE_ACTOR` di Jenkins adalah parameter, bukan identitas terautentikasi — siapa pun yang bisa memicu job bisa mengisi nama siapa pun. |
+| `autore ledger <periksa\|riwayat\|cari\|ekspor\|bersihkan>` | — | Release ledger maintenance: health report (events, segments, corrupt lines, date range), per-app history, search by actor login, JSON export, and the only deletion path — it archives the affected events to `<workspace>/arsip/` first and refuses to run unless you type `hapus`. Nothing trims the ledger automatically. |
 | `autore kemampuan` | — | Prints this host's capabilities as machine-readable data (consumed by the dashboard to decide which stacks are available). |
 | `autore start / stop / restart` | — | Controls background services via systemd user manager. |
 | `autore logs` | — | Streams real-time operational logs from dashboard and API services (`--lines N`, `--no-follow`). |

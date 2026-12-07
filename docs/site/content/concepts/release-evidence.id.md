@@ -9,7 +9,7 @@ di bawah, bukan dari ingatan atau tangkapan layar chat.
 | Bukti | Sumber utama | Juga terlihat di |
 |---|---|---|
 | Hasil gate (semua gate pipeline, termasuk 5.5) | Konsol build Jenkins untuk job aplikasi | Status kartu rilis di dashboard |
-| ID rilis `<app>:<commit>:<build>` | Ledger rilis `release-state.json` | Kartu rilis di dashboard hanya menampilkan commit SHA 7 karakter dan nomor build — baca ID lengkap dari ledger |
+| ID rilis `<app>:<commit>:<build>` | Segmen ledger rilis `release-state/YYYY-MM.jsonl` | Kartu rilis di dashboard hanya menampilkan commit SHA 7 karakter dan nomor build — baca ID lengkap dari ledger |
 | Digest image (`sha256:…`) | Field `digest` pada event ledger rilis | Kartu rilis di dashboard, registry Nexus |
 | Persetujuan (`approved`) beserta login penyetuju | Event `approved` di ledger rilis (`actor`, `ts`) | Kartu rilis di dashboard (`disetujui {nama}`) |
 | Penolakan (`rejected`) beserta alasan | Event `rejected` di ledger rilis (`error` = alasan) | Kartu rilis di dashboard (`Alasan penolakan: {alasan}`) |
@@ -28,18 +28,26 @@ Catatan ini melengkapi ledger rilis, bukan bukti independen yang tahan lama.
 
 ## Ledger rilis
 
-`release-state.json` ada di workspace Autore
-(default `~/autore-workspace/release-state.json`). Isinya **riwayat event yang
-hanya ditambah** dalam satu dokumen JSON (`version: 1`, `events: [...]`):
+Ledger ada di workspace Autore dan **hanya ditambah**. Riwayatnya dipisah per
+bulan (`~/autore-workspace/release-state/YYYY-MM.jsonl` secara default), satu
+event JSON per baris:
 
-- fakta baru ditambahkan sebagai event dan ID event yang berulang hanya ditulis
-  sekali (idempoten); event lama tidak diedit di tempat — file diganti secara
-  atomik;
-- penulisan bersifat atomik (file sementara + rename) sehingga pembaca tidak
-  pernah melihat ledger setengah tertulis;
-- riwayat **dibatasi 500 event** — event tertua dibuang, jadi ledger bukan arsip
-  jangka panjang. Salin ID rilis/build, digest, dan timestamp yang Anda butuhkan
-  ke catatan review atau insiden selagi masih ada.
+- fakta baru ditambahkan sebagai satu baris ke segmen bulan berjalan, dan ID
+  event yang berulang hanya ditulis sekali (idempoten); segmen tidak pernah
+  ditulis ulang, jadi biaya menulis tetap sama setelah tiga tahun;
+- **tidak ada yang memangkas ledger secara otomatis.** Menghapus event lama
+  adalah tindakan manual yang harus dikonfirmasi:
+  `autore ledger bersihkan --sebelum YYYY-MM-DD` menyalin dulu event terkait ke
+  `<workspace>/arsip/`, baru menulis ulang segmen, dan menolak jalan kalau Anda
+  tidak mengetik `hapus`;
+- satu baris rusak hanya menghilangkan baris itu; sisa segmen tetap terbaca;
+- ledger lama satu berkas `release-state.json` tetap dibaca selama ada, lalu
+  diarsipkan sebagai `release-state.json.lama`; penulisan baru tidak menyentuhnya.
+
+Perintah harian: `autore ledger periksa` (jumlah event, segmen, baris rusak,
+rentang tanggal), `autore ledger riwayat --app <nama>`, `autore ledger cari
+--login <nama>` (siapa yang menyetujui atau menolak), dan `autore ledger ekspor`
+kalau alat lain butuh satu dokumen JSON.
 
 Jenis event tepatnya: `requested`, `build_started`, `digest_verified`,
 `deploy_result`, `build_failed`, `approved`, `rejected`. Tidak ada jenis event

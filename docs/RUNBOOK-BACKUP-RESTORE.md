@@ -4,15 +4,16 @@
 
 ## Cakupan yang terbukti
 
-`scripts/backup-ledger.py` hanya menyalin `release-state.json` yang merupakan objek JSON dengan `events` berbentuk larik. Script tidak menulis ke ledger sumber. Script juga merotasi `image-retention.log`; ini **bukan** backup penuh atau disaster recovery.
+`scripts/backup-ledger.py` mengarsipkan seluruh segmen `release-state/*.jsonl` menjadi `release-state-YYYYMMDD.tar.gz` setelah memvalidasi setiap baris, dan tetap menyalin `release-state.json` bila berkas lama itu masih ada. Script tidak menulis ke ledger sumber. Script juga merotasi `image-retention.log`; ini **bukan** backup penuh atau disaster recovery.
 
 Script tidak mencadangkan `environments.json`, Jenkins/Jenkins home, Nexus, database aplikasi, GitHub, host, Docker volume, atau konfigurasi/secret layanan. Backup berada di workspace yang sama; kehilangan workspace atau host dapat menghilangkan sumber dan salinannya.
 
 ## Lokasi dan retensi
 
 - Default workspace: `~/autore-workspace`; override `AUTORE_WORKSPACE`.
-- Default ledger: `<workspace>/release-state.json`; override `AUTORE_LEDGER`.
-- Default salinan: `<workspace>/backup/release-state-YYYYMMDD.json`; override `AUTORE_BACKUP_DIR`.
+- Default segmen: `<workspace>/release-state/*.jsonl`; override `AUTORE_SEGMEN_DIR`.
+- Default ledger lama: `<workspace>/release-state.json`; override `AUTORE_LEDGER` (dilewati kalau tidak ada).
+- Default salinan: `<workspace>/backup/release-state-YYYYMMDD.tar.gz` (segmen) dan `release-state-YYYYMMDD.json` (ledger lama); override `AUTORE_BACKUP_DIR`.
 - Retensi backup default 30 hari (`AUTORE_BACKUP_DAYS`); script menghapus backup berpola tanggal yang lebih lama.
 - Default log: `<workspace>/image-retention.log`; override `AUTORE_RETENTION_LOG`. Jika log melebihi 1 MiB, script mengompresnya ke gzip, mengosongkan log aktif, lalu memangkas log terkompresi yang lebih lama dari 90 hari (`AUTORE_LOG_KEEP_DAYS`).
 
@@ -26,7 +27,7 @@ Dari root repo, jalankan:
 python3 docs/site/scripts/test-restore-drill.py
 ```
 
-Latihan membuat fixture ledger valid dan `environments.json` di `TemporaryDirectory`, lalu menjalankan `scripts/backup-ledger.py --apply` dengan `AUTORE_WORKSPACE`, `AUTORE_LEDGER`, `AUTORE_BACKUP_DIR`, dan `AUTORE_RETENTION_LOG` menunjuk ke direktori sementara. Tes memastikan hash sumber tidak berubah setelah backup; merusakkan ledger fixture; menyalin backup dengan `shutil.copy2` ke target restore sementara; lalu membandingkan SHA-256 dan mem-parse JSON hasil restore. Semua path berada di direktori sementara; workspace nyata tidak dibaca atau diubah.
+Latihan membuat fixture ledger valid dan `environments.json` di `TemporaryDirectory`, lalu menjalankan `scripts/backup-ledger.py --apply` dengan `AUTORE_WORKSPACE`, `AUTORE_LEDGER`, `AUTORE_BACKUP_DIR`, dan `AUTORE_RETENTION_LOG` menunjuk ke direktori sementara. Kasus kedua menguji workspace yang hanya punya segmen: arsip `tar.gz` dibuat, diekstrak kembali ke target restore, dan isi tiap segmen dibandingkan dengan sumbernya. Tes memastikan hash sumber tidak berubah setelah backup; merusakkan ledger fixture; menyalin backup dengan `shutil.copy2` ke target restore sementara; lalu membandingkan SHA-256 dan mem-parse JSON hasil restore. Semua path berada di direktori sementara; workspace nyata tidak dibaca atau diubah.
 
 SHA-256 pada latihan membuktikan kesamaan sumber fixture dan salinan. Script backup tidak membuat manifest checksum; checksum live yang tepercaya dan terverifikasi **belum tersedia**.
 

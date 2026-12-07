@@ -9,7 +9,7 @@ the sources below instead of relying on memory or screenshots of chats.
 | Evidence | Primary source | Also visible in |
 |---|---|---|
 | Gate results (all pipeline gates, including 5.5) | Jenkins build console for the app job | Dashboard release card status |
-| Release ID `<app>:<commit>:<build>` | Release ledger `release-state.json` | Dashboard release card shows only the 7-character commit SHA and build number — read the full ID from the ledger |
+| Release ID `<app>:<commit>:<build>` | Release ledger segments `release-state/YYYY-MM.jsonl` | Dashboard release card shows only the 7-character commit SHA and build number — read the full ID from the ledger |
 | Image digest (`sha256:…`) | Release ledger event `digest` field | Dashboard release card, Nexus registry |
 | Approval (`approved`) with approver login | Release ledger `approved` event (`actor`, `ts`) | Dashboard release card (`approved by {nama}`) |
 | Rejection (`rejected`) with reason | Release ledger `rejected` event (`error` = reason) | Dashboard release card (`Rejection reason: {alasan}`) |
@@ -27,18 +27,25 @@ supplements release ledger records rather than acting as independent durable pro
 
 ## The release ledger
 
-`release-state.json` lives in the Autore workspace
-(`~/autore-workspace/release-state.json` by default). It is an **append-only
-event history** in a single JSON document (`version: 1`, `events: [...]`):
+The ledger lives in the Autore workspace and is **append-only**. History is
+split into monthly segments (`~/autore-workspace/release-state/YYYY-MM.jsonl` by
+default), one JSON event per line:
 
-- new facts are appended as events, and a repeated event ID is written only once
-  (idempotent); existing events are never edited in place — the file itself is
-  replaced atomically;
-- writes are atomic (temporary file + rename) so readers never see a
-  half-written ledger;
-- history is **capped at 500 events** — the oldest events are dropped, so the
-  ledger is not a long-term archive. Copy the release/build IDs, digests, and
-  timestamps you need into your review or incident record while they exist.
+- a new fact is appended as one line to the current month's segment, and a
+  repeated event ID is written only once (idempotent); segments are never
+  rewritten, so a write costs the same after three years as it does today;
+- **nothing trims the ledger automatically.** Removing old events is a manual,
+  confirmed action: `autore ledger bersihkan --sebelum YYYY-MM-DD` copies the
+  affected events to `<workspace>/arsip/` first and only then rewrites the
+  segments, and it refuses to run unless you type `hapus`;
+- a corrupt line costs that line only; the rest of the segment still reads;
+- the old single-file ledger `release-state.json` is read while it exists and
+  archived as `release-state.json.lama`; new writes never touch it.
+
+Day-to-day commands: `autore ledger periksa` (event count, segments, corrupt
+lines, date range), `autore ledger riwayat --app <name>`, `autore ledger cari
+--login <name>` (who approved or rejected), and `autore ledger ekspor` for a
+single JSON document when another tool needs one.
 
 Event kinds are exactly: `requested`, `build_started`, `digest_verified`,
 `deploy_result`, `build_failed`, `approved`, `rejected`. There is no separate

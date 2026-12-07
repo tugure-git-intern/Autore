@@ -8,15 +8,16 @@
 
 ## Proven scope
 
-`scripts/backup-ledger.py` copies only `release-state.json` when it is a JSON object whose `events` value is an array. The script does not write to the source ledger. It also rotates `image-retention.log`; this is **not** a full backup or disaster-recovery solution.
+`scripts/backup-ledger.py` archives every segment in `release-state/*.jsonl` into `release-state-YYYYMMDD.tar.gz` after validating each line, and still copies `release-state.json` when that legacy file exists. The script does not write to the source ledger. It also rotates `image-retention.log`; this is **not** a full backup or disaster-recovery solution.
 
 The script does not back up `environments.json`, Jenkins/Jenkins home, Nexus, application databases, GitHub, the host, Docker volumes, or service configuration/secrets. Backups reside in the same workspace; loss of the workspace or host may therefore lose both source and copy.
 
 ## Location and retention
 
 - Default workspace: `~/autore-workspace`; override: `AUTORE_WORKSPACE`.
-- Default ledger: `<workspace>/release-state.json`; override: `AUTORE_LEDGER`.
-- Default backup: `<workspace>/backup/release-state-YYYYMMDD.json`; override: `AUTORE_BACKUP_DIR`.
+- Default segments: `<workspace>/release-state/*.jsonl`; override: `AUTORE_SEGMEN_DIR`.
+- Default legacy ledger: `<workspace>/release-state.json`; override: `AUTORE_LEDGER` (skipped when absent).
+- Default backup: `<workspace>/backup/release-state-YYYYMMDD.tar.gz` (segments) and `release-state-YYYYMMDD.json` (legacy ledger); override: `AUTORE_BACKUP_DIR`.
 - Default backup retention: 30 days (`AUTORE_BACKUP_DAYS`). The script removes older backups matching the date-based filename pattern.
 - Default log: `<workspace>/image-retention.log`; override: `AUTORE_RETENTION_LOG`. Above 1 MiB, the script gzips the log, empties the active file, and prunes compressed logs older than 90 days (`AUTORE_LOG_KEEP_DAYS`).
 
@@ -30,7 +31,7 @@ From the repository root, run:
 python3 docs/site/scripts/test-restore-drill.py
 ```
 
-The drill creates a valid ledger and an `environments.json` fixture in a `TemporaryDirectory`, then runs `scripts/backup-ledger.py --apply` with `AUTORE_WORKSPACE`, `AUTORE_LEDGER`, `AUTORE_BACKUP_DIR`, and `AUTORE_RETENTION_LOG` pointed into that temporary directory. It verifies the source hash is unchanged after backup, corrupts the fixture ledger, restores the backup with `shutil.copy2` to a temporary target, then compares SHA-256 and parses the restored JSON. All tested paths remain in the temporary directory; the real workspace is not read or modified.
+The drill creates a valid ledger and an `environments.json` fixture in a `TemporaryDirectory`, then runs `scripts/backup-ledger.py --apply` with `AUTORE_WORKSPACE`, `AUTORE_LEDGER`, `AUTORE_BACKUP_DIR`, and `AUTORE_RETENTION_LOG` pointed into that temporary directory. A second case covers a workspace with segments only: the `tar.gz` archive is created, extracted back into a restore target, and each segment is compared with its source. It verifies the source hash is unchanged after backup, corrupts the fixture ledger, restores the backup with `shutil.copy2` to a temporary target, then compares SHA-256 and parses the restored JSON. All tested paths remain in the temporary directory; the real workspace is not read or modified.
 
 The drill's SHA-256 comparison proves equality between the fixture source and restored copy. The backup script does not create a checksum manifest; no trusted, verified checksum for a live copy is available.
 

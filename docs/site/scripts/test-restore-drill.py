@@ -6,6 +6,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
 from pathlib import Path
@@ -81,6 +82,51 @@ class RestoreDrillTest(unittest.TestCase):
             )
             for path in (ledger, backup, retention_log, environments, restore_target):
                 self.assertTrue(path.resolve().is_relative_to(workspace.resolve()), path)
+
+    def test_segment_archive_restore_without_legacy_ledger(self):
+        """Segmen bulanan tetap ter-backup walau ledger lama sudah tidak ada."""
+        with tempfile.TemporaryDirectory(prefix="autore-restore-drill-") as tmp:
+            workspace = Path(tmp)
+            segmen = workspace / "release-state"
+            segmen.mkdir()
+            isi = {
+                "2026-11.jsonl": '{"id": "a", "ts": "2026-11-01T00:00:00Z"}\n',
+                "2026-12.jsonl": '{"id": "b", "ts": "2026-12-01T00:00:00Z"}\n'
+                '{"id": "c", "ts": "2026-12-02T00:00:00Z"}\n',
+            }
+            for nama, teks in isi.items():
+                (segmen / nama).write_text(teks, encoding="utf-8")
+            backup_dir = workspace / "backup"
+
+            env = os.environ.copy()
+            env.update({
+                "AUTORE_WORKSPACE": str(workspace),
+                "AUTORE_LEDGER": str(workspace / "release-state.json"),
+                "AUTORE_SEGMEN_DIR": str(segmen),
+                "AUTORE_BACKUP_DIR": str(backup_dir),
+                "AUTORE_RETENTION_LOG": str(workspace / "image-retention.log"),
+            })
+            result = subprocess.run(
+                [sys.executable, str(BACKUP_SCRIPT), "--apply"],
+                cwd=REPO,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+            arsip = list(backup_dir.glob("release-state-*.tar.gz"))
+            self.assertEqual(len(arsip), 1, result.stdout)
+            target = workspace / "restore-target"
+            target.mkdir()
+            with tarfile.open(arsip[0]) as berkas:
+                berkas.extractall(target, filter="data")
+            for nama, teks in isi.items():
+                dipulihkan = target / "release-state" / nama
+                self.assertEqual(dipulihkan.read_text(encoding="utf-8"), teks)
+                # Sumber tidak boleh berubah karena proses backup.
+                self.assertEqual((segmen / nama).read_text(encoding="utf-8"), teks)
 
 
 if __name__ == "__main__":

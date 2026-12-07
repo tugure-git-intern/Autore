@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Backup ledger Autore dan rotasi log harian.
 
-Ledger `release-state.json` adalah satu-satunya riwayat rilis, jadi salinannya disimpan
-harian di `<workspace>/backup/` dan dipangkas ke 30 hari terakhir. `image-retention.log`
+Riwayat rilis disimpan sebagai segmen bulanan (`<workspace>/release-state/YYYY-MM.jsonl`);
+ledger lama `release-state.json` masih disalin kalau ada. Keduanya diarsipkan harian di
+`<workspace>/backup/` dan dipangkas ke 30 hari terakhir. `image-retention.log`
 digzip begitu lewat 1 MB supaya tidak tumbuh tanpa batas. Skrip ini tidak pernah menulis
 ke ledger: hanya membaca, memvalidasi, lalu menyalin. Default dry-run, `--apply` untuk
 benar-benar menulis.
@@ -12,12 +13,14 @@ import json
 import os
 import shutil
 import sys
+import tarfile
 import tempfile
 from datetime import datetime, timedelta
 from pathlib import Path
 
 WS = Path(os.environ.get("AUTORE_WORKSPACE", str(Path.home() / "autore-workspace")))
 LEDGER = Path(os.environ.get("AUTORE_LEDGER", str(WS / "release-state.json")))
+SEGMEN = Path(os.environ.get("AUTORE_SEGMEN_DIR", str(WS / "release-state")))
 BACKUP = Path(os.environ.get("AUTORE_BACKUP_DIR", str(WS / "backup")))
 LOG = Path(os.environ.get("AUTORE_RETENTION_LOG", str(WS / "image-retention.log")))
 SIMPAN_HARI = int(os.environ.get("AUTORE_BACKUP_DAYS", "30"))
@@ -44,13 +47,48 @@ def salin_ledger(ledger, backup_dir, hari):
     return tujuan
 
 
+def segmen_sah(dir_segmen):
+    """Segmen layak diarsipkan kalau setiap baris `*.jsonl` adalah JSON sah.
+
+    Direktori belum ada atau kosong dianggap sah (belum ada rilis), tapi tidak
+    menghasilkan arsip: arsip kosong justru menipu saat restore.
+    """
+    if not dir_segmen.exists():
+        return True
+    for berkas in sorted(dir_segmen.glob("*.jsonl")):
+        try:
+            for baris in berkas.read_text().splitlines():
+                if baris.strip():
+                    json.loads(baris)
+        except (OSError, ValueError):
+            return False
+    return True
+
+
+def salin_segmen(dir_segmen, backup_dir, hari):
+    """Arsipkan segmen ke `backup/release-state-YYYYMMDD.tar.gz`; None kalau tidak layak."""
+    if not segmen_sah(dir_segmen):
+        return None
+    berkas = sorted(dir_segmen.glob("*.jsonl"))
+    if not berkas:
+        return None
+    backup_dir.mkdir(parents=True, exist_ok=True)
+    tujuan = backup_dir / f"release-state-{hari:%Y%m%d}.tar.gz"
+    with tarfile.open(tujuan, "w:gz") as arsip:
+        for satu in berkas:
+            arsip.add(satu, arcname=f"release-state/{satu.name}")
+    return tujuan
+
+
 def pangkas_backup(backup_dir, hari, simpan_hari=SIMPAN_HARI):
     """Hapus backup yang tanggalnya di namanya lebih tua dari `simpan_hari`."""
     batas = hari - timedelta(days=simpan_hari)
     dihapus = []
-    for berkas in sorted(backup_dir.glob("release-state-*.json")):
+    kandidat = list(backup_dir.glob("release-state-*.json")) + list(backup_dir.glob("release-state-*.tar.gz"))
+    for berkas in sorted(kandidat):
+        tanggal_teks = berkas.name.removeprefix("release-state-").split(".")[0]
         try:
-            tanggal = datetime.strptime(berkas.stem.removeprefix("release-state-"), "%Y%m%d")
+            tanggal = datetime.strptime(tanggal_teks, "%Y%m%d")
         except ValueError:
             continue
         if tanggal < batas:
@@ -90,12 +128,26 @@ def main():
     hari = datetime.now()
     baris = [f"{hari.isoformat(timespec='seconds')} mode={'apply' if apply else 'dry-run'}"]
 
-    if not ledger_sah(LEDGER):
-        print("\n".join(baris + [f"  ledger tidak ada atau tidak sah: {LEDGER}"]))
+    ada_ledger = ledger_sah(LEDGER)
+    ada_segmen = bool(list(SEGMEN.glob("*.jsonl"))) if SEGMEN.exists() else False
+    if not ada_ledger and not ada_segmen:
+        print("\n".join(baris + [f"  tidak ada ledger sah di {LEDGER} maupun segmen di {SEGMEN}"]))
         return 1
 
-    tujuan = BACKUP / f"release-state-{hari:%Y%m%d}.json"
-    baris.append(f"  {'salin' if apply else 'akan salin'} {LEDGER} -> {tujuan}")
+    if ada_ledger:
+        tujuan = BACKUP / f"release-state-{hari:%Y%m%d}.json"
+        baris.append(f"  {'salin' if apply else 'akan salin'} {LEDGER} -> {tujuan}")
+    else:
+        baris.append(f"  ledger lama tidak ada/tidak sah, dilewati: {LEDGER}")
+
+    if ada_segmen:
+        tujuan_segmen = BACKUP / f"release-state-{hari:%Y%m%d}.tar.gz"
+        jumlah = len(list(SEGMEN.glob("*.jsonl")))
+        baris.append(
+            f"  {'arsipkan' if apply else 'akan arsipkan'} {jumlah} segmen {SEGMEN} -> {tujuan_segmen}"
+        )
+    else:
+        baris.append(f"  belum ada segmen, dilewati: {SEGMEN}")
 
     if not apply:
         if LOG.exists() and LOG.stat().st_size > LOG_MAKS:
@@ -103,15 +155,17 @@ def main():
         print("\n".join(baris))
         return 0
 
-    hasil = salin_ledger(LEDGER, BACKUP, hari)
-    baris.append(f"  salin {'ok' if hasil else 'gagal'}")
+    hasil_ledger = salin_ledger(LEDGER, BACKUP, hari) if ada_ledger else None
+    baris.append(f"  salin ledger: {'ok' if hasil_ledger else 'dilewati'}")
+    hasil_segmen = salin_segmen(SEGMEN, BACKUP, hari) if ada_segmen else None
+    baris.append(f"  arsip segmen: {'ok' if hasil_segmen else 'dilewati'}")
     dipangkas = pangkas_backup(BACKUP, hari)
     baris.append(f"  pangkas backup: {len(dipangkas)} berkas")
     rotasi = rotasi_log(LOG, hari)
     baris.append(f"  rotasi log: {rotasi.name if rotasi else 'tidak perlu'}")
     baris.append(f"  pangkas rotasi: {len(pangkas_rotasi(LOG, hari))} berkas")
     print("\n".join(baris))
-    return 0 if hasil else 1
+    return 0 if (hasil_ledger or hasil_segmen) else 1
 
 
 def self_test():
@@ -148,6 +202,36 @@ def self_test():
         assert pangkas_backup(akar / "backup", hari) == ["release-state-20261015.json"]
         assert (akar / "backup" / "release-state-20261016.json").exists()
         assert (akar / "backup" / "catatan-lain.json").exists()
+
+        # Segmen: dua bulan diarsipkan jadi satu tar.gz, ledger asli tidak berubah.
+        dir_segmen = akar / "release-state"
+        dir_segmen.mkdir()
+        (dir_segmen / "2026-11.jsonl").write_text('{"id": "a", "ts": "2026-11-01T00:00:00Z"}\n')
+        (dir_segmen / "2026-12.jsonl").write_text('{"id": "b", "ts": "2026-12-01T00:00:00Z"}\n')
+        assert segmen_sah(dir_segmen)
+        arsip = salin_segmen(dir_segmen, akar / "backup", hari)
+        assert arsip == akar / "backup" / "release-state-20261115.tar.gz"
+        with tarfile.open(arsip) as isi_arsip:
+            nama = sorted(isi_arsip.getnames())
+            assert nama == ["release-state/2026-11.jsonl", "release-state/2026-12.jsonl"]
+            assert isi_arsip.extractfile("release-state/2026-11.jsonl").read().startswith(b'{"id": "a"')
+
+        # Satu baris rusak = seluruh arsip dibatalkan, bukan arsip separuh.
+        (dir_segmen / "2026-12.jsonl").write_text("{rusak\n")
+        assert not segmen_sah(dir_segmen)
+        assert salin_segmen(dir_segmen, akar / "backup", hari) is None
+
+        # Direktori kosong tidak menghasilkan arsip.
+        kosong = akar / "segmen-kosong"
+        kosong.mkdir()
+        assert segmen_sah(kosong)
+        assert salin_segmen(kosong, akar / "backup", hari) is None
+
+        # Retensi ikut menghapus arsip tar.gz yang tua.
+        tua = akar / "backup" / "release-state-20261001.tar.gz"
+        tua.write_bytes(b"")
+        assert "release-state-20261001.tar.gz" in pangkas_backup(akar / "backup", hari)
+        assert not tua.exists()
 
         # Rotasi: log 2 MB jadi gz dengan isi utuh, log hidup kosong, gz lama dipangkas.
         log = akar / "image-retention.log"

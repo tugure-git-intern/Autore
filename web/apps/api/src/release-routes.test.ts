@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { encode } from "@auth/core/jwt";
@@ -9,7 +9,7 @@ import type { ReleaseEvent } from "@autore/contracts";
 import type { ActionResult } from "./actions";
 import { createApp, type ActiveLoader, type RunsLoader, type SbomLoader } from "./index";
 import { lepasSemuaKunci } from "./kunci";
-import { hatchApprovals } from "./release-approval";
+import { bacaLedgerMentah, hatchApprovals } from "./release-approval";
 import { hatchRollback } from "./release-rollback";
 import { hatchPromote } from "./release-promote";
 
@@ -70,8 +70,9 @@ function ledgerTemp(events: ReleaseEvent[]): string {
   return berkas;
 }
 
+/** Ledger gabungan (berkas lama + segmen), persis seperti yang dibaca produksi. */
 function eventsDi(berkas: string): ReleaseEvent[] {
-  return (JSON.parse(readFileSync(berkas, "utf8")) as { events: ReleaseEvent[] }).events;
+  return bacaLedgerMentah(berkas).events as ReleaseEvent[];
 }
 
 // Loader di luar sasaran tes: tipenya cukup, isinya kosong supaya tidak menyentuh

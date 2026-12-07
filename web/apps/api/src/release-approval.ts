@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import {
   digantikanDiStaging,
@@ -14,9 +14,6 @@ import { bacaLingkungan, type KonfigLingkungan } from "./lingkungan";
 import { jalurWorkspace } from "./workspace";
 import type { Identitas } from "./session";
 
-/** Batas event sama dengan CLI Rust (`release.rs`): yang lama dipangkas dari depan. */
-const MAX_EVENTS = 500;
-
 /**
  * Path ledger = workspace yang sama dengan CLI (`workspace.rs`:
  * `AUTORE_WORKSPACE`, atau `~/autore-workspace`). `autore release status --json`
@@ -29,6 +26,15 @@ const MAX_EVENTS = 500;
  */
 export function jalurLedger(env: NodeJS.ProcessEnv = process.env): string {
   return join(jalurWorkspace(env), "release-state.json");
+}
+
+/** Nama direktori segmen, sama dengan CLI Rust (`ledger::DIR`). */
+const DIR_SEGMEN = "release-state";
+
+/** Segmen bulanan dari prefix `ts` (`2026-12-07T...` -> `2026-12.jsonl`). */
+function namaSegmen(ts: string): string | null {
+  const bulan = ts.slice(0, 7);
+  return /^\d{4}-\d{2}$/.test(bulan) ? `${bulan}.jsonl` : null;
 }
 
 export type HasilKeputusan =
@@ -47,16 +53,72 @@ export type Ledger = { version: 1; events: unknown[] };
  * event, release tidak ditemukan dan keputusannya ditolak — tidak ada yang
  * ditulis ke berkas yang tidak kita pahami, apalagi ke path tebakan.
  */
+/** Direktori segmen bulanan, sejajar dengan ledger lama (`<ws>/release-state/`). */
+function dirSegmen(jalur: string): string {
+  return join(dirname(jalur), DIR_SEGMEN);
+}
+
+/** Baca semua segmen `*.jsonl` berurutan; baris rusak dilewati, bukan menggagalkan. */
+function bacaSegmen(jalur: string): unknown[] {
+  const dir = dirSegmen(jalur);
+  let nama: string[];
+  try {
+    nama = readdirSync(dir).filter((item) => item.endsWith(".jsonl")).sort();
+  } catch {
+    return [];
+  }
+  const hasil: unknown[] = [];
+  for (const satu of nama) {
+    let isi: string;
+    try {
+      isi = readFileSync(join(dir, satu), "utf8");
+    } catch {
+      continue;
+    }
+    for (const baris of isi.split("\n")) {
+      if (!baris.trim()) continue;
+      try {
+        hasil.push(JSON.parse(baris));
+      } catch {
+        // Baris rusak (mis. tulisan terpotong) dilewati; sisanya tetap terbaca.
+      }
+    }
+  }
+  return hasil;
+}
+
+/**
+ * Ledger mentah: gabungan ledger lama (`release-state.json`) dan segmen bulanan
+ * (`release-state/YYYY-MM.jsonl`), dibuang duplikatnya per id. Ledger lama dibaca
+ * lebih dulu supaya urutan event ber-`ts` sama mengikuti urutan penulisan asli.
+ *
+ * Berkas hilang/rusak/versi lain dibaca sebagai KOSONG: tanpa event, release
+ * tidak ditemukan dan keputusannya ditolak — tidak ada yang ditulis ke berkas
+ * yang tidak kita pahami, apalagi ke path tebakan.
+ */
 export function bacaLedgerMentah(jalur: string): Ledger {
+  const kandidat: unknown[] = [];
   try {
     const record = JSON.parse(readFileSync(jalur, "utf8")) as { version?: unknown; events?: unknown };
     if (record.version === 1 && Array.isArray(record.events)) {
-      return { version: 1, events: record.events };
+      kandidat.push(...record.events);
     }
   } catch {
     // Belum ada berkas / JSON rusak: diperlakukan sebagai ledger kosong.
   }
-  return { version: 1, events: [] };
+  kandidat.push(...bacaSegmen(jalur));
+
+  const terlihat = new Set<string>();
+  const events: unknown[] = [];
+  for (const event of kandidat) {
+    const id = (event as { id?: unknown } | null)?.id;
+    if (typeof id === "string") {
+      if (terlihat.has(id)) continue;
+      terlihat.add(id);
+    }
+    events.push(event);
+  }
+  return { version: 1, events };
 }
 
 /** Id release = `<app>:<commit>:<build>`; yang dibutuhkan kunci hanya bagian app. */
@@ -116,15 +178,14 @@ function tulisEvent(jalur: string, event: ReleaseEvent): void {
   // Idempoten berdasarkan id event: approve/reject yang id-nya sudah ada tidak
   // menulis event kedua, karena event ganda merusak jejak keputusan.
   if (mentah.events.some((item) => (item as { id?: unknown }).id === event.id)) return;
-  const semua = [...mentah.events, event];
-  const dipangkas = semua.length > MAX_EVENTS ? semua.slice(semua.length - MAX_EVENTS) : semua;
-  mkdirSync(dirname(jalur), { recursive: true });
-  // Nama tmp sama polanya dengan CLI (`<EVENTS>.tmp-<pid>`) supaya dua penulis
-  // tidak pernah memakai berkas sementara yang sama.
-  const tmp = `${jalur}.tmp-${process.pid}`;
-  writeFileSync(tmp, `${JSON.stringify({ version: 1, events: dipangkas }, null, 2)}
-`, "utf8");
-  renameSync(tmp, jalur);
+
+  const nama = namaSegmen(event.ts);
+  if (!nama) throw new Error(`stempel waktu event tidak sah: ${event.ts}`);
+  const dir = dirSegmen(jalur);
+  mkdirSync(dir, { recursive: true });
+  // Append satu baris: tidak ada baca-ubah-tulis berkas besar, dan tidak ada
+  // pemangkasan. Riwayat hanya hilang kalau manusia menghapusnya sendiri.
+  appendFileSync(join(dir, nama), `${JSON.stringify(event)}\n`, { encoding: "utf8", mode: 0o664 });
 }
 
 export type ApprovalDeps = {

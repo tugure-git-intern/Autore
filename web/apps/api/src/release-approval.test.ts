@@ -1,6 +1,6 @@
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import type { ReleaseEvent } from "@autore/contracts";
 import { ambilKunci, lepasSemuaKunci } from "./kunci";
@@ -76,8 +76,28 @@ function stagingBerjalan(): ReleaseEvent[] {
 }
 
 /** Isi ledger setelah handler jalan; dibaca dari berkas, bukan dari hasil handler. */
+/** Ledger gabungan: berkas lama + segmen bulanan, seperti yang dibaca produksi. */
 function eventsDi(berkas: string): ReleaseEvent[] {
-  return (JSON.parse(readFileSync(berkas, "utf8")) as { events: ReleaseEvent[] }).events;
+  const events: ReleaseEvent[] = [];
+  try {
+    events.push(...(JSON.parse(readFileSync(berkas, "utf8")) as { events: ReleaseEvent[] }).events);
+  } catch {
+    // Belum ada berkas lama: hanya segmen yang dibaca.
+  }
+  const dir = join(dirname(berkas), "release-state");
+  let nama: string[] = [];
+  try {
+    nama = readdirSync(dir).filter((item) => item.endsWith(".jsonl")).sort();
+  } catch {
+    return events;
+  }
+  for (const satu of nama) {
+    const isi = readFileSync(join(dir, satu), "utf8");
+    for (const baris of isi.split("\n")) {
+      if (baris.trim()) events.push(JSON.parse(baris) as ReleaseEvent);
+    }
+  }
+  return events;
 }
 
 describe("jalurLedger", () => {
@@ -195,7 +215,7 @@ describe("approve", () => {
     expect(eventsDi(berkas).filter((event) => event.kind === "approved")).toHaveLength(1);
   });
 
-  it("memangkas ledger ke 500 event seperti CLI Rust", async () => {
+  it("tidak memangkas riwayat walau sudah lebih dari 500 event", async () => {
     const isi = [
       ...Array.from({ length: 496 }, (_, i) => ev({ id: `isi-${i}`, kind: "requested" })),
       ...menungguPersetujuan(),
@@ -206,9 +226,10 @@ describe("approve", () => {
     const hasil = await hatchApprovals({ ledger: () => berkas }).approve(ID, orang("budi"));
     const events = eventsDi(berkas);
     expect(hasil.ok).toBe(true);
-    expect(events).toHaveLength(500);
-    expect(events[0].id).toBe("isi-1");
-    expect(events[499]).toMatchObject({ id: `${APP}-1-approved`, kind: "approved" });
+    // 500 event lama tetap ada, event baru ditambahkan: tidak ada yang dipangkas.
+    expect(events).toHaveLength(501);
+    expect(events[0].id).toBe("isi-0");
+    expect(events[500]).toMatchObject({ id: `${APP}-1-approved`, kind: "approved" });
   });
 });
 

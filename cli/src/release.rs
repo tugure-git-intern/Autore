@@ -15,7 +15,6 @@ use std::time::Duration;
 
 const EVENTS: &str = "release-state.json";
 const APPEND_LOCK: &str = "release-state.append.lock";
-const MAX_EVENTS: usize = 500;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Event {
@@ -781,29 +780,15 @@ pub(crate) fn read_ledger_at(dir: &Path) -> Result<Ledger, String> {
 pub(crate) fn append_event_at(dir: &Path, event: Event) -> Result<(), String> {
     let lock = dir.join(APPEND_LOCK);
     let _guard = acquire_append_lock(&lock)?;
-    let mut ledger = read_ledger_at(dir)?;
-    ledger.version = 1;
-    if !ledger.events.iter().any(|item| item.id == event.id) {
-        ledger.events.push(event);
+    // Idempoten berdasarkan id: event yang sudah ada (di segmen maupun di ledger
+    // lama) tidak ditulis dua kali. Penulisan sendiri hanya menambah satu baris ke
+    // segmen bulan berjalan, jadi biayanya tetap walau riwayat sudah bertahun-tahun.
+    if read_ledger_at(dir)?.events.iter().any(|item| item.id == event.id) {
+        return Ok(());
     }
-    if ledger.events.len() > MAX_EVENTS {
-        let keep = ledger.events.len() - MAX_EVENTS;
-        ledger.events.drain(..keep);
-    }
-    fs::create_dir_all(dir).map_err(|e| format!("gagal buat workspace: {e}"))?;
-    let tmp = dir.join(format!("{EVENTS}.tmp-{}", std::process::id()));
-    let mut file = fs::File::create(&tmp).map_err(|e| format!("gagal buat tmp: {e}"))?;
-    serde_json::to_writer_pretty(&mut file, &ledger).map_err(|e| e.to_string())?;
-    file.write_all(b"\n").map_err(|e| e.to_string())?;
-    file.sync_all().map_err(|e| e.to_string())?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        // Jenkins (grup tugure) dan API web (tugure) bergantian menulis ledger:
-        // mode 0664 + setgid direktori mencegah salah satu terkunci setelah rename.
-        let _ = fs::set_permissions(&tmp, fs::Permissions::from_mode(0o664));
-    }
-    fs::rename(&tmp, dir.join(EVENTS)).map_err(|e| format!("gagal rename ledger: {e}"))?;
+    let nilai = serde_json::to_value(&event)
+        .map_err(|e| format!("event tidak bisa diserialisasi: {e}"))?;
+    crate::ledger::tambah(dir, &nilai)?;
     Ok(())
 }
 

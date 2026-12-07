@@ -11,6 +11,7 @@ mod jenkins;
 mod kebijakan;
 mod kunci_kerja;
 mod launcher;
+mod ledger;
 mod lingkungan;
 mod pipeline_identity;
 mod pipeline_record;
@@ -1378,6 +1379,12 @@ enum Commands {
         json: bool,
     },
 
+    /// Periksa dan ekspor ledger rilis (segmen JSONL per bulan)
+    Ledger {
+        #[command(subcommand)]
+        aksi: ledger::Aksi,
+    },
+
     /// Siapkan environments.json (staging + production) untuk semua app di registry.tsv
     Env {
         #[command(subcommand)]
@@ -2224,6 +2231,8 @@ fn execute_command(
         Commands::Active { json } => active::jalankan(json),
         Commands::Sbom { app, json } => sbom::jalankan(&app, json),
         Commands::Env { action } => lingkungan::jalankan(action),
+
+        Commands::Ledger { aksi } => ledger::jalankan(aksi),
 
         Commands::Port { aksi } => port::jalankan(aksi),
 

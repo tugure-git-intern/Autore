@@ -418,24 +418,25 @@ Autore/
 > The current sandbox configuration is designed for controlled evaluation environments:
 > 1. **C-1: Docker Group Membership**: The runner user belongs to the local `docker` group (equivalent to root privileges). Do not store production secrets or execute pull requests from untrusted external contributors. Production environments must transition to ephemeral rootless container runners as outlined in [`docs/PRODUCTION-ISOLATION-DESIGN.md`](docs/PRODUCTION-ISOLATION-DESIGN.md).
 > 2. **C-2: Authoritative Pipeline**: Build steps must always be enforced through the admin-controlled Jenkins Trusted Shared Library (`vars/autorePipeline.groovy`). Application repositories are treated as untrusted inputs.
-> 3. **H-6: Network Perimeter**: The dashboard (`:9120`) binds `0.0.0.0` on purpose so operators reach it from the office LAN and the tailnet; exposure control is the host firewall/proxy. The API (`:9121`), Docker registry (`:5000`), Jenkins (`:8080`), Nexus (`:8082`), and SonarQube (`:9000`) bind loopback. See [Network Surface](#network-surface).
+> 3. **H-6: Network Perimeter**: The dashboard (`:9120`), Jenkins (`:8080`), Nexus (`:8082`), and SonarQube (`:9000`) are published on all host interfaces on purpose so operators and the IT team reach them from their laptops on the office LAN (and the tailnet). Exposure control is the host firewall/proxy, not the bind address. The API (`:9121`) and the Docker registry (`:5000`) stay loopback-only. See [Network Surface](#network-surface).
 
 ---
 
 ## Network Surface
 
-The dashboard is the only deliberate all-interface listener: it binds `0.0.0.0:9120` so the same
-process serves the office LAN and the tailnet. Every other service is loopback-only; a new service
-that binds `0.0.0.0` is a defect unless this table and its firewall rule say so.
+The dashboard, Jenkins, Nexus, and SonarQube are deliberate all-interface listeners: they are
+reachable from the office LAN and the tailnet so the team can work from their laptops. The API and
+the Docker registry are loopback-only; a new service that binds `0.0.0.0` is a defect unless this
+table and its firewall rule say so.
 
 | Service | Address | Command |
 |---|---|---|
 | Web dashboard (Next.js) | `0.0.0.0:9120` (LAN + tailnet) | `npm run start:dashboard` |
 | Web API (Hono) | `127.0.0.1:9121` | `npm run start:api` |
 | Docker registry | `127.0.0.1:5000` | `sandbox/` stack |
-| Jenkins | `127.0.0.1:8080` | `sandbox/` stack |
-| Nexus | `127.0.0.1:8082` | `sandbox/` stack |
-| SonarQube | `127.0.0.1:9000` | `sandbox/` stack |
+| Jenkins | all host interfaces, `:8080` (LAN + tailnet) | `sandbox/` stack |
+| Nexus | all host interfaces, `:8082` (LAN + tailnet) | `sandbox/` stack |
+| SonarQube | all host interfaces, `:9000` (LAN + tailnet) | `sandbox/` stack |
 
 The dashboard address is set in `web/apps/dashboard/package.json` (`next start -H <address>`).
 Changing it requires updating the same value in `cli/src/launcher.rs` (`susun_url`, and the port

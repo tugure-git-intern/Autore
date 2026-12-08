@@ -172,59 +172,57 @@ fn aman_untuk_nama(nama: &str) -> String {
 mod tes {
     use super::*;
 
-    fn workspace() -> PathBuf {
-        // Penghitung, bukan detik: tes berjalan paralel dalam proses yang sama,
-        // jadi nama berbasis waktu bisa bertabrakan dan saling memegang kunci.
-        static URUT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-        let urut = URUT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let dir =
-            std::env::temp_dir().join(format!("autore-kunci-{}-{}", std::process::id(), urut));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).unwrap();
-        dir
+    fn workspace() -> tempfile::TempDir {
+        // `TempDir` memberi nama unik (tes jalan paralel dalam proses yang sama,
+        // jadi nama berbasis detik bisa bertabrakan) sekaligus menghapus sendiri
+        // saat tes selesai, sehingga temp sistem tidak menumpuk folder sisa.
+        tempfile::Builder::new()
+            .prefix("autore-kunci-")
+            .tempdir()
+            .expect("workspace tes")
     }
 
     #[test]
     fn kunci_kedua_ditolak_selama_yang_pertama_masih_hidup() {
         let ws = workspace();
-        let pertama = ambil(&ws, "cek-cek", "connect").unwrap();
-        let kedua = ambil(&ws, "cek-cek", "deploy");
+        let pertama = ambil(ws.path(), "cek-cek", "connect").unwrap();
+        let kedua = ambil(ws.path(), "cek-cek", "deploy");
         let pesan = kedua.err().unwrap();
         assert!(pesan.contains("sedang diproses oleh connect"), "{pesan}");
         assert!(pesan.contains("cek-cek"), "{pesan}");
         drop(pertama);
         // Setelah dilepas, nama yang sama boleh dipakai lagi.
-        assert!(ambil(&ws, "cek-cek", "deploy").is_ok());
+        assert!(ambil(ws.path(), "cek-cek", "deploy").is_ok());
     }
 
     #[test]
     fn kunci_dilepas_saat_drop() {
         let ws = workspace();
         {
-            let _k = ambil(&ws, "app-a", "connect").unwrap();
-            assert!(ws.join(".kunci").join("app-a.lock").exists());
+            let _k = ambil(ws.path(), "app-a", "connect").unwrap();
+            assert!(ws.path().join(".kunci").join("app-a.lock").exists());
         }
-        assert!(!ws.join(".kunci").join("app-a.lock").exists());
+        assert!(!ws.path().join(".kunci").join("app-a.lock").exists());
     }
 
     #[test]
     fn kunci_basi_diambil_alih() {
         let ws = workspace();
-        let dir = ws.join(".kunci");
+        let dir = ws.path().join(".kunci");
         fs::create_dir_all(&dir).unwrap();
         // pid yang mustahil hidup + waktu jauh di masa lalu.
         let basi = format!("999999\t{}\t{}\tconnect\n", nama_host(), 1_000_000);
         fs::write(dir.join("app-b.lock"), basi).unwrap();
 
-        let k = ambil(&ws, "app-b", "deploy").expect("kunci basi harus bisa diambil alih");
+        let k = ambil(ws.path(), "app-b", "deploy").expect("kunci basi harus bisa diambil alih");
         drop(k);
     }
 
     #[test]
     fn aplikasi_berbeda_tidak_saling_menahan() {
         let ws = workspace();
-        let _a = ambil(&ws, "app-a", "connect").unwrap();
-        assert!(ambil(&ws, "app-b", "connect").is_ok());
+        let _a = ambil(ws.path(), "app-a", "connect").unwrap();
+        assert!(ambil(ws.path(), "app-b", "connect").is_ok());
     }
 
     #[test]

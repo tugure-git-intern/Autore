@@ -311,7 +311,7 @@ mod tests {
         hentikan_gagal: Option<String>,
         hentikan: RefCell<Vec<u32>>,
         latar: RefCell<Vec<CatatanLatar>>,
-        dir: PathBuf,
+        dir: tempfile::TempDir,
     }
 
     impl Sistem for Palsu {
@@ -356,7 +356,7 @@ mod tests {
             Ok(4242)
         }
         fn dir_state(&self) -> PathBuf {
-            self.dir.clone()
+            self.dir.path().to_path_buf()
         }
         fn warisi(&self, program: &str, argumen: &[String]) -> Result<i32, String> {
             self.warisi.borrow_mut().push((
@@ -393,22 +393,19 @@ mod tests {
     }
 
     /// Direktori state tiruan yang bersih dan unik per pemanggilan, supaya tes yang
-    /// jalan paralel tidak saling menghapus (di Windows hapus+buat serentak gagal).
-    fn dir_tes(nama: &str) -> PathBuf {
-        use std::sync::atomic::{AtomicU64, Ordering};
-        static URUT: AtomicU64 = AtomicU64::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "autore-admin-{}-{}-{nama}",
-            std::process::id(),
-            URUT.fetch_add(1, Ordering::Relaxed)
-        ));
-        std::fs::create_dir_all(&dir).expect("direktori tes");
-        dir
+    /// jalan paralel tidak saling menghapus. `TempDir` menghapus sendiri saat tes
+    /// selesai, jadi tidak ada folder yang menumpuk di temp sistem.
+    fn dir_tes(nama: &str) -> tempfile::TempDir {
+        tempfile::Builder::new()
+            .prefix(&format!("autore-admin-{nama}-"))
+            .tempdir()
+            .expect("direktori tes")
     }
 
-    /// Web dir tiruan berisi `package.json` supaya `jalankan_latar` punya tujuan.
-    fn web_tes(nama: &str) -> PathBuf {
-        let dir = dir_tes(nama).join("web");
+    /// Web dir tiruan berisi `package.json` supaya `jalankan_latar` punya tujuan;
+    /// dibuat di dalam state tiruan supaya umurnya sama dengan tesnya.
+    fn web_tes(sis: &Palsu) -> PathBuf {
+        let dir = sis.dir.path().join("web");
         std::fs::create_dir_all(&dir).expect("direktori web");
         std::fs::write(dir.join("package.json"), "{}").expect("package.json");
         dir
@@ -618,7 +615,7 @@ mod tests {
     fn tanpa_systemd_start_menjalankan_dua_proses() {
         let mut sis = palsu("tugure");
         sis.systemctl_ada = false;
-        let web = web_tes("start");
+        let web = web_tes(&sis);
         let (kode, keluaran) = log(&sis, Aksi::Start, Some(web.clone()));
         assert_eq!(kode, 0, "{keluaran}");
         assert!(
@@ -647,7 +644,7 @@ mod tests {
         let mut sis = palsu("tugure");
         sis.systemctl_ada = false;
         sis.dir = dir_tes("stop");
-        std::fs::write(sis.dir.join("api.pid"), "4242\n").expect("api.pid");
+        std::fs::write(sis.dir.path().join("api.pid"), "4242\n").expect("api.pid");
         let (kode, keluaran) = log(&sis, Aksi::Stop, None);
         assert_eq!(kode, 0, "{keluaran}");
         assert_eq!(*sis.hentikan.borrow(), vec![4242]);
@@ -655,7 +652,7 @@ mod tests {
             keluaran.contains("[OK] autore-web-api: dihentikan."),
             "{keluaran}"
         );
-        assert!(!sis.dir.join("api.pid").exists(), "berkas PID dihapus");
+        assert!(!sis.dir.path().join("api.pid").exists(), "berkas PID dihapus");
     }
 
     #[test]
@@ -677,8 +674,8 @@ mod tests {
         let mut sis = palsu("tugure");
         sis.systemctl_ada = false;
         sis.dir = dir_tes("restart");
-        std::fs::write(sis.dir.join("dashboard.pid"), "777\n").expect("dashboard.pid");
-        let (kode, keluaran) = log(&sis, Aksi::Restart, Some(web_tes("restart-web")));
+        std::fs::write(sis.dir.path().join("dashboard.pid"), "777\n").expect("dashboard.pid");
+        let (kode, keluaran) = log(&sis, Aksi::Restart, Some(web_tes(&sis)));
         assert_eq!(kode, 0, "{keluaran}");
         assert_eq!(*sis.hentikan.borrow(), vec![777], "stop dulu");
         assert_eq!(sis.latar.borrow().len(), 2, "lalu start dua proses");

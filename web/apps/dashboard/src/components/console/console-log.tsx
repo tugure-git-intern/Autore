@@ -1,6 +1,5 @@
 "use client";
 
-import { useEffect, useRef } from "react";
 import type { ConsoleBaris } from "@autore/contracts";
 
 /**
@@ -15,26 +14,21 @@ const WARNA: Record<ConsoleBaris["tingkat"], string> = {
 };
 
 export function ConsoleLog({ baris, kosong }: { baris: ConsoleBaris[]; kosong: string }) {
-  const kotakRef = useRef<HTMLPreElement | null>(null);
-
-  // Selalu ikut ke bawah: konsol yang berhenti di baris lama tidak berguna.
-  // Pengguna bisa menghentikannya lewat tombol Jeda di halaman.
-  useEffect(() => {
-    const kotak = kotakRef.current;
-    if (kotak) kotak.scrollTop = kotak.scrollHeight;
-  }, [baris]);
+  // Terbaru di atas: halaman ini untuk memantau, jadi baris paling akhir selalu
+  // yang pertama terlihat dan tidak ada scroll yang perlu dikejar.
+  const terbalik = [...baris].reverse();
 
   return (
     <pre
       data-testid="konsol-keluaran"
       className="h-[60vh] overflow-auto rounded-lg border border-gray-200 bg-gray-50 p-3 font-mono text-xs leading-relaxed text-gray-800 dark:border-[var(--color-line)] dark:bg-[var(--bg-canvas)] dark:text-[var(--color-ink)]"
     >
-      {baris.length === 0 ? (
+      {terbalik.length === 0 ? (
         <span className="text-gray-500 dark:text-[var(--color-muted)]">{kosong}</span>
       ) : (
-        baris.map((b, i) => (
-          // Indeks aman: baris hanya ditambah di ujung, dan diganti utuh saat
-          // sumber berganti — tidak ada penyisipan di tengah.
+        terbalik.map((b, i) => (
+          // Indeks aman: isi baris tidak punya state sendiri, jadi pemakaian
+          // ulang simpul DOM saat urutan dibalik tidak menyimpan apa pun.
           <div key={i} className={WARNA[b.tingkat]}>
             {b.teks}
           </div>

@@ -119,29 +119,58 @@ fn langkah_backup(workspace: &Path) -> HasilLangkah {
     hasil("backup", true, pesan)
 }
 
+/// Nama container yang mungkin dimiliki app. Deploy sekarang menamai container
+/// `<app>-<env>` (dan meninggalkan `<app>-<env>-candidate` bila deploy terputus),
+/// sedangkan app lama memakai nama app apa adanya. Semua kandidat harus ikut
+/// diperiksa, kalau tidak container app tetap hidup padahal registry-nya sudah
+/// dibuang dan laporan tetap "berhasil".
+fn nama_container_app(nama: &str) -> Vec<String> {
+    let mut daftar = vec![nama.to_string()];
+    for env in ["production", "staging"] {
+        daftar.push(format!("{nama}-{env}"));
+        daftar.push(format!("{nama}-{env}-candidate"));
+    }
+    daftar
+}
+
 /// Container yang memang tidak ada = berhasil (app yatim tetap boleh
 /// dibersihkan). Docker yang tidak bisa ditanya tetap GAGAL: itu bukan bukti
 /// apa-apa tentang container.
 fn langkah_container(nama: &str) -> HasilLangkah {
-    if !workspace::container_ada(nama) {
-        if workspace::container_jalan().is_none() {
-            return hasil(
-                "container",
-                false,
-                "Docker tidak bisa ditanya (tidak terpasang atau daemon berhenti)".to_string(),
-            );
+    if workspace::container_jalan().is_none() {
+        return hasil(
+            "container",
+            false,
+            "Docker tidak bisa ditanya (tidak terpasang atau daemon berhenti)".to_string(),
+        );
+    }
+    let mut dihapus = Vec::new();
+    let mut gagal = Vec::new();
+    for calon in nama_container_app(nama) {
+        if !workspace::container_ada(&calon) {
+            continue;
         }
+        if workspace::hapus_container(&calon) {
+            dihapus.push(format!("docker rm -f {calon}"));
+        } else {
+            gagal.push(calon);
+        }
+    }
+    if !gagal.is_empty() {
+        return hasil(
+            "container",
+            false,
+            format!("gagal dihapus: {}", gagal.join(", ")),
+        );
+    }
+    if dihapus.is_empty() {
         return hasil(
             "container",
             true,
             format!("container '{nama}' memang tidak ada"),
         );
     }
-    if workspace::hapus_container(nama) {
-        hasil("container", true, format!("docker rm -f {nama}"))
-    } else {
-        hasil("container", false, format!("docker rm -f {nama} gagal"))
-    }
+    hasil("container", true, dihapus.join(", "))
 }
 
 /// Tiga job per app (nama, -rollback, -promote). 404 = job memang tidak ada,
@@ -549,6 +578,25 @@ mod tests {
         assert!(!l.berhasil, "Docker mati tidak boleh dianggap bersih");
     }
 
+    /// Regresi: deploy menamai container `<app>-<env>`. Sebelum perbaikan,
+    /// langkah ini hanya mencari `<app>`, melaporkan "memang tidak ada", dan
+    /// container app tetap hidup setelah app dihapus dari dashboard.
+    #[cfg(unix)]
+    #[test]
+    fn container_ber_suffix_env_ikut_dihapus() {
+        let tmp = TempDir::new().unwrap();
+        let docker = DockerPalsu::env_ada(tmp.path());
+        let l = langkah_container("app-a");
+        assert!(l.berhasil, "container: {}", l.pesan);
+        let log = std::fs::read_to_string(&docker.log).unwrap();
+        assert!(log.contains("rm\n-f\napp-a-production\n"), "log: {log}");
+        assert!(log.contains("rm\n-f\napp-a-staging\n"), "log: {log}");
+        assert!(
+            !log.contains("rm\n-f\napp-a\n"),
+            "container tanpa suffix tidak ada, tidak boleh di-rm: {log}"
+        );
+    }
+
     /// Minor 1: trio nama job dipanggil; 404 dianggap berhasil.
     #[test]
     fn langkah_job_memanggil_trio_nama_dan_404_berhasil() {
@@ -665,6 +713,15 @@ mod tests {
             Self::dengan_skrip(tmp, "case \"$1\" in ps) exit 0 ;; esac\nexit 1\n")
         }
 
+        /// Docker tersedia; hanya `<app>-production` dan `<app>-staging` yang ada —
+        /// bentuk nama yang dipakai deploy sekarang.
+        fn env_ada(tmp: &Path) -> Self {
+            Self::dengan_skrip(
+                tmp,
+                "case \"$1\" in\n  ps) exit 0 ;;\n  container) case \"$3\" in app-a-production|app-a-staging) exit 0 ;; *) exit 1 ;; esac ;;\n  rm) exit 0 ;;\nesac\nexit 1\n",
+            )
+        }
+
         /// Docker tidak terpasang: binary yang ditunjuk tidak ada, jadi spawn gagal.
         fn tanpa_docker(tmp: &Path) -> Self {
             Self::pasang_bin(tmp.join("docker-tidak-ada"), tmp.join("docker.log"))
@@ -732,10 +789,12 @@ mod tests {
             .file_name()
             .to_string_lossy()
             .starts_with("registry.tsv.bak-")));
-        // Container dipanggil lewat argv, bukan shell, dan namanya tepat:
-        // inspect dulu (memastikan ada), baru rm -f.
+        // Container dipanggil lewat argv, bukan shell, dan setiap nama yang
+        // dipakai deploy ikut di-rm (stub "exit 0" = semua container ada).
         let log = std::fs::read_to_string(&_docker.log).unwrap();
-        assert_eq!(log, "container\ninspect\napp-a\nrm\n-f\napp-a\n");
+        assert!(log.contains("rm\n-f\napp-a\n"), "nama legacy: {log}");
+        assert!(log.contains("rm\n-f\napp-a-production\n"), "production: {log}");
+        assert!(log.contains("rm\n-f\napp-a-staging\n"), "staging: {log}");
         assert!(langkah.iter().any(|l| l.nama == "container" && l.berhasil));
     }
 

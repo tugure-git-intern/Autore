@@ -39,6 +39,23 @@ Tiga baris tambahan, semuanya bisa diperbaiki tanpa menebak:
 
 Semua baris hanya membaca; `doctor` tidak pernah mengubah port atau container.
 
+### Yang diperiksa `doctor` soal kebersihan
+
+Enam baris `Kebersihan:` melaporkan sampah yang menumpuk sendiri, lengkap dengan
+ukurannya: cadangan biner di `/usr/local/lib/autore-ci` (hanya tiga terbaru yang
+disimpan), aset rilis di `~/autore-aset` untuk versi selain yang terpasang, cache web
+lama (`.next-e2e`, `.next-lama`), folder sisa tes di `/tmp`, berkas `.bak` yang
+ter-track di git, dan image Docker dangling. Baris disk gagal di 90% terpakai, bukan
+selalu lulus.
+
+`autore doctor --bersihkan` menghapus hanya sampah yang masuk daftar putih, dan hanya
+kalau Anda yang minta: aset rilis versi lain, cache web lama, folder sisa tes di `/tmp`
+yang lebih tua dari sepuluh menit, cadangan biner di luar tiga terbaru, dan image
+dangling (`docker image prune -f`). Berkas milik root dicoba lewat `sudo -n` dan
+mencetak perintah manualnya kalau tidak bisa; berkas `.bak` yang ter-track hanya
+dilaporkan, karena menghapusnya butuh `git rm` lalu commit. Tidak ada yang dihapus
+otomatis, dan ledger, container, serta volume tidak pernah disentuh.
+
 ## Membuat & menyambungkan project
 
 ```bash

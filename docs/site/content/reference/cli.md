@@ -10,6 +10,7 @@ Binary: `autore`. Every subcommand has `--help`.
 | `autore update` | upgrade to the latest stable GitHub release |
 | `autore rilis` | publish a CLI release end to end: version, gates, build, upload, verify, install |
 | `autore hook` | install/remove the git pre-commit hook |
+| `autore doctor --bersihkan` | delete safe junk: old binary backups, old release assets, stale web cache, `/tmp` test leftovers, dangling Docker images |
 
 The pre-commit hook runs the binary that installed it: `AUTORE_BIN` when set, then
 a release build inside the repo, then the system install. A build left behind in
@@ -38,6 +39,23 @@ Three extra lines, all fixable without guessing:
 | `Port Nyata (Docker)` | a port recorded for app A is held by another container |
 
 These lines only read; `doctor` never changes a port or a container.
+
+### What `doctor` checks about cleanliness
+
+Six `Kebersihan:` lines report junk that piles up on its own, with the size shown:
+binary backups in `/usr/local/lib/autore-ci` (only the three newest are kept), release
+assets in `~/autore-aset` for versions other than the installed one, stale web caches
+(`.next-e2e`, `.next-lama`), leftover test folders in `/tmp`, `.bak` files tracked in
+git, and dangling Docker images. The disk line fails at 90% used instead of always
+passing.
+
+`autore doctor --bersihkan` deletes only the whitelisted junk, and only when you ask:
+release assets, stale web caches, `/tmp` test folders older than ten minutes, backup
+binaries beyond the three newest, and dangling images (`docker image prune -f`).
+Root-owned files fall back to `sudo -n` and print the manual command when that is not
+available; tracked `.bak` files are only reported, because removing them needs a
+`git rm` and a commit. Nothing is deleted automatically, and the ledger, containers
+and volumes are never touched.
 
 ## Creating & connecting projects
 

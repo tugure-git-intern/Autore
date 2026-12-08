@@ -771,7 +771,7 @@ fn commands_for(index: usize) -> Commands {
             },
         },
         8 => Commands::Update,
-        _ => Commands::Doctor,
+        _ => Commands::Doctor { bersihkan: false },
     }
 }
 
@@ -1138,7 +1138,12 @@ enum Commands {
 
     /// Periksa kesehatan sistem Runner, Docker, Java, dan Jenkins
     #[command(visible_alias = "doc")]
-    Doctor,
+    Doctor {
+        /// Bersihkan sampah aman saja: cadangan biner lama, aset rilis versi lain,
+        /// cache web lama, folder sisa tes di /tmp, image Docker dangling
+        #[arg(long)]
+        bersihkan: bool,
+    },
 
     /// Terbitkan rilis Autore: versi, tes, build, unggah, verifikasi, pasang
     Rilis,
@@ -2061,7 +2066,10 @@ fn execute_command(
             }
         },
 
-        Commands::Doctor => {
+        Commands::Doctor { bersihkan } => {
+            if bersihkan {
+                doctor::bersihkan_kebersihan();
+            }
             if doctor::print_doctor_report() {
                 0
             } else {
@@ -3240,8 +3248,8 @@ mod tests {
             }
         ));
         // 7 = Cek Kesehatan Sistem, lewat jalur default; index asing juga Doctor.
-        assert!(matches!(commands_for(7), Commands::Doctor));
-        assert!(matches!(commands_for(99), Commands::Doctor));
+        assert!(matches!(commands_for(7), Commands::Doctor { bersihkan: false }));
+        assert!(matches!(commands_for(99), Commands::Doctor { bersihkan: false }));
     }
 
     #[test]

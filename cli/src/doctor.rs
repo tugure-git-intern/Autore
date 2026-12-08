@@ -1,5 +1,17 @@
 use colored::Colorize;
+use std::fs;
+use std::path::{Path, PathBuf};
 use std::process::Command;
+
+// ===== Kebersihan: sampah yang menumpuk sendiri, bukan masalah fungsional =====
+const SIMPAN_CADANGAN: usize = 3;
+const AMBANG_TMP: usize = 100;
+const AMBANG_IMAGE: usize = 3;
+const AMBANG_DISK_PCT: u32 = 90;
+/// Sampah /tmp baru boleh dihapus setelah 10 menit: cukup tua untuk bukan milik
+/// tes yang sedang jalan, cukup muda supaya tidak menumpuk lama.
+const TMP_BASI_DETIK: u64 = 600;
+const DIR_CI: &str = "/usr/local/lib/autore-ci";
 
 pub struct CheckResult {
     pub name: &'static str,
@@ -62,6 +74,295 @@ fn check_container(name: &'static str, container: &str) -> CheckResult {
 
 /// Port di ledger harus tidak ganda, dan port kandidat (port + 100) tidak boleh
 /// dipakai app lain: keduanya membuat deploy gagal jauh di ujung pipeline.
+/// Satu sumber sampah: kondisi sekarang + cara membersihkannya.
+pub struct Sampah {
+    pub nama: &'static str,
+    pub ok: bool,
+    pub detail: String,
+    aksi: Vec<Aksi>,
+}
+
+enum Aksi {
+    /// Hapus berkas/direktori; kalau ditolak izin, ulangi dengan `sudo -n`.
+    Hapus(Vec<PathBuf>),
+    Jalankan(Vec<String>),
+    /// Tidak aman dijalankan dari sini (mis. mengubah git): cetak saja.
+    Perintah(String),
+}
+
+fn home_dir() -> PathBuf {
+    std::env::var("HOME").map(PathBuf::from).unwrap_or_else(|_| PathBuf::from("."))
+}
+
+fn ukuran(path: &Path) -> String {
+    let p = path.to_string_lossy().to_string();
+    run_cmd("du", &["-sh", &p])
+        .and_then(|s| s.split_whitespace().next().map(|v| v.to_string()))
+        .unwrap_or_else(|| "?".to_string())
+}
+
+/// Cadangan yang boleh dihapus: semua kecuali `simpan` terbaru.
+/// `daftar` harus sudah urut terbaru-dulu.
+fn cadangan_boleh_dihapus(daftar: &[String], simpan: usize) -> Vec<String> {
+    daftar.iter().skip(simpan).cloned().collect()
+}
+
+/// Direktori aset yang bukan versi terpasang (nama `v<versi>`).
+fn aset_lama(daftar: &[String], versi: &str) -> Vec<String> {
+    daftar.iter().filter(|d| d.trim_start_matches('v') != versi).cloned().collect()
+}
+
+/// Persen terpakai dari keluaran `df --output=pcent,avail` (" 72%  27G").
+fn persen_disk(baris: &str) -> Option<u32> {
+    baris.split_whitespace().next()?.trim_end_matches('%').parse().ok()
+}
+
+/// Versi biner yang benar-benar terpasang (`/usr/local/bin/autore`), fallback versi crate.
+fn versi_terpasang() -> String {
+    run_cmd("/usr/local/bin/autore", &["--version"])
+        .and_then(|s| s.split_whitespace().last().map(|v| v.to_string()))
+        .unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_string())
+}
+
+fn daftar_dir(dir: &Path) -> Vec<String> {
+    let Ok(isi) = fs::read_dir(dir) else { return Vec::new() };
+    isi.flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect()
+}
+
+/// Cadangan biner di DIR_CI, terbaru dulu.
+fn cadangan_ci() -> Vec<String> {
+    let dir = Path::new(DIR_CI);
+    let mut nama: Vec<String> = daftar_dir(dir)
+        .into_iter()
+        .filter(|n| n.starts_with("autore.bak-"))
+        .collect();
+    nama.sort_by_key(|n| fs::metadata(dir.join(n)).and_then(|m| m.modified()).ok());
+    nama.reverse();
+    nama
+}
+
+/// Folder sisa tes di /tmp (nama `autore-*`), beserta apakah sudah basi.
+fn sampah_tmp() -> Vec<(PathBuf, bool)> {
+    let mut out = Vec::new();
+    let batas = std::time::SystemTime::now() - std::time::Duration::from_secs(TMP_BASI_DETIK);
+    let Ok(isi) = fs::read_dir("/tmp") else { return out };
+    for e in isi.flatten() {
+        let nama = e.file_name().to_string_lossy().to_string();
+        if !nama.starts_with("autore-") || !e.path().is_dir() {
+            continue;
+        }
+        let basi = e
+            .metadata()
+            .and_then(|m| m.modified())
+            .map(|t| t < batas)
+            .unwrap_or(false);
+        out.push((e.path(), basi));
+    }
+    out
+}
+
+/// Sampah yang menumpuk sendiri. Semua baris di sini bisa dibersihkan lewat
+/// `autore doctor --bersihkan`; tidak ada yang dihapus otomatis.
+pub fn cek_kebersihan() -> Vec<Sampah> {
+    let mut out = Vec::new();
+
+    let bak = cadangan_ci();
+    let buang = cadangan_boleh_dihapus(&bak, SIMPAN_CADANGAN);
+    out.push(Sampah {
+        nama: "Kebersihan: Cadangan Biner",
+        ok: buang.is_empty(),
+        detail: format!(
+            "{} cadangan di {DIR_CI} ({})",
+            bak.len(),
+            if buang.is_empty() {
+                format!("simpan {SIMPAN_CADANGAN} terbaru: cukup")
+            } else {
+                format!("{} boleh dihapus", buang.len())
+            }
+        ),
+        aksi: vec![Aksi::Hapus(buang.iter().map(|n| Path::new(DIR_CI).join(n)).collect())],
+    });
+
+    let versi = versi_terpasang();
+    let dir_aset = home_dir().join("autore-aset");
+    let isi_aset: Vec<String> = daftar_dir(&dir_aset)
+        .into_iter()
+        .filter(|n| dir_aset.join(n).is_dir())
+        .collect();
+    let lama = aset_lama(&isi_aset, &versi);
+    out.push(Sampah {
+        nama: "Kebersihan: Aset Rilis Lama",
+        ok: lama.is_empty(),
+        detail: if lama.is_empty() {
+            format!("hanya v{versi} tersimpan")
+        } else {
+            format!("{} aset versi lain: {}", lama.len(), lama.join(", "))
+        },
+        aksi: vec![Aksi::Hapus(lama.iter().map(|d| dir_aset.join(d)).collect())],
+    });
+
+    let dash = std::env::current_dir()
+        .unwrap_or_else(|_| PathBuf::from("."))
+        .join("web/apps/dashboard");
+    let cache: Vec<PathBuf> = [".next-e2e", ".next-lama"]
+        .iter()
+        .map(|n| dash.join(*n))
+        .filter(|p| p.exists())
+        .collect();
+    out.push(Sampah {
+        nama: "Kebersihan: Cache Web Lama",
+        ok: cache.is_empty(),
+        detail: if cache.is_empty() {
+            "tidak ada .next-e2e / .next-lama".to_string()
+        } else {
+            cache
+                .iter()
+                .map(|p| format!("{} {}", p.file_name().unwrap_or_default().to_string_lossy(), ukuran(p)))
+                .collect::<Vec<_>>()
+                .join(", ")
+        },
+        aksi: vec![Aksi::Hapus(cache)],
+    });
+
+    let tmp = sampah_tmp();
+    let basi: Vec<PathBuf> = tmp.iter().filter(|(_, b)| *b).map(|(p, _)| p.clone()).collect();
+    out.push(Sampah {
+        nama: "Kebersihan: Sampah /tmp",
+        ok: tmp.len() <= AMBANG_TMP,
+        detail: format!("{} folder sisa tes di /tmp", tmp.len()),
+        aksi: vec![Aksi::Hapus(basi)],
+    });
+
+    let git_bak = run_cmd("sh", &["-c", "git ls-files '*.bak*' | wc -l"])
+        .and_then(|s| s.trim().parse::<usize>().ok());
+    out.push(match git_bak {
+        None => Sampah {
+            nama: "Kebersihan: Cadangan di Git",
+            ok: true,
+            detail: "bukan repo git di sini - dilewati".to_string(),
+            aksi: Vec::new(),
+        },
+        Some(0) => Sampah {
+            nama: "Kebersihan: Cadangan di Git",
+            ok: true,
+            detail: "tidak ada berkas .bak ter-track".to_string(),
+            aksi: Vec::new(),
+        },
+        Some(n) => Sampah {
+            nama: "Kebersihan: Cadangan di Git",
+            ok: false,
+            detail: format!("{n} berkas .bak ter-track - butuh `git rm` lalu commit"),
+            aksi: vec![Aksi::Perintah(
+                "git rm <berkas.bak> lalu commit (chore: buang salinan .bak)".to_string(),
+            )],
+        },
+    });
+
+    let img = run_cmd("sh", &["-c", "docker images -f dangling=true -q | wc -l"])
+        .and_then(|s| s.trim().parse::<usize>().ok());
+    out.push(match img {
+        None => Sampah {
+            nama: "Kebersihan: Image Docker",
+            ok: true,
+            detail: "docker tidak terbaca - dilewati".to_string(),
+            aksi: Vec::new(),
+        },
+        Some(n) => Sampah {
+            nama: "Kebersihan: Image Docker",
+            ok: n <= AMBANG_IMAGE,
+            detail: format!("{n} image dangling (lapisan tak terpakai)"),
+            aksi: if n == 0 {
+                Vec::new()
+            } else {
+                vec![Aksi::Jalankan(vec![
+                    "docker".to_string(),
+                    "image".to_string(),
+                    "prune".to_string(),
+                    "-f".to_string(),
+                ])]
+            },
+        },
+    });
+
+    out
+}
+
+fn hapus(path: &Path) -> Result<(), String> {
+    let hasil = if path.is_dir() {
+        fs::remove_dir_all(path)
+    } else {
+        fs::remove_file(path)
+    };
+    if hasil.is_ok() {
+        return Ok(());
+    }
+    let p = path.to_string_lossy().to_string();
+    let out = Command::new("sudo")
+        .args(["-n", "rm", "-rf", p.as_str()])
+        .output()
+        .map_err(|e| e.to_string())?;
+    if out.status.success() {
+        Ok(())
+    } else {
+        Err(format!("gagal hapus {p} - jalankan manual: sudo rm -rf {p}"))
+    }
+}
+
+/// Bersihkan sampah aman (daftar putih di atas). Kembalikan jumlah aksi yang berhasil.
+pub fn bersihkan_kebersihan() -> usize {
+    println!(
+        "\n{}",
+        "=== AUTORE DOCTOR - Membersihkan Sampah Aman ===".bold().cyan()
+    );
+    let mut berhasil = 0usize;
+    let mut manual: Vec<String> = Vec::new();
+    for s in cek_kebersihan() {
+        if s.ok {
+            continue;
+        }
+        for aksi in &s.aksi {
+            match aksi {
+                Aksi::Hapus(paths) => {
+                    for p in paths {
+                        match hapus(p) {
+                            Ok(()) => {
+                                println!("  {} {}: {}", "•".green(), s.nama, p.display());
+                                berhasil += 1;
+                            }
+                            Err(e) => println!("  {} {e}", "✘".red().bold()),
+                        }
+                    }
+                }
+                Aksi::Jalankan(argv) => {
+                    if let Some((prog, args)) = argv.split_first() {
+                        match Command::new(prog).args(args).output() {
+                            Ok(o) if o.status.success() => {
+                                println!("  {} {}: {}", "•".green(), s.nama, argv.join(" "));
+                                berhasil += 1;
+                            }
+                            Ok(o) => println!(
+                                "  {} {} gagal: {}",
+                                "✘".red().bold(),
+                                s.nama,
+                                String::from_utf8_lossy(&o.stderr).trim()
+                            ),
+                            Err(e) => println!("  {} {e}", "✘".red().bold()),
+                        }
+                    }
+                }
+                Aksi::Perintah(t) => manual.push(format!("  -> {}: {t}", s.nama)),
+            }
+        }
+    }
+    if berhasil == 0 {
+        println!("  (tidak ada sampah yang bisa dibersihkan otomatis)");
+    }
+    for baris in manual {
+        println!("{baris}");
+    }
+    berhasil
+}
+
 fn cek_port_ledger() -> CheckResult {
     let ws = crate::workspace::workspace_dir();
     let doc = match crate::port::baca_ledger(&ws.join("environments.json")) {
@@ -206,6 +507,12 @@ pub fn collect_checks() -> Vec<CheckResult> {
         cek_port_jenkinsfile(),
         cek_port_nyata(),
     ];
+    results.extend(cek_kebersihan().into_iter().map(|s| CheckResult {
+        name: s.nama,
+        ok: s.ok,
+        detail: s.detail,
+    }));
+
 
     let agent_active = run_cmd("systemctl", &["is-active", "jenkins-agent"])
         .map(|v| v == "active")
@@ -253,11 +560,18 @@ pub fn collect_checks() -> Vec<CheckResult> {
                 .map(|s| s.trim().to_string())
         });
     results.push(match disk_avail {
-        Some(avail) => CheckResult {
-            name: "Disk Storage (/)",
-            ok: true,
-            detail: format!("Terpakai / Sisa: {avail}"),
-        },
+        Some(avail) => {
+            let persen = persen_disk(&avail).unwrap_or(0);
+            CheckResult {
+                name: "Disk Storage (/)",
+                ok: persen < AMBANG_DISK_PCT,
+                detail: if persen < AMBANG_DISK_PCT {
+                    format!("Terpakai / Sisa: {avail}")
+                } else {
+                    format!("Terpakai / Sisa: {avail} - jalankan `autore doctor --bersihkan`")
+                },
+            }
+        }
         None => CheckResult {
             name: "Disk Storage (/)",
             ok: false,
@@ -324,5 +638,48 @@ mod tests {
         assert!(names.contains(&"Port Ledger"));
         assert!(names.contains(&"Port vs Jenkinsfile"));
         assert!(names.contains(&"Port Nyata (Docker)"));
+    }
+
+    /// Baris kebersihan harus ikut dilaporkan (bukan hanya sebagian).
+    #[test]
+    fn doctor_memeriksa_kebersihan() {
+        let names: Vec<&str> = collect_checks().into_iter().map(|c| c.name).collect();
+        for baris in [
+            "Kebersihan: Cadangan Biner",
+            "Kebersihan: Aset Rilis Lama",
+            "Kebersihan: Cache Web Lama",
+            "Kebersihan: Sampah /tmp",
+            "Kebersihan: Cadangan di Git",
+            "Kebersihan: Image Docker",
+        ] {
+            assert!(names.contains(&baris), "baris hilang: {baris}");
+        }
+    }
+
+    #[test]
+    fn cadangan_sisakan_tiga_terbaru() {
+        let daftar: Vec<String> = ["e", "d", "c", "b", "a"].iter().map(|s| s.to_string()).collect();
+        assert_eq!(cadangan_boleh_dihapus(&daftar, 3), vec!["b".to_string(), "a".to_string()]);
+        assert!(cadangan_boleh_dihapus(&daftar[..2], 3).is_empty());
+    }
+
+    #[test]
+    fn aset_lama_abaikan_versi_terpasang() {
+        let daftar: Vec<String> = ["v0.6.55", "v0.6.54", "v0.6.53"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        assert_eq!(
+            aset_lama(&daftar, "0.6.55"),
+            vec!["v0.6.54".to_string(), "v0.6.53".to_string()]
+        );
+        assert!(aset_lama(&["v0.6.55".to_string()], "0.6.55").is_empty());
+    }
+
+    #[test]
+    fn persen_disk_ambil_angka_pertama() {
+        assert_eq!(persen_disk(" 72%   27G"), Some(72));
+        assert_eq!(persen_disk("100%  0"), Some(100));
+        assert_eq!(persen_disk("bukan angka"), None);
     }
 }

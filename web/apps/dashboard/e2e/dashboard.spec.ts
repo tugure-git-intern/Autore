@@ -470,6 +470,32 @@ test.describe("kartu Kesehatan Repo", () => {
     expect(judul.x + judul.width).toBeLessThanOrEqual(1280);
   });
 
+  test("ikon kelima kartu sejajar dengan baris pertama judulnya", async ({ page }) => {
+    await paksaStatus(page, { score_percent: 100, total_repos: 3, gold: 3, silver: 0, bronze: 0 });
+    await page.goto("/");
+
+    const kartu = page.locator('section[aria-label="Statistik"] > section');
+    await expect(kartu).toHaveCount(5);
+    const baris = await kartu.evaluateAll((ss) =>
+      ss.map((s) => {
+        const kotak = s.getBoundingClientRect();
+        const judul = s.querySelector("p")!.getBoundingClientRect();
+        const ikon = s.querySelector("svg")!.getBoundingClientRect();
+        return {
+          judulAtas: +(judul.top - kotak.top).toFixed(1),
+          ikonAtas: +(ikon.top - kotak.top).toFixed(1),
+          dalamKartu: ikon.left >= kotak.left && judul.left > ikon.right,
+        };
+      }),
+    );
+
+    for (const b of baris) {
+      // Ikon duduk di baris pertama judul, bukan tergantung di tengah bidang.
+      expect(Math.abs(b.ikonAtas - b.judulAtas)).toBeLessThanOrEqual(3);
+      expect(b.dalamKartu).toBe(true);
+    }
+  });
+
   test("ikon ShieldCheck, dan nol repo tampil 0% bukan NaN", async ({ page }) => {
     await paksaStatus(page, { score_percent: 0, total_repos: 0, gold: 0, silver: 0, bronze: 0 });
     await page.goto("/");

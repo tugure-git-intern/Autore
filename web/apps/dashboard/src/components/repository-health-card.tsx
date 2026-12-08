@@ -16,10 +16,7 @@ export function RepositoryHealthCard({ health }: { health: RepositoryHealth }) {
   return (
     <section className="flex h-full flex-col rounded-lg border border-gray-200 bg-white p-5 dark:border-[#50638b] dark:bg-[#353b43]">
       <div className="flex min-h-10 items-start gap-2.5">
-        <span
-          aria-hidden="true"
-          className="inline-flex h-8 w-8 shrink-0 items-center justify-center text-amber-600 dark:text-amber-300"
-        >
+        <span aria-hidden="true" className="mt-0.5 inline-flex shrink-0 text-amber-600 dark:text-amber-300">
           <ShieldCheck className="h-4 w-4" aria-hidden="true" />
         </span>
         <p className="text-sm text-muted dark:text-[#DDE0E5]">{t("beranda.kesehatanRepo")}</p>

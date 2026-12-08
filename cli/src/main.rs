@@ -1,6 +1,7 @@
 mod active;
 mod admin;
 mod connect;
+mod console;
 mod dev;
 mod doctor;
 mod external;
@@ -1171,6 +1172,28 @@ enum Commands {
         lines: usize,
     },
 
+    /// Konsol baca-saja: log build Jenkins, container aplikasi, layanan, sistem
+    Console {
+        /// Sumber: build:<app> | app:<app> | layanan:<unit> | sistem
+        sumber: String,
+
+        /// Nomor build Jenkins (bawaan: build terakhir)
+        #[arg(long)]
+        build: Option<u64>,
+
+        /// Ikuti tambahan log sampai dihentikan (Ctrl+C)
+        #[arg(long)]
+        follow: bool,
+
+        /// Jumlah baris terakhir yang ditampilkan
+        #[arg(long, default_value_t = 200)]
+        lines: usize,
+
+        /// Keluarkan satu potongan JSON (dipakai dashboard)
+        #[arg(long)]
+        json: bool,
+    },
+
     /// Kelola event release staging (fakta mentah, bukan status turunan)
     Release {
         #[command(subcommand)]
@@ -1561,6 +1584,13 @@ fn execute_command(
             follow: !no_follow,
             lines,
         }),
+        Commands::Console {
+            sumber,
+            build,
+            follow,
+            lines,
+            json,
+        } => console::jalankan(&sumber, build, follow, lines, json),
         Commands::Init {
             app_name,
             stack,
@@ -3248,8 +3278,14 @@ mod tests {
             }
         ));
         // 7 = Cek Kesehatan Sistem, lewat jalur default; index asing juga Doctor.
-        assert!(matches!(commands_for(7), Commands::Doctor { bersihkan: false }));
-        assert!(matches!(commands_for(99), Commands::Doctor { bersihkan: false }));
+        assert!(matches!(
+            commands_for(7),
+            Commands::Doctor { bersihkan: false }
+        ));
+        assert!(matches!(
+            commands_for(99),
+            Commands::Doctor { bersihkan: false }
+        ));
     }
 
     #[test]

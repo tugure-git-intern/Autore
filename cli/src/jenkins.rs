@@ -616,6 +616,31 @@ pub(crate) fn curl_with_stdin_config(
     }
 }
 
+/// Pisahkan keluaran curl yang memakai `-D -`: header dulu, satu baris kosong,
+/// lalu body. Dipakai `console` untuk membaca `X-Text-Size`/`X-More-Data`.
+pub(crate) fn pisah_header_body(gabung: &str) -> (String, String) {
+    match gabung.split_once("\r\n\r\n") {
+        Some((h, b)) => (h.to_string(), b.to_string()),
+        None => match gabung.split_once("\n\n") {
+            Some((h, b)) => (h.to_string(), b.to_string()),
+            None => (String::new(), gabung.to_string()),
+        },
+    }
+}
+
+/// Seperti `curl_with_stdin_config`, tapi menyisipkan `-D -` supaya header HTTP
+/// ikut terbaca. Mengembalikan (kode, header, body).
+pub(crate) fn curl_dengan_header(
+    args: &[&str],
+    config_stdin: &str,
+) -> Result<(u16, String, String), String> {
+    let mut args_dengan_header: Vec<&str> = vec!["-D", "-"];
+    args_dengan_header.extend_from_slice(args);
+    let (kode, gabung) = curl_with_stdin_config(&args_dengan_header, config_stdin)?;
+    let (header, body) = pisah_header_body(&gabung);
+    Ok((kode, header, body))
+}
+
 /// Daftarkan job pipeline aplikasi. Bila `picu` benar, build pertama langsung
 /// dijalankan. Jalur quick-start memakai `picu = false`: aplikasi yang baru
 /// dibuat belum punya kode developer, jadi tidak boleh menghasilkan rilis yang

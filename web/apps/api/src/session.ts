@@ -26,6 +26,14 @@ if (!globalThis.crypto) {
 export type Identitas = { login: string; nama: string; email: string };
 
 /**
+ * Variabel context API. `peran` disimpan oleh `requireSession` supaya rute yang
+ * butuh wewenang lebih halus (mis. konsol: admin semua sumber, role lain hanya
+ * build/app) memakai role yang SAMA dengan gerbangnya, bukan menghitung ulang
+ * dari sumber lain.
+ */
+export type SesiVars = { sesi: Identitas; peran: Role };
+
+/**
  * Satu-satunya tempat di sisi API yang menyentuh `@auth/core/jwt`. Cookie-nya
  * sama persis dengan yang ditulis dashboard: JWE yang dienkripsi `AUTH_SECRET`
  * dengan `salt` = nama cookie. Jadi tidak ada session store bersama dan tidak
@@ -137,7 +145,7 @@ export type AuthApi = {
 export function requireSession(
   options: AuthApi = {},
   minimum: Role = "dev",
-): MiddlewareHandler<{ Variables: { sesi: Identitas } }> {
+): MiddlewareHandler<{ Variables: SesiVars }> {
   return async (c, next) => {
     const secret = options.secret ?? process.env.AUTH_SECRET ?? process.env.NEXTAUTH_SECRET ?? "";
     if (!secret) {
@@ -165,6 +173,7 @@ export function requireSession(
     }
 
     c.set("sesi", sesi);
+    c.set("peran", role);
     await next();
   };
 }

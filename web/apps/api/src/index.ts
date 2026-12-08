@@ -12,7 +12,7 @@ import { bacaBodyQuickStart, type HasilBaca } from "./quick-start";
 import { bacaBodyConnect, type HasilBacaConnect } from "./connect";
 import { bacaBodyHapusApp, type HasilBacaHapus } from "./hapus-app";
 import { hatchSbom } from "./sbom";
-import { bacaAllowlist, requireSession, type AuthApi, type Identitas } from "./session";
+import { bacaAllowlist, requireSession, type AuthApi, type SesiVars } from "./session";
 import { bacaAudit, type BarisAuditLengkap } from "./audit";
 import { loadReleases, type ReleaseLoader } from "./releases";
 import { hatchApprovals, type ApprovalHandler, type HasilKeputusan } from "./release-approval";
@@ -216,7 +216,7 @@ export function createApp(
   settings: UsersHandler = hatchSettings(),
   konsol: ConsoleLoader = configuredConsole(),
 ) {
-  const app = new Hono<{ Variables: { sesi: Identitas } }>();
+  const app = new Hono<{ Variables: SesiVars }>();
   const limiterConsole = rateLimit({ limit: BATAS_CONSOLE, windowMs: 60_000, now: clock });
 
 
@@ -405,18 +405,21 @@ export function createApp(
   });
 
   // Konsol memuat keluaran mentah proses di server: log build, log container,
-  // log journal. Gerbangnya admin (pola Pengaturan), dan hanya GET — tidak ada
-  // tombol aksi, tidak ada perintah bebas. Limiter-nya sendiri karena halaman
-  // melakukan polling 2 detik, jauh di atas kuota 10/menit milik aksi.
-  app.use("/api/console", requireSession(auth, "admin"));
+  // log journal. Terbuka untuk dev, tapi batas sumbernya ditegakkan di konsol
+  // (admin semua, role lain hanya build/app), dan hanya GET — tidak ada tombol
+  // aksi, tidak ada perintah bebas. Limiter-nya sendiri karena halaman melakukan
+  // polling 2 detik, jauh di atas kuota 10/menit milik aksi.
+  app.use("/api/console", requireSession(auth));
   app.use("/api/console", limiterConsole);
 
   app.get("/api/console", async (c) => {
     c.header("Cache-Control", "no-store");
+    // Peran datang dari gerbang sesi (dihitung dari allowlist saat ini).
     const hasil = await konsol.ambil(
       c.req.query("sumber") ?? "",
       bacaBilangan(c.req.query("mulai"), 0),
       bacaBilangan(c.req.query("baris"), BARIS_BAWAAN),
+      c.get("peran"),
     );
     return hasil.ok ? c.json(hasil.data, 200) : c.json({ error: hasil.error }, hasil.status);
   });

@@ -1,12 +1,6 @@
-import { isConsolePayload, type ConsoleResult } from "@autore/contracts";
+import { isConsolePayload, sumberDiizinkan, SUMBER_KONSOL, type ConsoleResult, type Role } from "@autore/contracts";
 import type { SpawnAction, SpawnResult } from "./actions";
 
-/**
- * Sumber yang boleh diminta halaman. Bentuknya sama dengan yang diterima CLI:
- * nama app/unit harus `[A-Za-z0-9._-]`, jadi tidak ada jalan menuju perintah
- * bebas — API menolak sebelum proses apa pun dijalankan.
- */
-const SUMBER = /^(?:(?:build|app|layanan):[A-Za-z0-9._-]{1,64}|sistem)$/;
 const MAX_OUTPUT = 200_000;
 const TIMEOUT = 25_000;
 /** Cukup untuk membaca ekor log tanpa menarik seluruh build. */
@@ -19,19 +13,21 @@ export type ConsoleLoader = {
     sumber: string,
     mulai: number,
     baris: number,
+    peran: Role | null,
   ) => Promise<ConsoleResult>;
 };
 
 const gagal = (
-  status: 400 | 404 | 422 | 503 | 504,
+  status: 400 | 403 | 404 | 422 | 503 | 504,
   error: string,
 ): ConsoleResult => ({ ok: false, status, error });
 
 /**
- * Konsol baca-saja: cangkang tipis di atas `autore console --json`. Keputusan
- * "sumber apa yang boleh dibaca" milik CLI; API hanya menjaga bentuknya dan
- * meneruskan. Tidak ada tombol aksi di sini, jadi tidak ada penjagaan `busy`,
- * dan tidak ada jejak audit: konsol tidak mengubah apa pun.
+ * Konsol baca-saja: cangkang tipis di atas `autore console --json`. Bentuk sumber
+ * yang sah milik CLI (`SUMBER_KONSOL`); yang diputuskan di sini hanya siapa boleh
+ * membacanya: admin semua sumber, role lain log aplikasinya sendiri. Tidak ada
+ * tombol aksi di sini, jadi tidak ada penjagaan `busy`, dan tidak ada jejak audit:
+ * konsol tidak mengubah apa pun.
  */
 export function hatchConsole(deps: {
   workspace: string;
@@ -44,13 +40,17 @@ export function hatchConsole(deps: {
     sumber: string,
     mulai: number,
     baris: number,
+    peran: Role | null,
   ): Promise<ConsoleResult> {
     if (!deps.workspace) {
       return gagal(503, "AUTORE_WORKSPACE belum diset di unit API");
     }
     const nama = (sumber ?? "").trim();
-    if (!SUMBER.test(nama)) {
+    if (!SUMBER_KONSOL.test(nama)) {
       return gagal(400, `sumber tidak sah: ${JSON.stringify(nama)}`);
+    }
+    if (!sumberDiizinkan(peran, nama)) {
+      return gagal(403, `sumber ${nama} hanya untuk admin; role Anda ${peran ?? "tidak terdaftar"}.`);
     }
     const jumlah = Number.isSafeInteger(baris) && baris > 0 ? Math.min(baris, BARIS_MAKS) : BARIS_BAWAAN;
     const dari = Number.isSafeInteger(mulai) && mulai > 0 ? mulai : 0;

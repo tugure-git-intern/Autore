@@ -75,10 +75,28 @@ const argsDari = (spawn: ReturnType<typeof vi.fn>): string[] =>
   (spawn.mock.calls[0] as unknown as [string, string[]])[1];
 
 describe("GET /api/console", () => {
-  it("menolak sesi berperan dev dengan 403 tanpa menjalankan CLI", async () => {
+  it("menerima dev pada sumber build dan meneruskannya ke CLI", async () => {
     const { app, spawn } = await appConsole("dev");
 
     const res = await get(app, "/api/console?sumber=build:tes-web");
+
+    expect(res.status).toBe(200);
+    expect(argsDari(spawn)).toEqual(["console", "build:tes-web", "--json", "--lines", "200"]);
+  });
+
+  it("menolak dev pada sumber sistem dengan 403 tanpa menjalankan CLI", async () => {
+    const { app, spawn } = await appConsole("dev");
+
+    const res = await get(app, "/api/console?sumber=sistem");
+
+    expect(res.status).toBe(403);
+    expect(spawn).not.toHaveBeenCalled();
+  });
+
+  it("menolak dev pada sumber layanan dengan 403 tanpa menjalankan CLI", async () => {
+    const { app, spawn } = await appConsole("dev");
+
+    const res = await get(app, "/api/console?sumber=layanan:autore-jenkins");
 
     expect(res.status).toBe(403);
     expect(spawn).not.toHaveBeenCalled();
@@ -225,8 +243,8 @@ describe("hatchConsole", () => {
     const spawn = vi.fn(async () => lolos());
     const k = hatchConsole({ workspace: ws(), spawn, bin: "autore" });
 
-    await k.ambil("sistem", 0, Number.NaN);
-    await k.ambil("sistem", -5, 10_000);
+    await k.ambil("sistem", 0, Number.NaN, "admin");
+    await k.ambil("sistem", -5, 10_000, "admin");
 
     const panggilan = spawn.mock.calls as unknown as [string, string[]][];
     expect(panggilan[0][1]).toEqual(["console", "sistem", "--json", "--lines", "200"]);

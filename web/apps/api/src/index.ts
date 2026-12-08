@@ -417,7 +417,6 @@ export function createApp(
       c.req.query("sumber") ?? "",
       bacaBilangan(c.req.query("mulai"), 0),
       bacaBilangan(c.req.query("baris"), BARIS_BAWAAN),
-      c.get("sesi"),
     );
     return hasil.ok ? c.json(hasil.data, 200) : c.json({ error: hasil.error }, hasil.status);
   });

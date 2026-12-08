@@ -3,9 +3,12 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { encode } from "@auth/core/jwt";
-import { describe, expect, it, vi, type MockedFunction } from "vitest";
+import { describe, expect, it, vi, type Mock, type MockedFunction } from "vitest";
 import { hatchConsole } from "./console";
 import type { SpawnAction, SpawnResult } from "./actions";
+
+// Konsol baca-saja: tidak boleh menyentuh pencatat audit sama sekali.
+vi.mock("./audit", () => ({ catatAudit: vi.fn(), bacaAudit: vi.fn(async () => []) }));
 
 /**
  * Gerbang konsol diuji lewat cookie JWE asli supaya middleware auth yang sama
@@ -32,7 +35,7 @@ const PAYLOAD = {
 const lolos = (): SpawnResult => ({ exitCode: 0, stdout: JSON.stringify(PAYLOAD), stderr: "" });
 const ws = (): string => "/tmp/autore-console-tes";
 
-/** Aplikasi uji: spawn dan audit selalu palsu, tidak ada proses nyata dijalankan. */
+/** Aplikasi uji: spawn selalu palsu, tidak ada proses nyata dijalankan. */
 async function appConsole(
   peran: "admin" | "dev",
   opsi: { siapkan?: (spawn: MockedFunction<SpawnAction>) => void; workspace?: string } = {},
@@ -40,9 +43,8 @@ async function appConsole(
   const { createApp } = await import("./index");
   const dir = opsi.workspace ?? (await mkdtemp(join(tmpdir(), "autore-console-")));
   const spawn: MockedFunction<SpawnAction> = vi.fn(async () => lolos());
-  const audit = vi.fn();
   opsi.siapkan?.(spawn);
-  const konsol = hatchConsole({ workspace: dir, spawn, bin: "autore", audit });
+  const konsol = hatchConsole({ workspace: dir, spawn, bin: "autore" });
   // Param sesudah `settings` hanya diisi ini; sisanya pakai default produksi.
   const app = createApp(
     undefined,
@@ -61,7 +63,7 @@ async function appConsole(
     undefined,
     konsol,
   );
-  return { app, spawn, audit };
+  return { app, spawn };
 }
 
 const get = async (
@@ -185,22 +187,15 @@ describe("GET /api/console", () => {
     expect(res.status).toBe(504);
   });
 
-  it("mencatat audit sekali saat konsol dibuka, bukan tiap poll lanjutan", async () => {
-    const { app, audit } = await appConsole("admin");
+  it("tidak menulis jejak audit, walau dibuka lalu di-poll", async () => {
+    const audit = (await import("./audit")).catatAudit as unknown as Mock;
+    const { app } = await appConsole("admin");
 
     await get(app, "/api/console?sumber=build:tes-web");
     await get(app, "/api/console?sumber=build:tes-web&mulai=91412");
     await get(app, "/api/console?sumber=build:tes-web&mulai=95000");
 
-    expect(audit).toHaveBeenCalledTimes(1);
-    expect(audit).toHaveBeenCalledWith(
-      expect.objectContaining({
-        login: "alif",
-        action: "console",
-        target: "build:tes-web",
-        exit: 0,
-      }),
-    );
+    expect(audit).not.toHaveBeenCalled();
   });
 
   it("melayani polling 2 detik tanpa kena rate limit aksi 10/menit", async () => {
@@ -228,7 +223,7 @@ describe("GET /api/console", () => {
 describe("hatchConsole", () => {
   it("memakai bawaan saat `baris` tidak masuk akal, bukan meneruskan angka aneh", async () => {
     const spawn = vi.fn(async () => lolos());
-    const k = hatchConsole({ workspace: ws(), spawn, bin: "autore", audit: vi.fn() });
+    const k = hatchConsole({ workspace: ws(), spawn, bin: "autore" });
 
     await k.ambil("sistem", 0, Number.NaN);
     await k.ambil("sistem", -5, 10_000);

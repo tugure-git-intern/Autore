@@ -1,7 +1,5 @@
 import { isConsolePayload, type ConsoleResult } from "@autore/contracts";
 import type { SpawnAction, SpawnResult } from "./actions";
-import { catatAudit, type PencatatAudit } from "./audit";
-import type { Identitas } from "./session";
 
 /**
  * Sumber yang boleh diminta halaman. Bentuknya sama dengan yang diterima CLI:
@@ -21,7 +19,6 @@ export type ConsoleLoader = {
     sumber: string,
     mulai: number,
     baris: number,
-    identitas?: Identitas,
   ) => Promise<ConsoleResult>;
 };
 
@@ -33,22 +30,20 @@ const gagal = (
 /**
  * Konsol baca-saja: cangkang tipis di atas `autore console --json`. Keputusan
  * "sumber apa yang boleh dibaca" milik CLI; API hanya menjaga bentuknya dan
- * meneruskan. Tidak ada tombol aksi di sini, jadi tidak ada penjagaan `busy`.
+ * meneruskan. Tidak ada tombol aksi di sini, jadi tidak ada penjagaan `busy`,
+ * dan tidak ada jejak audit: konsol tidak mengubah apa pun.
  */
 export function hatchConsole(deps: {
   workspace: string;
   spawn: SpawnAction;
   bin?: string;
-  audit?: PencatatAudit;
 }) {
   const bin = deps.bin ?? (process.env.AUTORE_BIN || "autore");
-  const audit = deps.audit ?? catatAudit;
 
   async function ambil(
     sumber: string,
     mulai: number,
     baris: number,
-    identitas?: Identitas,
   ): Promise<ConsoleResult> {
     if (!deps.workspace) {
       return gagal(503, "AUTORE_WORKSPACE belum diset di unit API");
@@ -103,18 +98,6 @@ export function hatchConsole(deps: {
     }
     if (!isConsolePayload(data)) {
       return gagal(422, "keluaran autore console tidak sesuai kontrak /api/console");
-    }
-
-    // Satu baris audit per pembukaan konsol. Poll lanjutan (`mulai` > 0) tidak
-    // dicatat: kalau tidak, satu halaman terbuka akan membanjiri jejak audit.
-    if (dari === 0 && identitas) {
-      await audit({
-        login: identitas.login,
-        email: identitas.email,
-        action: "console",
-        target: nama,
-        exit: 0,
-      });
     }
     return { ok: true, status: 200, data };
   }

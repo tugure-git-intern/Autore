@@ -270,7 +270,6 @@ const ID = {
   "konsol.sistem": "Sistem (journalctl)",
   "konsol.jeda": "Jeda",
   "konsol.lanjutkan": "Lanjutkan",
-  "konsol.muatUlang": "Muat Ulang",
   "konsol.kosong": "Belum ada keluaran.",
   "konsol.gagalJudul": "Gagal memuat konsol",
   "konsol.gagalUmum": "Terjadi kesalahan saat memuat log. Ikutan dihentikan.",
@@ -310,7 +309,6 @@ const ID = {
 
   "setelan.judul": "Pengaturan — Pengguna & Role",
   "setelan.deskripsi": "Siapa yang boleh masuk dashboard dan perannya. Minimal satu admin harus tersisa.",
-  "setelan.muatUlang": "Muat Ulang",
   "setelan.ditolakJudul": "Akses ditolak",
   "setelan.ditolakIsi": "Halaman Pengguna & Role hanya untuk admin. Role akun ini bukan admin.",
   "setelan.envIsi": "Daftar pengguna sedang diatur lewat",
@@ -742,7 +740,6 @@ const EN: Record<KunciTerjemah, string> = {
   "konsol.sistem": "System (journalctl)",
   "konsol.jeda": "Pause",
   "konsol.lanjutkan": "Resume",
-  "konsol.muatUlang": "Reload",
   "konsol.kosong": "No output yet.",
   "konsol.gagalJudul": "Failed to load console",
   "konsol.gagalUmum": "Something went wrong while loading the log. Following stopped.",
@@ -782,7 +779,6 @@ const EN: Record<KunciTerjemah, string> = {
 
   "setelan.judul": "Settings — Users & Roles",
   "setelan.deskripsi": "Who may sign in to the dashboard and their role. At least one admin must remain.",
-  "setelan.muatUlang": "Reload",
   "setelan.ditolakJudul": "Access denied",
   "setelan.ditolakIsi": "The Users & Roles page is for admins only. This account's role is not admin.",
   "setelan.envIsi": "The user list is being managed through",

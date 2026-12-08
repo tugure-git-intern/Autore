@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertCircle, Pause, Play, RefreshCw, ShieldCheck, Terminal } from "lucide-react";
+import { AlertCircle, Pause, Play, ShieldCheck, Terminal } from "lucide-react";
 import type { ConsoleBaris } from "@autore/contracts";
 import { useCurrentUser, useSinkronHalaman, useStatus } from "@/components/app-shell";
 import { useBahasa } from "@/components/bahasa-provider";
@@ -129,14 +129,6 @@ export default function ConsolePage() {
             >
               {jalan ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
               {jalan ? t("konsol.jeda") : t("konsol.lanjutkan")}
-            </button>
-            <button
-              type="button"
-              onClick={muatUlang}
-              className="inline-flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3.5 py-2 text-xs font-medium text-gray-700 shadow-sm hover:bg-gray-50 dark:border-[var(--color-line)] dark:bg-[var(--bg-sidebar)] dark:text-[var(--color-ink)] dark:hover:bg-[var(--bg-canvas)]"
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              {t("konsol.muatUlang")}
             </button>
           </div>
         }

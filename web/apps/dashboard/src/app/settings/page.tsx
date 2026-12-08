@@ -1,10 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { RefreshCw, Settings, ShieldCheck } from "lucide-react";
+import { Settings, ShieldCheck } from "lucide-react";
 import { PERAN_UI, parseRole, type Role, type UsersPayload } from "@autore/contracts";
 import { useBahasa } from "@/components/bahasa-provider";
 import { PageTabHeader } from "@/components/ui/page-tab-header";
+import { useSinkronHalaman } from "@/components/app-shell";
 import { useKirimToast } from "@/components/toast";
 import { GalatPengaturan, fetchUsers, simpanUsers } from "@/lib/settings-client";
 
@@ -31,17 +32,16 @@ export default function SettingsPage() {
   const [loginBaru, setLoginBaru] = useState("");
   const [roleBaru, setRoleBaru] = useState<Role>("dev");
   const [menyimpan, setMenyimpan] = useState(false);
-  const [memuat, setMemuat] = useState(true);
   // Pesan server apa adanya; cadangan diterjemahkan saat render.
   const [galat, setGalat] = useState<{ pesan: string } | null>(null);
   const [ditolak, setDitolak] = useState(false);
   const sinyalRef = useRef<AbortController | null>(null);
 
-  const muat = useCallback(async () => {
+  /** `true` kalau daftar terbaru berhasil dipasang — dipakai penarik Sync topbar. */
+  const muat = useCallback(async (): Promise<boolean> => {
     sinyalRef.current?.abort();
     const sinyal = new AbortController();
     sinyalRef.current = sinyal;
-    setMemuat(true);
     setGalat(null);
     try {
       const payload = await fetchUsers(sinyal.signal);
@@ -50,12 +50,12 @@ export default function SettingsPage() {
       setRevisi(payload.revisi);
       setSumber(payload.sumber);
       setDitolak(false);
+      return true;
     } catch (err) {
-      if (sinyal.signal.aborted) return;
+      if (sinyal.signal.aborted) return false;
       if (err instanceof GalatPengaturan && err.status === 403) setDitolak(true);
       setGalat({ pesan: err instanceof Error ? err.message : "" });
-    } finally {
-      if (!sinyal.signal.aborted) setMemuat(false);
+      return false;
     }
   }, []);
 
@@ -68,6 +68,17 @@ export default function SettingsPage() {
     () => JSON.stringify(keBaris(awal?.users ?? [])) !== JSON.stringify(baris),
     [awal, baris],
   );
+
+  /**
+   * Penarik untuk Sync topbar. Suntingan yang belum disimpan tidak boleh hilang
+   * karena satu klik Sync, jadi muat ulang dilewati selama ada perubahan —
+   * halaman ini tidak punya mode "paksa".
+   */
+  const sinkron = useCallback(async (): Promise<boolean> => {
+    if (kotor) return true;
+    return muat();
+  }, [kotor, muat]);
+  useSinkronHalaman(sinkron);
 
   const ubahRole = (login: string, nilai: string) => {
     const role = parseRole(nilai);
@@ -128,17 +139,6 @@ export default function SettingsPage() {
         title={t("setelan.judul")}
         description={t("setelan.deskripsi")}
         icon={Settings}
-        action={
-          <button
-            type="button"
-            onClick={muat}
-            disabled={memuat}
-            className="inline-flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3.5 py-2 text-xs font-medium text-gray-700 shadow-sm hover:bg-gray-50 disabled:opacity-50 dark:border-[var(--color-line)] dark:bg-[var(--bg-sidebar)] dark:text-[var(--color-ink)] dark:hover:bg-[var(--bg-canvas)]"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${memuat ? "animate-spin" : ""}`} />
-            {t("setelan.muatUlang")}
-          </button>
-        }
       />
 
       <div className="rounded-b-xl bg-white p-5 sm:rounded-b-2xl dark:bg-[var(--bg-canvas)]">

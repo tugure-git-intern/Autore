@@ -5,6 +5,18 @@ import SettingsPage from "./page";
 import * as client from "@/lib/settings-client";
 
 /**
+ * Penarik halaman ditangkap supaya perilaku tombol Sync topbar bisa diuji dari
+ * sini tanpa menyalakan shell penuh (yang ikut menarik /api/status, /api/runs,
+ * dan /api/active).
+ */
+const penarik = vi.hoisted(() => ({ fn: null as null | (() => Promise<boolean>) }));
+vi.mock("@/components/app-shell", () => ({
+  useSinkronHalaman: (fn: () => Promise<boolean>) => {
+    penarik.fn = fn;
+  },
+}));
+
+/**
  * Halaman Pengaturan: hanya kerangka + perilaku yang terlihat admin — 403
  * dirender sebagai kartu tolak, sumber env mematikan Simpan, dan pesan 409 dari
  * server tampil apa adanya. Aturan tulis ada di `apps/api/src/settings-users.test.ts`.
@@ -23,10 +35,35 @@ const BERKAS = {
 describe("SettingsPage", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    penarik.fn = null;
   });
   afterEach(() => {
     cleanup();
     vi.unstubAllEnvs();
+  });
+
+  it("Sync topbar melewatkan muat ulang saat ada suntingan belum disimpan", async () => {
+    const fetch = vi.spyOn(client, "fetchUsers").mockResolvedValue(BERKAS);
+    render(<SettingsPage />);
+    await waitFor(() => expect(screen.getByText("budi")).toBeTruthy());
+
+    fireEvent.change(screen.getByLabelText("Role untuk budi"), {
+      target: { value: "admin" },
+    });
+
+    expect(await penarik.fn?.()).toBe(true);
+    // Satu panggilan saja: muat awal. Sync tidak boleh menghapus suntingan.
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(screen.getByLabelText("Role untuk budi")).toHaveProperty("value", "admin");
+  });
+
+  it("Sync topbar memuat ulang daftar saat tidak ada suntingan", async () => {
+    const fetch = vi.spyOn(client, "fetchUsers").mockResolvedValue(BERKAS);
+    render(<SettingsPage />);
+    await waitFor(() => expect(screen.getByText("budi")).toBeTruthy());
+
+    expect(await penarik.fn?.()).toBe(true);
+    expect(fetch).toHaveBeenCalledTimes(2);
   });
 
   it("menampilkan daftar pengguna dan role-nya", async () => {

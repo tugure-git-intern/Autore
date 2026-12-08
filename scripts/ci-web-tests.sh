@@ -19,6 +19,18 @@ gagal() { printf '\n[GAGAL] %s\n' "$*" >&2; exit 1; }
 
 cd "${WEB_DIR}"
 
+# Tes web memakai os.tmpdir() (mkdtemp) dan tidak membersihkan diri: tiap run
+# meninggalkan belasan folder di /tmp, sementara CI jalan tiap 5 menit. Semua
+# temp tes diarahkan ke satu folder sekali-pakai, dihapus saat skrip keluar.
+TES_TMP="$(mktemp -d)"
+export TMPDIR="${TES_TMP}"
+bersihkan() {
+  rm -rf "${TES_TMP}"
+  [[ -n "${ENV_BARU:-}" ]] && rm -f "${WEB_DIR}/.env"
+  return 0
+}
+trap bersihkan EXIT
+
 # next build berhenti di tahap "Collecting page data" kalau AUTH_SECRET /
 # NEXTAUTH_SECRET kosong (lihat petunjuk di web/.env.example). CI tidak punya
 # web/.env karena gitignored, jadi nilai contoh yang dilacak git dipakai — dan
@@ -36,7 +48,7 @@ if [[ ! -f .env ]]; then
   else
     printf 'NEXTAUTH_SECRET=%s\n' "${sesi}" >> .env
   fi
-  trap 'rm -f "${WEB_DIR}/.env"' EXIT
+  ENV_BARU=1
   log "0/4 web/.env sementara dibuat dari .env.example + secret sekali-pakai (dihapus saat skrip keluar)"
 fi
 

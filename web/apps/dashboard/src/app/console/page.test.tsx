@@ -5,11 +5,16 @@ import { afterEach, describe, expect, test, vi } from "vitest";
  * Halaman ini hanya butuh tiga hal dari shell; menyuntik shell asli berarti
  * ikut menarik /api/status, /api/runs, dan /api/active yang tidak diuji di sini.
  */
-const hantu = vi.hoisted(() => ({ role: "admin" as string | null }));
+const hantu = vi.hoisted(() => ({
+  role: "admin" as string | null,
+  apps: ["cek-cek", "tes-web"] as string[],
+}));
 
 vi.mock("@/components/app-shell", () => ({
   useCurrentUser: () => ({ role: hantu.role }),
-  useStatus: () => ({ state: { data: { applications: [{ id: "cek-cek" }, { id: "tes-web" }] } } }),
+  useStatus: () => ({
+    state: { data: { applications: hantu.apps.map((id) => ({ id })) } },
+  }),
   useSinkronHalaman: () => {},
 }));
 
@@ -52,17 +57,18 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   hantu.role = "admin";
+  hantu.apps = ["cek-cek", "tes-web"];
 });
 
 describe("halaman Console Log", () => {
-  test("non-admin tidak memuat log sama sekali", async () => {
-    hantu.role = "qa";
+  test("akun di luar whitelist tidak memuat log sama sekali", async () => {
+    hantu.role = null;
     const fetch = serverPalsu();
     vi.stubGlobal("fetch", fetch);
 
     render(<ConsolePage />);
 
-    expect(await screen.findByText(/hanya untuk admin/i)).toBeTruthy();
+    expect(await screen.findByText(/whitelist/i)).toBeTruthy();
     expect(fetch).not.toHaveBeenCalled();
   });
 
@@ -74,6 +80,57 @@ describe("halaman Console Log", () => {
 
     expect(await screen.findByText("baris-sistem")).toBeTruthy();
     expect(String(fetch.mock.calls[0][0])).toBe("/api/console?sumber=sistem&mulai=0&baris=200");
+  });
+
+  test("dev dapat build aplikasi pertama, bukan sumber sistem", async () => {
+    hantu.role = "dev";
+    const fetch = serverPalsu();
+    vi.stubGlobal("fetch", fetch);
+
+    render(<ConsolePage />);
+
+    expect(await screen.findByText("build-mulai-0")).toBeTruthy();
+    expect(String(fetch.mock.calls[0][0])).toContain("sumber=build%3Acek-cek");
+  });
+
+  test("qa diperlakukan sama seperti dev", async () => {
+    hantu.role = "qa";
+    const fetch = serverPalsu();
+    vi.stubGlobal("fetch", fetch);
+
+    render(<ConsolePage />);
+
+    expect(await screen.findByText("build-mulai-0")).toBeTruthy();
+    expect(String(fetch.mock.calls[0][0])).not.toContain("sistem");
+  });
+
+  test("dev tidak melihat opsi sistem dan layanan", async () => {
+    hantu.role = "dev";
+    vi.stubGlobal("fetch", serverPalsu());
+
+    render(<ConsolePage />);
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(screen.getAllByRole("option").map((o) => o.getAttribute("value"))).toEqual([
+      "build:cek-cek",
+      "build:tes-web",
+      "app:cek-cek",
+      "app:tes-web",
+    ]);
+  });
+
+  test("belum ada aplikasi: dev diberi tahu, tanpa memanggil server", async () => {
+    hantu.role = "dev";
+    hantu.apps = [];
+    const fetch = serverPalsu();
+    vi.stubGlobal("fetch", fetch);
+
+    render(<ConsolePage />);
+
+    expect(await screen.findByText(/belum ada aplikasi/i)).toBeTruthy();
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   test("sumber build menambah baris memakai offset yang dikirim server", async () => {

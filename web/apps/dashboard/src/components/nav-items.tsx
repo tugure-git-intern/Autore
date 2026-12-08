@@ -27,7 +27,7 @@ const NAV_ITEMS = [
   { href: "/pipeline", kunci: "nav.pipeline", icon: Workflow },
   { href: "/security", kunci: "nav.keamanan", icon: ShieldCheck },
   { href: "/audit", kunci: "nav.audit", icon: History },
-  { href: "/console", kunci: "nav.console", icon: Terminal, peran: "admin" },
+  { href: "/console", kunci: "nav.console", icon: Terminal, peran: "dev" },
   { href: "/settings", kunci: "nav.pengaturan", icon: Settings, peran: "admin" },
 ] as const satisfies readonly NavItem[];
 
@@ -36,8 +36,9 @@ export type HrefMenu = (typeof NAV_ITEMS)[number]["href"];
 /**
  * Menu untuk satu role. Penyaringan di sini, satu tempat: sidebar desktop dan
  * bar bawah mobile tidak boleh punya daftar sendiri-sendiri. Menyembunyikan
- * menu BUKAN proteksi — API menolak non-admin di tiap endpoint tulis, dan
- * halaman `/settings` menjaga dirinya sendiri saat dibuka langsung.
+ * menu BUKAN proteksi — API menolak non-admin di tiap endpoint tulis, batas
+ * sumber konsol ditegakkan `/api/console`, dan halaman `/settings` menjaga
+ * dirinya sendiri saat dibuka langsung.
  */
 export function navItemsUntuk(role: Role | null | undefined): readonly NavItem[] {
   return NAV_ITEMS.filter((item) => {

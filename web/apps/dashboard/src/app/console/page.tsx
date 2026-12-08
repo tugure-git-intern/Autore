@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertCircle, Pause, Play, ShieldCheck, Terminal } from "lucide-react";
-import type { ConsoleBaris } from "@autore/contracts";
+import { sumberDiizinkan, type ConsoleBaris } from "@autore/contracts";
 import { useCurrentUser, useSinkronHalaman, useStatus } from "@/components/app-shell";
 import { useBahasa } from "@/components/bahasa-provider";
 import { ConsoleLog } from "@/components/console/console-log";
@@ -18,15 +18,16 @@ import {
 
 /**
  * Console Log: keluaran baca-saja dari apa pun yang Autore jalankan di server.
- * Halaman ini menjaga dirinya sendiri (non-admin diblokir sebelum log dimuat),
- * tapi penegakan sebenarnya ada di API: `/api/console` butuh role admin dan
- * hanya melayani GET — tidak ada tombol yang menjalankan perintah.
+ * Admin boleh semua sumber; role lain (dev/qa) hanya log build dan log aplikasi
+ * miliknya. Batas itu ditegakkan API (`sumberDiizinkan`) — halaman ini hanya
+ * ikut menyembunyikan pilihan yang tidak boleh, dan hanya melayani GET: tidak
+ * ada tombol yang menjalankan perintah.
  */
 export default function ConsolePage() {
   const { t, tf } = useBahasa();
   const { role } = useCurrentUser();
   const { state } = useStatus();
-  const [sumber, setSumber] = useState("sistem");
+  const [sumber, setSumber] = useState("");
   const [baris, setBaris] = useState<ConsoleBaris[]>([]);
   const [jalan, setJalan] = useState(true);
   // Pesan server dipakai apa adanya; cadangan diterjemahkan saat render.
@@ -38,6 +39,20 @@ export default function ConsolePage() {
     () => (state?.data.applications ?? []).map((aplikasi) => aplikasi.id),
     [state],
   );
+
+  // Sumber yang benar-benar dibaca: pilihan pengguna kalau masih sah untuk
+  // role-nya, kalau tidak sumber awal role itu (admin: sistem, lainnya: build
+  // app pertama). Pilihan tidak sah (mis. dipangkas sidebar) jatuh ke awal, jadi
+  // tidak ada permintaan yang pasti ditolak API.
+  const sumberAwal = useMemo(() => {
+    if (role == null) return "";
+    if (sumberDiizinkan(role, "sistem")) return "sistem";
+    return apps[0] ? `build:${apps[0]}` : "";
+  }, [role, apps]);
+  const sumberAktif = sumber !== "" && sumberDiizinkan(role, sumber) ? sumber : sumberAwal;
+  const bolehSistem = sumberDiizinkan(role, "sistem");
+  // Dashboard belum punya aplikasi terdaftar: tidak ada sumber yang bisa dibaca.
+  const adaSumber = sumberAktif !== "";
 
   const gantiSumber = useCallback((baru: string) => {
     offset.current = 0;
@@ -63,16 +78,16 @@ export default function ConsolePage() {
   useSinkronHalaman(sinkron);
 
   useEffect(() => {
-    if (role !== "admin" || !jalan) return;
+    if (role == null || !jalan || !adaSumber) return;
     const kontrol = new AbortController();
     let pewaktu: ReturnType<typeof setTimeout> | undefined;
 
     const tarik = async () => {
       try {
-        const muatan = await fetchConsole(sumber, offset.current, kontrol.signal);
+        const muatan = await fetchConsole(sumberAktif, offset.current, kontrol.signal);
         // Build punya offset: tambahkan yang baru. Sumber proses mengirim ekor
         // terbaru tanpa offset: ganti isinya supaya tidak menumpuk salinan.
-        setBaris((lama) => (menambah(sumber) ? [...lama, ...muatan.baris] : muatan.baris));
+        setBaris((lama) => (menambah(sumberAktif) ? [...lama, ...muatan.baris] : muatan.baris));
         offset.current = muatan.mulaiBerikutnya;
         setGalat(null);
         pewaktu = setTimeout(() => void tarik(), JEDA_KONSOL_MS);
@@ -84,7 +99,7 @@ export default function ConsolePage() {
         setGalat({
           pesan:
             err instanceof GalatKonsol && err.status === 403
-              ? t("konsol.ditolakIsi")
+              ? t("konsol.ditolakSumber")
               : err instanceof Error
                 ? err.message
                 : "",
@@ -98,9 +113,9 @@ export default function ConsolePage() {
       if (pewaktu) clearTimeout(pewaktu);
     };
     // `picu` hanya penanda agar Sync topbar memulai ulang ikutan.
-  }, [sumber, jalan, role, picu, t]);
+  }, [sumberAktif, jalan, role, adaSumber, picu, t]);
 
-  if (role !== "admin") {
+  if (role == null) {
     return (
       <main className="flex min-h-[60vh] items-center justify-center px-4">
         <section className="w-full max-w-md rounded-lg border border-gray-200 bg-white p-6 dark:border-[var(--color-line)] dark:bg-[var(--bg-canvas)]">
@@ -140,11 +155,11 @@ export default function ConsolePage() {
             {t("konsol.sumber")}
             <select
               aria-label={t("konsol.sumber")}
-              value={sumber}
+              value={sumberAktif}
               onChange={(e) => gantiSumber(e.target.value)}
               className="mt-1 block w-full min-w-[16rem] rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-normal text-gray-800 dark:border-[var(--color-line)] dark:bg-[var(--bg-sidebar)] dark:text-[var(--color-ink)]"
             >
-              <option value="sistem">{t("konsol.sistem")}</option>
+              {bolehSistem ? <option value="sistem">{t("konsol.sistem")}</option> : null}
               <optgroup label={t("konsol.grupBuild")}>
                 {apps.map((app) => (
                   <option key={`build-${app}`} value={`build:${app}`}>
@@ -159,13 +174,15 @@ export default function ConsolePage() {
                   </option>
                 ))}
               </optgroup>
-              <optgroup label={t("konsol.grupLayanan")}>
-                {UNIT_KONSOL.map((unit) => (
-                  <option key={`layanan-${unit}`} value={`layanan:${unit}`}>
-                    {`layanan:${unit}`}
-                  </option>
-                ))}
-              </optgroup>
+              {bolehSistem ? (
+                <optgroup label={t("konsol.grupLayanan")}>
+                  {UNIT_KONSOL.map((unit) => (
+                    <option key={`layanan-${unit}`} value={`layanan:${unit}`}>
+                      {`layanan:${unit}`}
+                    </option>
+                  ))}
+                </optgroup>
+              ) : null}
             </select>
           </label>
           <p className="text-xs text-gray-500 dark:text-[var(--color-muted)]">
@@ -194,13 +211,21 @@ export default function ConsolePage() {
           </div>
         ) : null}
 
-        <ConsoleLog baris={baris} kosong={t("konsol.kosong")} />
+        {adaSumber ? (
+          <>
+            <ConsoleLog baris={baris} kosong={t("konsol.kosong")} />
 
-        {/* Rute hanya mengirim baris terakhir tiap permintaan; tanpa catatan ini
-            pembaca bisa menyimpulkan log-nya memang cuma segitu. */}
-        <p className="mt-2 text-xs text-gray-500 dark:text-[var(--color-muted)]">
-          {tf("konsol.batas", { n: BARIS_KONSOL })}
-        </p>
+            {/* Rute hanya mengirim baris terakhir tiap permintaan; tanpa catatan ini
+                pembaca bisa menyimpulkan log-nya memang cuma segitu. */}
+            <p className="mt-2 text-xs text-gray-500 dark:text-[var(--color-muted)]">
+              {tf("konsol.batas", { n: BARIS_KONSOL })}
+            </p>
+          </>
+        ) : (
+          <p className="text-sm text-gray-600 dark:text-[var(--color-muted)]">
+            {t("konsol.tidakAdaSumber")}
+          </p>
+        )}
       </div>
     </div>
   );

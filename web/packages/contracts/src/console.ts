@@ -1,4 +1,5 @@
 import { hasKeys, isCount } from "./guards";
+import type { Role } from "./roles";
 
 /** Tingkat baris dihitung CLI; halaman memakainya untuk warna, bukan menebak ulang. */
 export type ConsoleTingkat = "info" | "sukses" | "peringatan" | "galat";
@@ -19,7 +20,24 @@ export type ConsolePayload = {
 
 export type ConsoleResult =
   | { ok: true; status: 200; data: ConsolePayload }
-  | { ok: false; status: 400 | 404 | 422 | 503 | 504; error: string };
+  | { ok: false; status: 400 | 403 | 404 | 422 | 503 | 504; error: string };
+
+/** Sumber yang diterima CLI, dan yang boleh dibaca admin. */
+export const SUMBER_KONSOL = /^(?:(?:build|app|layanan):[A-Za-z0-9._-]{1,64}|sistem)$/;
+
+/** Sumber untuk role di bawah admin: log aplikasinya sendiri, bukan infra. */
+export const SUMBER_KONSOL_DEV = /^(?:build|app):[A-Za-z0-9._-]{1,64}$/;
+
+/**
+ * Satu aturan "role -> sumber", dipakai bersama: API menegakkan (403), dashboard
+ * hanya menyembunyikan pilihan. Tinggal di paket kontrak karena apps/api tidak
+ * boleh mengimpor kode apps/dashboard.
+ */
+export function sumberDiizinkan(role: Role | null | undefined, sumber: string): boolean {
+  if (role === "admin") return SUMBER_KONSOL.test(sumber);
+  if (role === null || role === undefined) return false;
+  return SUMBER_KONSOL_DEV.test(sumber);
+}
 
 const TINGKAT: readonly string[] = ["info", "sukses", "peringatan", "galat"];
 

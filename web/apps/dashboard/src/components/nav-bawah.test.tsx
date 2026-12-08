@@ -40,6 +40,8 @@ describe("NavBawah", () => {
   it("admin mendapat tujuan keenam Setelan; dev dan qa tidak", () => {
     renderBar("admin");
     expect(screen.getAllByRole("link").map((t) => t.textContent)).toContain("Setelan");
+    // Console Log ada di sidebar desktop, bukan di kolom ketujuh bar bawah.
+    expect(screen.queryByRole("link", { name: "Konsol" })).toBeNull();
     cleanup();
 
     for (const role of ["dev", "qa"] as const) {

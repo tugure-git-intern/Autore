@@ -5,13 +5,14 @@ import { navItemsUntuk } from "./nav-items";
 const href = (role: Parameters<typeof navItemsUntuk>[0]) => navItemsUntuk(role).map((i) => i.href);
 
 describe("navItemsUntuk", () => {
-  it("admin mendapat enam tujuan termasuk /settings", () => {
+  it("admin mendapat tujuh tujuan termasuk /console dan /settings", () => {
     expect(href("admin")).toEqual([
       "/",
       "/applications",
       "/pipeline",
       "/security",
       "/audit",
+      "/console",
       "/settings",
     ]);
   });

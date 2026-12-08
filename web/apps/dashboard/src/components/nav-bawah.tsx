@@ -12,12 +12,21 @@ import type { KunciTerjemah } from "@/lib/i18n";
  * Label pendek untuk bar bawah: empat kolom di 360px tidak cukup untuk
  * "Daftar Aplikasi" dan "Pipeline & Log" tanpa terpotong.
  */
+/**
+ * Tujuan yang sengaja TIDAK masuk bar bawah mobile: konsol log dibaca sambil
+ * menggulir baris panjang, dan kolom ketujuh membuat label terpotong di 360px.
+ * Sidebar desktop tetap menampilkannya.
+ */
+const SEMBUNYI_MOBILE: readonly string[] = ["/console"];
+
 const LABEL_PENDEK: Record<HrefMenu, KunciTerjemah> = {
   "/": "nav.dashboard",
   "/applications": "nav.aplikasiPendek",
   "/pipeline": "nav.pipelinePendek",
   "/security": "nav.keamananPendek",
   "/audit": "nav.auditPendek",
+  // Dibutuhkan tipe Record walaupun belum tampil: lihat SEMBUNYI_MOBILE.
+  "/console": "nav.consolePendek",
   "/settings": "nav.pengaturanPendek",
 };
 
@@ -30,7 +39,7 @@ export function NavBawah() {
   const pathname = usePathname() ?? "/";
   const { role } = useCurrentUser();
   const { t } = useBahasa();
-  const menu = navItemsUntuk(role);
+  const menu = navItemsUntuk(role).filter((item) => !SEMBUNYI_MOBILE.includes(item.href));
 
   return (
     <nav

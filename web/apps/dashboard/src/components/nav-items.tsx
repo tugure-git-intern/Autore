@@ -4,6 +4,7 @@ import {
   Layers,
   Settings,
   ShieldCheck,
+  Terminal,
   Workflow,
   type LucideIcon,
 } from "lucide-react";
@@ -26,6 +27,7 @@ const NAV_ITEMS = [
   { href: "/pipeline", kunci: "nav.pipeline", icon: Workflow },
   { href: "/security", kunci: "nav.keamanan", icon: ShieldCheck },
   { href: "/audit", kunci: "nav.audit", icon: History },
+  { href: "/console", kunci: "nav.console", icon: Terminal, peran: "admin" },
   { href: "/settings", kunci: "nav.pengaturan", icon: Settings, peran: "admin" },
 ] as const satisfies readonly NavItem[];
 

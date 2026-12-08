@@ -209,6 +209,7 @@ pemeriksaan — dan selalu mengumumkannya di log.
 | `autore sbom --app ID [--json]` | dependensi app |
 | `autore kemampuan` | kemampuan mesin sebagai data |
 | `autore env` | siapkan `environments.json` (staging + production) |
+| `autore console <build:<app>\|app:<app>\|layanan:<unit>\|sistem> [--follow] [--lines N] [--json]` | konsol baca-saja atas log build, container, layanan, dan sistem |
 
 Flag `--json` mencetak satu objek sesuai kontrak `/api/*` — dipakai dashboard,
 bukan untuk dibaca manusia.
@@ -222,6 +223,14 @@ autore logs [--lines N] [--no-follow]
 
 `start` menyalakan `autore-web-api` dan `autore-web-dashboard` (systemd).
 `logs` mengikuti `journalctl -f` kecuali `--no-follow`.
+
+`console` adalah tampilan log baca-saja untuk dashboard (`GET /api/console`,
+khusus admin). Tidak ada perintah dari pemanggil yang dieksekusi: sumbernya
+salah satu dari `build:<app>`, `app:<app>`, `layanan:<unit>`, atau `sistem`,
+dengan nama app wajib ada di `registry.tsv` dan unit dari daftar tetap. Log
+build memakai `progressiveText` Jenkins dengan `--mulai <offset>` untuk
+melanjutkan dari panggilan sebelumnya; sumber lain mengirim ekor terbaru.
+`--follow` menyiarkan langsung ke terminal, dan tidak dipakai jalur HTTP.
 
 ## Administrasi
 

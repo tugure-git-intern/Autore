@@ -209,6 +209,7 @@ the check — and always announces it in the log.
 | `autore sbom --app ID [--json]` | app dependencies |
 | `autore kemampuan` | machine capabilities as data |
 | `autore env` | prepare `environments.json` (staging + production) |
+| `autore console <build:<app>\|app:<app>\|layanan:<unit>\|sistem> [--follow] [--lines N] [--json]` | read-only console over build, container, service, and system logs |
 
 `--json` prints one object matching the `/api/*` contract — consumed by the
 dashboard, not meant for human reading.
@@ -222,6 +223,14 @@ autore logs [--lines N] [--no-follow]
 
 `start` brings up `autore-web-api` and `autore-web-dashboard` (systemd). `logs`
 follows `journalctl -f` unless `--no-follow` is given.
+
+`console` is the dashboard's read-only log view (`GET /api/console`, admin only).
+It never takes a command from the caller: the source is one of `build:<app>`,
+`app:<app>`, `layanan:<unit>`, or `sistem`, where app names must exist in
+`registry.tsv` and units come from a fixed list. Build logs use Jenkins
+`progressiveText` with `--mulai <offset>` to continue from where the previous
+call stopped; other sources return the latest tail. `--follow` streams to a
+terminal, which the HTTP route does not use.
 
 ## Administration
 

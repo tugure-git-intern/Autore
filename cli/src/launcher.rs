@@ -226,6 +226,7 @@ pub(crate) fn panduan_subcommand() -> String {
         "  autore stop              - hentikan layanan dashboard",
         "  autore restart           - nyalakan ulang layanan dashboard",
         "  autore logs              - ikuti log layanan (Ctrl-C untuk berhenti)",
+        "  autore console           - baca log build/container/layanan/sistem",
         "  autore --help            - seluruh perintah",
         "Jalankan `autore` langsung di terminal untuk memilih menu.",
     ]
@@ -1068,6 +1069,7 @@ mod tests {
             "autore stop",
             "autore restart",
             "autore logs",
+            "autore console",
         ] {
             assert!(teks.contains(baris), "{baris} hilang dari panduan");
         }

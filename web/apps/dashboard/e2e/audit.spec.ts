@@ -20,8 +20,9 @@ test.describe("Audit Log Feature", () => {
     await expect(page.getByLabel("Saring aksi")).toBeVisible();
     await expect(page.getByLabel("Saring status")).toBeVisible();
 
-    // Tombol Muat Ulang
-    await expect(page.getByRole("button", { name: "Muat Ulang" })).toBeVisible();
+    // Penyegaran lewat tombol Sinkronkan topbar; header tidak punya tombol sendiri.
+    await expect(page.getByRole("button", { name: "Sinkronkan" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Muat Ulang" })).toHaveCount(0);
   });
 
   test("navigasi sidebar desktop memiliki tautan Audit Log", async ({ page }) => {

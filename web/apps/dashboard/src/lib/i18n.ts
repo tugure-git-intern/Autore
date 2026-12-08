@@ -255,7 +255,6 @@ const ID = {
 
   "audit.judul": "Catatan Audit",
   "audit.deskripsi": "Jejak audit aktivitas operasional dan pipeline DevSecOps secara kronologis.",
-  "audit.muatUlang": "Muat Ulang",
   "audit.gagalJudul": "Gagal memuat data audit log",
   "audit.gagalUmum": "Terjadi kesalahan saat memuat log audit.",
   "audit.cobaLagi": "Coba Lagi",
@@ -728,7 +727,6 @@ const EN: Record<KunciTerjemah, string> = {
 
   "audit.judul": "Audit Log",
   "audit.deskripsi": "Chronological audit trail of operational and DevSecOps pipeline activity.",
-  "audit.muatUlang": "Reload",
   "audit.gagalJudul": "Could not load the audit log data",
   "audit.gagalUmum": "Something went wrong while loading the audit log.",
   "audit.cobaLagi": "Try Again",

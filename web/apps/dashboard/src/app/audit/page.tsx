@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { AlertCircle, History, RefreshCw } from "lucide-react";
+import { AlertCircle, History } from "lucide-react";
 import { AuditTimeline } from "@/components/audit/audit-timeline";
 import { useBahasa } from "@/components/bahasa-provider";
 import { useSinkronHalaman } from "@/components/app-shell";
@@ -73,17 +73,6 @@ export default function AuditPage() {
         title={t("audit.judul")}
         description={t("audit.deskripsi")}
         icon={History}
-        action={
-          <button
-            type="button"
-            onClick={loadData}
-            disabled={loading}
-            className="inline-flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3.5 py-2 text-xs font-medium text-gray-700 shadow-sm hover:bg-gray-50 disabled:opacity-50 dark:border-[var(--color-line)] dark:bg-[var(--bg-sidebar)] dark:text-[var(--color-ink)] dark:hover:bg-[var(--bg-canvas)]"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-            {t("audit.muatUlang")}
-          </button>
-        }
       />
 
       {/* Lembaran Konten Putih yang menyatu tanpa celah */}

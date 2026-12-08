@@ -495,7 +495,14 @@ fn konfigurasi_jenkins() -> Result<JenkinsConfig, String> {
 }
 
 /// Titik masuk `autore console`.
-pub fn jalankan(sumber: &str, build: Option<u64>, follow: bool, baris: usize, json: bool) -> i32 {
+pub fn jalankan(
+    sumber: &str,
+    build: Option<u64>,
+    mulai: Option<u64>,
+    follow: bool,
+    baris: usize,
+    json: bool,
+) -> i32 {
     let ws = workspace::workspace_dir();
     let app_sah: Vec<String> = workspace::baca_registry(&ws)
         .into_iter()
@@ -539,7 +546,7 @@ pub fn jalankan(sumber: &str, build: Option<u64>, follow: bool, baris: usize, js
         };
 
         if !follow {
-            let l = match ambil_build(&cfg, app, nomor, 0) {
+            let l = match ambil_build(&cfg, app, nomor, mulai.unwrap_or(0)) {
                 Ok(l) => l,
                 Err(galat) => {
                     eprintln!("[!] {galat}");

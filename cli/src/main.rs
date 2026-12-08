@@ -1181,6 +1181,10 @@ enum Commands {
         #[arg(long)]
         build: Option<u64>,
 
+        /// Mulai dari offset log build (bawaan: 0 = dari awal)
+        #[arg(long)]
+        mulai: Option<u64>,
+
         /// Ikuti tambahan log sampai dihentikan (Ctrl+C)
         #[arg(long)]
         follow: bool,
@@ -1587,10 +1591,11 @@ fn execute_command(
         Commands::Console {
             sumber,
             build,
+            mulai,
             follow,
             lines,
             json,
-        } => console::jalankan(&sumber, build, follow, lines, json),
+        } => console::jalankan(&sumber, build, mulai, follow, lines, json),
         Commands::Init {
             app_name,
             stack,

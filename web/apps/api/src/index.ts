@@ -23,7 +23,11 @@ import {
 } from "./release-rollback";
 import { hatchPromote, type PromoteHandler } from "./release-promote";
 import { hatchSettings, type UsersHandler } from "./settings-users";
+import { BARIS_BAWAAN, hatchConsole, type ConsoleLoader } from "./console";
 import { isUsersSaveBody } from "@autore/contracts";
+
+/** Konsol di-polling 2 detik oleh halaman, jadi kuotanya sendiri (bukan 10/menit). */
+const BATAS_CONSOLE = 300;
 
 /** Batas rate limit default 10/menit; test hermetik boleh menaikkannya lewat env. */
 const BATAS_RATE = (() => {
@@ -44,6 +48,14 @@ function configuredActions(run: RunAutore): Actions {
   return hatchActions({
     workspace: process.env.AUTORE_WORKSPACE ?? "",
     run,
+    spawn: spawnAutore,
+  });
+}
+
+/** Konsol juga butuh workspace: daftar aplikasi sah datang dari registry di sana. */
+function configuredConsole(): ConsoleLoader {
+  return hatchConsole({
+    workspace: process.env.AUTORE_WORKSPACE ?? "",
     spawn: spawnAutore,
   });
 }
@@ -85,6 +97,12 @@ async function readAppBody(
 const MAX_BODY_AKSI = 4 * 1024;
 /** Allowlist = daftar login; 200 entri masih jauh di bawah batas ini. */
 const MAX_BODY_USERS = 64 * 1024;
+
+/** Nilai query angka: bukan bilangan bulat >= 0 = pakai bawaan, bukan 500. */
+function bacaBilangan(nilai: string | undefined, bawaan: number): number {
+  const angka = Number.parseInt(nilai ?? "", 10);
+  return Number.isSafeInteger(angka) && angka >= 0 ? angka : bawaan;
+}
 
 /**
  * Ukuran body dibatasi dua kali (content-length lalu panjang teks) supaya body
@@ -196,8 +214,11 @@ export function createApp(
   rollback: RollbackHandler = hatchRollback(),
   promote: PromoteHandler = hatchPromote(),
   settings: UsersHandler = hatchSettings(),
+  konsol: ConsoleLoader = configuredConsole(),
 ) {
   const app = new Hono<{ Variables: { sesi: Identitas } }>();
+  const limiterConsole = rateLimit({ limit: BATAS_CONSOLE, windowMs: 60_000, now: clock });
+
 
   app.get("/healthz", (c) => c.json({ ok: true }));
 
@@ -381,6 +402,24 @@ export function createApp(
     c.header("Cache-Control", "no-store");
     const data = await audit(100);
     return c.json({ data, total: data.length });
+  });
+
+  // Konsol memuat keluaran mentah proses di server: log build, log container,
+  // log journal. Gerbangnya admin (pola Pengaturan), dan hanya GET — tidak ada
+  // tombol aksi, tidak ada perintah bebas. Limiter-nya sendiri karena halaman
+  // melakukan polling 2 detik, jauh di atas kuota 10/menit milik aksi.
+  app.use("/api/console", requireSession(auth, "admin"));
+  app.use("/api/console", limiterConsole);
+
+  app.get("/api/console", async (c) => {
+    c.header("Cache-Control", "no-store");
+    const hasil = await konsol.ambil(
+      c.req.query("sumber") ?? "",
+      bacaBilangan(c.req.query("mulai"), 0),
+      bacaBilangan(c.req.query("baris"), BARIS_BAWAAN),
+      c.get("sesi"),
+    );
+    return hasil.ok ? c.json(hasil.data, 200) : c.json({ error: hasil.error }, hasil.status);
   });
 
   // Target deploy datang dari body, sama seperti scan: tombol di dashboard selalu

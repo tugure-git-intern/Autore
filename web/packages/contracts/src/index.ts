@@ -3,6 +3,7 @@ export * from "./guards";
 export * from "./status";
 export * from "./runs";
 export * from "./active";
+export * from "./console";
 export * from "./sbom";
 export * from "./responses";
 export * from "./releases";

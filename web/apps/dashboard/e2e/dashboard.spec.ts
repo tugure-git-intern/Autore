@@ -76,17 +76,18 @@ test.describe("Autore dashboard visual contract @1280x720", () => {
     await expect(page.getByRole("button", { name: "Keluar" })).toBeVisible();
   });
 
-  test("sidebar exposes five destinations including Keamanan and Audit Log", async ({ page }) => {
+  test("sidebar exposes six destinations including Keamanan, Audit Log and Console", async ({ page }) => {
     await page.goto("/");
     const sidebar = page.locator('aside nav[aria-label="Navigasi utama"]');
     await expect(sidebar).toBeVisible();
     // Sidebar copy is Indonesian (Ringkasan/Aplikasi/Pipeline/Keamanan); assert
     // by route so the destinations stay pinned to the real hrefs even if the
     // wording changes.
-    for (const href of ["/", "/applications", "/pipeline", "/security", "/audit"]) {
+    // Sesi e2e berperan dev: konsol ikut, Pengaturan tidak (admin-only).
+    for (const href of ["/", "/applications", "/pipeline", "/security", "/audit", "/console"]) {
       await expect(sidebar.locator(`a[href="${href}"]`)).toBeVisible();
     }
-    await expect(sidebar.locator("a")).toHaveCount(5);
+    await expect(sidebar.locator("a")).toHaveCount(6);
   });
 
   test("no gradient backgrounds and no shadow heavier than box-shadow-sm", async ({ page }) => {

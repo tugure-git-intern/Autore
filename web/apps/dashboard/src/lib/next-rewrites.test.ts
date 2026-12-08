@@ -30,6 +30,15 @@ describe("rewrites /api ke unit Hono", () => {
     });
   });
 
+  it("meneruskan /api/console ke API loopback", async () => {
+    // Tanpa entri ini halaman Konsol dapat 404 HTML dari Next (bukan 200 JSON
+    // dari Hono), walau `GET /api/console` di :9121 sudah benar.
+    expect(await rewrites()).toContainEqual({
+      source: "/api/console",
+      destination: "http://127.0.0.1:9121/api/console",
+    });
+  });
+
   it("meneruskan /api/settings/users ke API loopback", async () => {
     // Tanpa entri ini UI dapat 404 HTML dari Next, bukan 403 JSON dari Hono.
     expect(await rewrites()).toContainEqual({
@@ -59,6 +68,7 @@ describe("rewrites /api ke unit Hono", () => {
         "/api/releases/:id/reject",
         "/api/releases/:id/promote",
         "/api/releases/:id/rollback",
+        "/api/console",
       ]),
     );
   });

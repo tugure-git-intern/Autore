@@ -63,9 +63,43 @@ describe("settings pengguna: simpan", () => {
       "tugure-git-intern": "admin",
     });
     expect(audit).toHaveBeenCalledWith(
-      expect.objectContaining({ login: "alif", action: "settings-users", target: "users:2", exit: 0 }),
+      expect.objectContaining({
+        login: "alif",
+        action: "settings-users",
+        target: "users:2 maliffadlan:dev→qa",
+        exit: 0,
+      }),
     );
     expect((await readdir(dir)).filter((n) => n.endsWith(".json"))).toHaveLength(1);
+  });
+
+  it("audit menyebut siapa ditambah, dibuang, dan diubah role-nya", async () => {
+    const { audit, handler } = await siapkan();
+    const { revisi } = await handler.baca(AKTOR);
+
+    await handler.simpan(AKTOR, {
+      revisi,
+      users: [
+        { login: "bob", role: "admin" },
+        { login: "maliffadlan", role: "qa" },
+      ],
+    });
+
+    expect(audit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        target: "users:2 +bob:admin maliffadlan:dev→qa -tugure-git-intern:admin",
+        exit: 0,
+      }),
+    );
+  });
+
+  it("tidak menambah anotasi kalau daftar tidak berubah", async () => {
+    const { audit, handler } = await siapkan();
+    const { revisi, users } = await handler.baca(AKTOR);
+
+    await handler.simpan(AKTOR, { revisi, users });
+
+    expect(audit).toHaveBeenCalledWith(expect.objectContaining({ target: "users:2" }));
   });
 
   it("revisi basi ditolak 409 dan berkas tidak tersentuh", async () => {

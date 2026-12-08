@@ -24,6 +24,40 @@ const urutEntri = (peta: ReadonlyMap<string, Role>): EntriPengguna[] =>
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([login, role]) => ({ login, role }));
 
+/** Batas panjang anotasi audit; daftar raksasa dipotong, sisanya dihitung. */
+const BATAS_ANOTASI = 300;
+
+/**
+ * Selisih peta lama → baru untuk `target` audit: `+login:role` (ditambah),
+ * `-login:role` (dibuang), `login:lama→baru` (role diubah). Tanpa ini audit
+ * hanya menyebut jumlah pengguna, jadi "siapa mengangkat siapa" hilang —
+ * padahal halaman ini pintu masuk wewenang.
+ */
+function selisih(
+  lama: ReadonlyMap<string, Role>,
+  baru: ReadonlyMap<string, Role>,
+): string {
+  const bagian: string[] = [];
+  for (const [login, role] of [...baru.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+    const sebelum = lama.get(login);
+    if (sebelum === undefined) bagian.push(`+${login}:${role}`);
+    else if (sebelum !== role) bagian.push(`${login}:${sebelum}→${role}`);
+  }
+  for (const [login, role] of [...lama.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+    if (!baru.has(login)) bagian.push(`-${login}:${role}`);
+  }
+  const ambil: string[] = [];
+  let panjang = 0;
+  for (const b of bagian) {
+    if (panjang + b.length + 1 > BATAS_ANOTASI) break;
+    ambil.push(b);
+    panjang += b.length + 1;
+  }
+  if (ambil.length === 0) return "";
+  const sisa = bagian.length - ambil.length;
+  return sisa > 0 ? `${ambil.join(" ")} …(+${sisa} lagi)` : ambil.join(" ");
+}
+
 /** `AUTORE_ALLOWED_USERS` menimpa berkas; saat itu aktif, menulis berkas sia-sia. */
 function dariEnv(): Map<string, Role> | null {
   const peta = parseAllowlistEnv(process.env.AUTORE_ALLOWED_USERS ?? "");
@@ -99,7 +133,8 @@ export function hatchSettings(
         return { ok: false, status: 500, error: `Gagal menulis allowlist: ${String(error)}` };
       }
 
-      await catat(aktor, `users:${bentuk.peta.size}`, 0);
+      const anotasi = selisih(sekarang.peta, bentuk.peta);
+      await catat(aktor, `users:${bentuk.peta.size}${anotasi ? ` ${anotasi}` : ""}`, 0);
       return { ok: true, status: 200, backup, users: urutEntri(bentuk.peta) };
     },
   };

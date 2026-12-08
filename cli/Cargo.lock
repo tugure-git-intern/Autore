@@ -63,7 +63,7 @@ dependencies = [
 
 [[package]]
 name = "autore"
-version = "0.6.58"
+version = "0.6.59"
 dependencies = [
  "clap",
  "colored",

@@ -7,7 +7,8 @@ import { useBahasa } from "./bahasa-provider";
  * Kartu kesehatan repo memakai pola `StatCard` (ikon di kiri judul, tinggi baris
  * judul dikunci `min-h-10`) supaya angkanya duduk di garis yang sama dengan empat
  * kartu metrik lain. Rincian kelas ikut ditampilkan supaya skor bisa diperiksa
- * asalnya, bukan angka telanjang.
+ * asalnya, bukan angka telanjang; kelas yang kosong dilewati supaya rinciannya
+ * tetap satu baris seperti keterangan empat kartu lain.
  */
 export function RepositoryHealthCard({ health }: { health: RepositoryHealth }) {
   const { t, tf } = useBahasa();
@@ -27,12 +28,12 @@ export function RepositoryHealthCard({ health }: { health: RepositoryHealth }) {
         <AnimatedNumber value={health.score_percent} format={(n) => `${n}%`} />
       </p>
       <p className="mt-1 text-xs text-muted dark:text-[#c9d1d9]">
-        {tf("beranda.kesehatanRepoRinci", {
-          total: health.total_repos,
-          gold: health.gold,
-          silver: health.silver,
-          bronze: health.bronze,
-        })}
+        {[
+          tf("beranda.kesehatanRepoJumlah", { total: health.total_repos }),
+          ...(["gold", "silver", "bronze"] as const)
+            .filter((kelas) => health[kelas] > 0)
+            .map((kelas) => tf("beranda.kesehatanRepoKelas", { jumlah: health[kelas], kelas })),
+        ].join(" · ")}
       </p>
     </section>
   );

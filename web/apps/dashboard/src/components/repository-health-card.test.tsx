@@ -18,7 +18,13 @@ describe("RepositoryHealthCard", () => {
 
     expect(screen.getByText("Kesehatan Repo")).toBeVisible();
     expect(screen.getByText("21%")).toBeVisible();
-    expect(screen.getByText("10 repo · 0 gold · 0 silver · 10 bronze")).toBeVisible();
+    expect(screen.getByText("10 repo · 10 bronze")).toBeVisible();
+  });
+
+  it("menyebut seluruh kelas yang berisi, dipisah titik tengah", () => {
+    render(<RepositoryHealthCard health={health({ total_repos: 5, gold: 1, silver: 2, bronze: 2 })} />);
+
+    expect(screen.getByText("5 repo · 1 gold · 2 silver · 2 bronze")).toBeVisible();
   });
 
   it("menaruh ikon kesehatan repo satu baris dengan judul", () => {
@@ -38,6 +44,6 @@ describe("RepositoryHealthCard", () => {
     );
 
     expect(screen.getByText("0%")).toBeVisible();
-    expect(screen.getByText("0 repo · 0 gold · 0 silver · 0 bronze")).toBeVisible();
+    expect(screen.getByText("0 repo")).toBeVisible();
   });
 });

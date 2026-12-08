@@ -79,7 +79,8 @@ const ID = {
   "beranda.gagalSub": "Server tidak mengembalikan data. Coba lagi setelah pipeline berjalan.",
   "beranda.cobaLagi": "Coba lagi",
   "beranda.kesehatanRepo": "Kesehatan Repo",
-  "beranda.kesehatanRepoRinci": "{total} repo · {gold} gold · {silver} silver · {bronze} bronze",
+  "beranda.kesehatanRepoJumlah": "{total} repo",
+  "beranda.kesehatanRepoKelas": "{jumlah} {kelas}",
 
   "status.siaga": "Siaga",
   "status.berjalan": "Berjalan",
@@ -551,7 +552,8 @@ const EN: Record<KunciTerjemah, string> = {
   "beranda.gagalSub": "The server returned no data. Try again once a pipeline has run.",
   "beranda.cobaLagi": "Try again",
   "beranda.kesehatanRepo": "Repository Health",
-  "beranda.kesehatanRepoRinci": "{total} repos · {gold} gold · {silver} silver · {bronze} bronze",
+  "beranda.kesehatanRepoJumlah": "{total} repos",
+  "beranda.kesehatanRepoKelas": "{jumlah} {kelas}",
 
   "status.siaga": "Idle",
   "status.berjalan": "Running",

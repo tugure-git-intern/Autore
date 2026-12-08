@@ -457,7 +457,10 @@ test.describe("kartu Kesehatan Repo", () => {
     await expect(statistik.locator("> *")).toHaveCount(5);
     await expect(statistik.getByText("Kesehatan Repo", { exact: true })).toBeVisible();
     await expect(statistik.getByText("10%", { exact: true })).toBeVisible();
-    await expect(statistik.getByText("10 repo · 1 gold · 0 silver · 9 bronze")).toBeVisible();
+    await expect(statistik.getByText("10 repo · 1 gold · 9 bronze")).toBeVisible();
+    // Kelas kosong tidak disebut, jadi rinciannya tetap satu baris di 1280px.
+    const rincian = (await statistik.getByText("10 repo · 1 gold · 9 bronze").boundingBox())!;
+    expect(rincian.height).toBeLessThan(24);
 
     const judul = (await statistik.getByText("Kesehatan Repo", { exact: true }).boundingBox())!;
     const tetangga = (await statistik.getByText("Status Pipeline", { exact: true }).boundingBox())!;
@@ -473,7 +476,7 @@ test.describe("kartu Kesehatan Repo", () => {
 
     const statistik = page.locator('section[aria-label="Statistik"]');
     await expect(statistik.locator("svg.lucide-shield-check")).toHaveCount(1);
-    await expect(statistik.getByText("0 repo · 0 gold · 0 silver · 0 bronze")).toBeVisible();
+    await expect(statistik.getByText("0 repo")).toBeVisible();
     await expect(statistik.getByText("NaN")).toHaveCount(0);
   });
 
@@ -483,16 +486,22 @@ test.describe("kartu Kesehatan Repo", () => {
     await page.goto("/");
 
     const statistik = page.locator('section[aria-label="Statistik"]');
-    const rincian = statistik.getByText(/\d+ repo · \d+ gold · \d+ silver · \d+ bronze/);
+    const rincian = statistik.getByText(/^\d+ repo( · \d+ (gold|silver|bronze))*$/);
     await expect(rincian).toBeVisible();
 
-    const [total, gold, silver, bronze] = (await rincian.textContent())!.match(/\d+/g)!.map(Number);
-    expect(gold + silver + bronze).toBe(total);
+    const teks = (await rincian.textContent())!;
+    const total = Number(teks.match(/^(\d+) repo/)![1]);
+    const kelas: Record<string, number> = { gold: 0, silver: 0, bronze: 0 };
+    for (const bagian of teks.match(/\d+ (gold|silver|bronze)/g) ?? []) {
+      const [, jumlah, nama] = bagian.match(/^(\d+) (\w+)$/)!;
+      kelas[nama] = Number(jumlah);
+    }
+    expect(kelas.gold + kelas.silver + kelas.bronze).toBe(total);
 
     const skor = Number(
       (await statistik.getByText(/^\d+%$/).textContent())!.replace("%", ""),
     );
-    expect(skor).toBe(total === 0 ? 0 : Math.floor((gold * 100 + silver * 50) / total));
+    expect(skor).toBe(total === 0 ? 0 : Math.floor((kelas.gold * 100 + kelas.silver * 50) / total));
   });
 });
 

@@ -107,7 +107,7 @@ describe("DashboardOverview", () => {
     expect(screen.getByText("Status Pipeline")).toBeVisible();
     expect(screen.getByText("Kesehatan Repo")).toBeVisible();
     expect(screen.getByText("10%")).toBeVisible();
-    expect(screen.getByText("10 repo · 1 gold · 0 silver · 9 bronze")).toBeVisible();
+    expect(screen.getByText("10 repo · 1 gold · 9 bronze")).toBeVisible();
     // Kartu kesehatan ditaruh paling kanan: setelah Status Pipeline.
     const statistik = screen.getByRole("region", { name: "Statistik" });
     for (const icon of ["app-window", "server", "clock3", "git-branch", "shield-check"]) {

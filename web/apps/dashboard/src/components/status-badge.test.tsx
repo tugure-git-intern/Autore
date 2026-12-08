@@ -95,17 +95,21 @@ describe("StatCard", () => {
     expect(tile.compareDocumentPosition(value) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("keeps the four PRD stat tints on the icon tiles", () => {
-    const tints: Record<StatTone, string> = {
-      blue: "bg-blue-50",
-      green: "bg-green-50",
-      violet: "bg-violet-50",
-      amber: "bg-amber-50",
+  it("gives each icon its own colour but no background plate", () => {
+    const warna: Record<StatTone, string> = {
+      blue: "text-blue-600",
+      green: "text-green-600",
+      violet: "text-violet-600",
+      amber: "text-amber-600",
     };
 
-    for (const [tone, tint] of Object.entries(tints) as [StatTone, string][]) {
+    for (const [tone, teks] of Object.entries(warna) as [StatTone, string][]) {
       const { container, unmount } = render(<StatCard label="Label" value="Nilai" icon={Folder} tone={tone} />);
-      expect(container.querySelector("[aria-hidden='true']")).toHaveClass(tint);
+      const ikon = container.querySelector("[aria-hidden='true']") as HTMLElement;
+      expect(ikon).toHaveClass(teks);
+      // Tanpa bidang latar: tidak ada kelas latar, terang maupun gelap.
+      expect(ikon.className).not.toMatch(/(^|\s)bg-/);
+      expect(ikon.className).not.toMatch(/\bdark:bg-/);
       unmount();
     }
   });

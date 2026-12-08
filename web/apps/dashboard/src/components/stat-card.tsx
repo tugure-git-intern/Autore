@@ -3,11 +3,12 @@ import type { LucideIcon } from "lucide-react";
 
 export type StatTone = "blue" | "green" | "violet" | "amber";
 
+/** Hanya warna ikon: tidak ada bidang latar di belakangnya. */
 const tones: Record<StatTone, string> = {
-  blue: "bg-blue-50 text-blue-600 dark:bg-blue-950/60 dark:text-blue-300",
-  green: "bg-green-50 text-green-600 dark:bg-green-950/60 dark:text-green-300",
-  violet: "bg-violet-50 text-violet-600 dark:bg-violet-950/60 dark:text-violet-300",
-  amber: "bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-300",
+  blue: "text-blue-600 dark:text-blue-300",
+  green: "text-green-600 dark:text-green-300",
+  violet: "text-violet-600 dark:text-violet-300",
+  amber: "text-amber-600 dark:text-amber-300",
 };
 
 export type StatCardProps = {
@@ -21,11 +22,11 @@ export type StatCardProps = {
 export function StatCard({ label, value, icon: Icon, tone = "blue", hint }: StatCardProps) {
   return (
     <section className="flex h-full flex-col rounded-lg border border-gray-200 bg-white p-5 dark:border-[#50638b] dark:bg-[#353b43]">
-      {/* Tile rides the label row; the value keeps one fixed place below it. */}
+      {/* Ikon ikut baris judul; nilai tetap duduk di tempat yang sama di bawahnya. */}
       <div className="flex min-h-10 items-start gap-2.5">
         <span
           aria-hidden="true"
-          className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md ${tones[tone]}`}
+          className={`inline-flex h-8 w-8 shrink-0 items-center justify-center ${tones[tone]}`}
         >
           <Icon className="h-4 w-4" />
         </span>

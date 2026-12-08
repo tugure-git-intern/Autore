@@ -124,6 +124,24 @@ describe("GET /api/console", () => {
     expect(spawn).not.toHaveBeenCalled();
   });
 
+  it("biner yang belum mengenal console (exit 2) jadi 503, bukan 404", async () => {
+    const { app } = await appConsole("admin", {
+      siapkan: (spawn) =>
+        spawn.mockResolvedValue({
+          exitCode: 2,
+          stdout: "",
+          stderr: "error: unrecognized subcommand 'console'",
+        }),
+    });
+
+    const res = await get(app, "/api/console?sumber=sistem");
+
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({
+      error: "biner autore tidak mengenal perintah console: error: unrecognized subcommand 'console'",
+    });
+  });
+
   it("memetakan kegagalan CLI jadi 404 dengan pesan CLI", async () => {
     const { app } = await appConsole("admin", {
       siapkan: (spawn) =>

@@ -87,7 +87,12 @@ export function hatchConsole(deps: {
         0,
         MAX_OUTPUT,
       );
-      return gagal(404, pesan);
+      // Exit 2 = clap menolak argumennya sendiri (`console.rs` tidak pernah
+      // mengembalikan 2): biner terpasang lebih tua daripada rute ini, bukan
+      // sumber yang tidak ada. Membedakannya membuat pesan 404 tidak menyesatkan.
+      return res.exitCode === 2
+        ? gagal(503, `biner autore tidak mengenal perintah console: ${pesan}`)
+        : gagal(404, pesan);
     }
 
     let data: unknown;

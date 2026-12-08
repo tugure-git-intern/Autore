@@ -480,13 +480,41 @@ pub fn alirkan(argv: &[String], keluar: &mut dyn Write) -> i32 {
 
 /// Ambil potongan terakhir (tanpa mengikuti) untuk sumber proses: dipakai API
 /// supaya halaman bisa menampilkan ekor log tanpa menahan proses selamanya.
+///
+/// `docker logs` memisahkan aliran container; Jenkins (Java) menulis ke stderr,
+/// jadi stderr ikut digabung. Tanpa itu `--json` mengembalikan `baris: []`
+/// walau terminal jelas menampilkan barisnya, dan halaman bilang "belum ada
+/// keluaran".
 pub fn ekor(argv: &[String], keluar: &mut dyn Write) -> i32 {
     let argv: Vec<String> = argv
         .iter()
         .filter(|a| a.as_str() != "-f" && a.as_str() != "--follow")
         .cloned()
         .collect();
-    alirkan(&argv, keluar)
+    let (program, sisa) = match argv.split_first() {
+        Some((p, s)) => (p, s),
+        None => return 1,
+    };
+    // `output()` menguras kedua pipa berbarengan, jadi tidak bisa buntu walau
+    // prosesnya mengisi stderr sampai penuh.
+    let keluaran = match Command::new(program)
+        .args(sisa)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .output()
+    {
+        Ok(k) => k,
+        Err(galat) => {
+            let _ = writeln!(keluar, "[!] Gagal menjalankan {program}: {galat}");
+            return 1;
+        }
+    };
+    for aliran in [&keluaran.stdout, &keluaran.stderr] {
+        for baris in String::from_utf8_lossy(aliran).lines() {
+            let _ = writeln!(keluar, "{}", samarkan_rahasia(&buang_ansi(baris)));
+        }
+    }
+    keluaran.status.code().unwrap_or(0)
 }
 
 fn konfigurasi_jenkins() -> Result<JenkinsConfig, String> {
@@ -827,6 +855,35 @@ mod tes {
         assert_eq!(ekor_teks("a\nb\nc\n", 2), "b\nc\n");
         assert_eq!(ekor_teks("a\nb\n", 5), "a\nb\n");
         assert_eq!(ekor_teks("", 5), "");
+    }
+
+    #[test]
+    fn ekor_menggabungkan_stderr_ke_keluaran() {
+        // Jenkins menulis log ke stderr container; kalau tidak digabung,
+        // `--json` kosong walau terminal menampilkan barisnya.
+        let mut tangkapan: Vec<u8> = Vec::new();
+        let kode = ekor(
+            &[
+                "sh".into(),
+                "-c".into(),
+                "echo dari-stdout; echo dari-stderr >&2".into(),
+            ],
+            &mut tangkapan,
+        );
+        let teks = String::from_utf8_lossy(&tangkapan).to_string();
+        assert_eq!(kode, 0);
+        assert!(teks.contains("dari-stdout"), "{teks}");
+        assert!(teks.contains("dari-stderr"), "{teks}");
+    }
+
+    #[test]
+    fn ekor_membuang_flag_follow_dan_mewariskan_kode_keluar() {
+        let mut tangkapan: Vec<u8> = Vec::new();
+        let kode = ekor(
+            &["sh".into(), "-f".into(), "-c".into(), "exit 3".into()],
+            &mut tangkapan,
+        );
+        assert_eq!(kode, 3);
     }
 
     #[test]

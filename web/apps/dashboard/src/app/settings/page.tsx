@@ -172,14 +172,17 @@ export default function SettingsPage() {
               <th scope="col" className="w-32 px-4 py-3 font-medium">
                 {t("setelan.kolomRole")}
               </th>
-              <th scope="col" className="w-24 px-4 py-3 text-right font-medium">
+              <th scope="col" className="w-16 px-4 py-3 text-right font-medium">
                 <span className="sr-only">{t("setelan.kolomAksi")}</span>
               </th>
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100 dark:divide-[var(--color-line)]">
             {baris.map((b) => (
-              <tr key={b.login}>
+              <tr
+                key={b.login}
+                className="transition-colors hover:bg-gray-50 dark:hover:bg-[var(--bg-sidebar)]"
+              >
                 <td className="px-4 py-3 font-mono text-xs">{b.login}</td>
                 <td className="px-4 py-3">
                   <select
@@ -214,7 +217,7 @@ export default function SettingsPage() {
             onChange={(e) => setLoginBaru(e.target.value)}
             placeholder="login-github"
             aria-label={t("setelan.loginBaru")}
-            className="w-56 rounded-md border border-gray-200 bg-white px-3 py-1.5 font-mono text-xs dark:border-[var(--color-line)] dark:bg-[var(--bg-sidebar)]"
+            className="h-9 w-56 rounded-md border border-gray-200 bg-white px-3 font-mono text-xs dark:border-[var(--color-line)] dark:bg-[var(--bg-sidebar)]"
           />
           <select
             aria-label={t("setelan.roleBaru")}
@@ -223,7 +226,7 @@ export default function SettingsPage() {
               const role = parseRole(e.target.value);
               if (role !== null) setRoleBaru(role);
             }}
-            className="w-28 rounded-md border border-gray-200 bg-white px-2 py-1.5 text-xs dark:border-[var(--color-line)] dark:bg-[var(--bg-sidebar)]"
+            className="h-9 w-28 rounded-md border border-gray-200 bg-white px-2 text-xs dark:border-[var(--color-line)] dark:bg-[var(--bg-sidebar)]"
           >
             {PERAN_UI.map((r) => (
               <option key={r} value={r}>{r}</option>
@@ -232,7 +235,7 @@ export default function SettingsPage() {
           <button
             type="button"
             onClick={tambah}
-            className="rounded-md border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium hover:bg-gray-50 dark:border-[var(--color-line)] dark:bg-[var(--bg-sidebar)] dark:hover:bg-[var(--bg-canvas)]"
+            className="h-9 rounded-md border border-gray-200 bg-white px-3 text-xs font-medium hover:bg-gray-50 dark:border-[var(--color-line)] dark:bg-[var(--bg-sidebar)] dark:hover:bg-[var(--bg-canvas)]"
           >
             {t("setelan.tambah")}
           </button>
@@ -249,7 +252,7 @@ export default function SettingsPage() {
               {menyimpan ? t("setelan.menyimpan") : t("setelan.simpan")}
             </button>
           </div>
-          <p className="max-w-prose text-xs leading-relaxed text-muted">
+          <p className="max-w-[62ch] text-xs leading-relaxed text-muted">
             {tf("setelan.catatan", { berkas: "allowed-users.json.bak-*" })}
           </p>
         </div>

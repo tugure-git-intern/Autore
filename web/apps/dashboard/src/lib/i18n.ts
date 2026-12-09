@@ -334,7 +334,7 @@ const ID = {
   "setelan.simpanTersimpanBackup": "Tersimpan. Backup: {berkas}",
   "setelan.simpanGagal": "Gagal menyimpan.",
   "setelan.catatan":
-    "Simpan tidak merusak berkas walau server mati di tengah. Salinan lama otomatis dibuat ({berkas}), dan izin baru langsung berlaku tanpa perlu login ulang — menu sidebar baru mengikuti setelah dashboard di-restart.",
+    "Simpan aman walau server mati di tengah. Salinan lama otomatis dibuat ({berkas}). Izin baru langsung berlaku tanpa login ulang; menu sidebar menyesuaikan setelah dashboard di-restart.",
 
   "shell.serverOffline": "Server Offline",
   "shell.dataLama": "Data Lama",
@@ -807,7 +807,7 @@ const EN: Record<KunciTerjemah, string> = {
   "setelan.simpanTersimpanBackup": "Saved. Backup: {berkas}",
   "setelan.simpanGagal": "Could not save.",
   "setelan.catatan":
-    "Saving never corrupts the file even if the server dies mid-write. The old copy is backed up automatically ({berkas}), and new permissions apply immediately with no re-login — the sidebar menu follows once the dashboard restarts.",
+    "Saving is safe even if the server dies mid-write. The old copy is backed up automatically ({berkas}). New permissions apply immediately with no re-login; the sidebar menu follows once the dashboard restarts.",
 
   "shell.serverOffline": "Server Offline",
   "shell.dataLama": "Stale Data",

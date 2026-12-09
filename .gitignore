@@ -31,6 +31,7 @@ node_modules/
 web/apps/dashboard/.next/
 web/apps/dashboard/next-env.d.ts
 web/apps/dashboard/tsconfig.tsbuildinfo
+web/apps/api/tsconfig.tsbuildinfo
 web/apps/dashboard/e2e/__screenshots__/
 web/apps/dashboard/e2e/.auth/
 web/apps/dashboard/e2e/.tmp/

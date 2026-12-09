@@ -39,7 +39,11 @@ if ! grep -qE '^.+@sha256:[0-9a-f]{64}$' <<< "${IMAGE_REF}"; then
 fi
 
 APP_NAME="${APP_NAME:-autore-dummy}"
-CONTAINER_PORT="${CONTAINER_PORT:-8080}"
+CONTAINER_PORT_DIISI=1
+if [[ -z "${CONTAINER_PORT:-}" ]]; then
+  CONTAINER_PORT="8080"
+  CONTAINER_PORT_DIISI=""
+fi
 DEPLOY_PORT_DIISI=1
 if [[ -z "${DEPLOY_PORT:-}" ]]; then
   DEPLOY_PORT_DIISI=""
@@ -301,16 +305,20 @@ log "Digest terverifikasi: image ID ${IMAGE_ID}"
 if [[ "${AUTORE_DEPLOY_MODE:-deploy}" == "rollback" ]]; then
   # ponytail: kalau DEPLOY_PORT tidak diisi, port diambil dari container aktif
   # (aplikasi satu port). Aplikasi multiport wajib mengirim DEPLOY_PORT.
-  if [[ -z "${DEPLOY_PORT_DIISI}" ]]; then
+  if [[ -z "${DEPLOY_PORT_DIISI}" || -z "${CONTAINER_PORT_DIISI}" ]]; then
     peta="$(docker inspect -f '{{range $p, $c := .NetworkSettings.Ports}}{{range $c}}{{.HostPort}} {{$p}}{{"\n"}}{{end}}{{end}}' "${ACTIVE_CONTAINER}" 2>/dev/null | head -n1 || true)"
     # Container berhenti kehilangan NetworkSettings.Ports; HostConfig tetap ada.
     if [[ -z "${peta}" ]]; then
       peta="$(docker inspect -f '{{range $p, $c := .HostConfig.PortBindings}}{{range $c}}{{.HostPort}} {{$p}}{{"\n"}}{{end}}{{end}}' "${ACTIVE_CONTAINER}" 2>/dev/null | head -n1 || true)"
     fi
     if [[ -n "${peta}" ]]; then
-      DEPLOY_PORT="${peta%% *}"
-      CONTAINER_PORT="${peta##* }"
-      CONTAINER_PORT="${CONTAINER_PORT%%/*}"
+      if [[ -z "${DEPLOY_PORT_DIISI}" ]]; then
+        DEPLOY_PORT="${peta%% *}"
+      fi
+      if [[ -z "${CONTAINER_PORT_DIISI}" ]]; then
+        CONTAINER_PORT="${peta##* }"
+        CONTAINER_PORT="${CONTAINER_PORT%%/*}"
+      fi
     fi
   fi
   if [[ -z "${DEPLOY_PORT_DIISI}" && -z "${peta:-}" ]]; then

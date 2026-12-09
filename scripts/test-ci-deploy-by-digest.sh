@@ -57,7 +57,7 @@ case "$cmd" in
     while [[ $# -gt 0 ]]; do
       case "$1" in
         --name) name="$2"; shift 2 ;;
-        -p) shift 2 ;;
+        -p) printf '%s\n' "$2" > "$state/last-run-port"; shift 2 ;;
         --label) shift 2 ;;
         -d) shift ;;
         *) image="$1"; shift ;;
@@ -150,6 +150,27 @@ if ! run_script env AUTORE_DEPLOY_MODE=rollback DEPLOY_PORT=8081 "$SCRIPT" "$IMA
   cat "$SCRATCH/out"; exit 1
 fi
 assert rolled_back "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["outcome"])' "$SCRATCH/.deploy-result.json")" "rollback outcome"
+
+# 2b. Rollback yang MENYEBUT DEPLOY_PORT tetap memakai port container milik
+# container aktif. Sebelumnya port container hanya diambil saat DEPLOY_PORT
+# kosong, jadi pemanggil nyata (Jenkinsfile.rollback) memasang mapping 8080 dan
+# mematikan app yang mendengar di port lain.
+reset
+mkdir -p "$SCRATCH/stub-state"
+touch "$SCRATCH/stub-state/active-port"
+if ! run_script env AUTORE_DEPLOY_MODE=rollback DEPLOY_PORT=8081 "$SCRIPT" "$IMAGE_REF"; then
+  cat "$SCRATCH/out"; exit 1
+fi
+assert rolled_back "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["outcome"])' "$SCRATCH/.deploy-result.json")" "rollback outcome (port eksplisit)"
+assert "127.0.0.1:8081:8000" "$(cat "$SCRATCH/stub-state/last-run-port")" "mapping container port rollback"
+
+# 2c. Tanpa container aktif yang bisa dibaca, port container eksplisit dipakai apa adanya.
+reset
+mkdir -p "$SCRATCH/stub-state"
+if ! run_script env AUTORE_DEPLOY_MODE=rollback DEPLOY_PORT=8081 CONTAINER_PORT=9000 "$SCRIPT" "$IMAGE_REF"; then
+  cat "$SCRATCH/out"; exit 1
+fi
+assert "127.0.0.1:8081:9000" "$(cat "$SCRATCH/stub-state/last-run-port")" "container port eksplisit dihormati"
 
 # 3. Candidate health fails with old active: old image restored, rolled_back.
 reset

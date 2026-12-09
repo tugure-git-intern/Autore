@@ -101,7 +101,7 @@ describe("DashboardOverview", () => {
     }
     expect(screen.getByText("Total Terdaftar")).toBeVisible();
     expect(screen.getByText("Container Berjalan")).toBeVisible();
-    expect(screen.getByText("Lead Time")).toBeVisible();
+    expect(screen.getByText("Durasi Build")).toBeVisible();
     expect(screen.getByText("-")).toBeVisible();
     expect(screen.getByText("Waktu proses")).toBeVisible();
     expect(screen.getByText("Status Pipeline")).toBeVisible();
@@ -143,7 +143,7 @@ describe("DashboardOverview", () => {
 
     renderOverview();
 
-    expect(await screen.findByText("Lead Time")).toBeVisible();
+    expect(await screen.findByText("Durasi Build")).toBeVisible();
     expect(screen.getByText("1m 45s")).toBeVisible();
     expect(screen.getByText("Waktu proses")).toBeVisible();
   });

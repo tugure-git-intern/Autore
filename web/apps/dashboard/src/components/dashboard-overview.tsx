@@ -122,7 +122,7 @@ export function DashboardOverview({
           hint={t("beranda.containerBerjalanSub")}
         />
         <StatCard
-          label="Lead Time"
+          label={t("beranda.leadTime")}
           value={<AnimatedLeadTime pipeline={data.latest_pipeline} />}
           icon={Clock3}
           tone="violet"

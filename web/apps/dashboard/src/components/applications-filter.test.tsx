@@ -36,7 +36,7 @@ describe("ApplicationsFilter", () => {
       "Semua status",
       "Lulus",
       "Gagal",
-      "Unknown",
+      "Tidak diketahui",
     ]);
 
     fireEvent.change(pilihan, { target: { value: "failed" } });

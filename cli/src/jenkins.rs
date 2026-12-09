@@ -266,6 +266,10 @@ pub fn trigger_parameterized(
     job_name: &str,
     params: &[(&str, &str)],
 ) -> Result<String, String> {
+    // Nama masuk URL ber-kredensial: `../`, `?`, `#` bisa membelokkan sasaran POST.
+    if !crate::connect::nama_sah(job_name) {
+        return Err("Nama job tidak sah".to_string());
+    }
     let base = normalize_jenkins_url(&cfg.url)?;
     let tmp_dir = dir_sementara("autore-jk-rollback");
     fs::create_dir_all(&tmp_dir)
@@ -810,6 +814,10 @@ fn daftarkan_job(
     xml: &str,
     label: &str,
 ) -> Result<String, String> {
+    // Nama masuk URL ber-kredensial: `../`, `?`, `#` bisa membelokkan sasaran POST.
+    if !crate::connect::nama_sah(job_name) {
+        return Err("Nama job tidak sah".to_string());
+    }
     let base = normalize_jenkins_url(&cfg.url)?;
     let tmp_dir = dir_sementara(&format!("autore-jk-{label}-xml"));
 
@@ -1016,6 +1024,30 @@ mod tests {
             xml.contains("<name>PROMOTE_APPROVAL_TOKEN</name>"),
             "XML job promosi tidak mendeklarasikan PROMOTE_APPROVAL_TOKEN"
         );
+    }
+
+    /// Nama job masuk URL ber-kredensial: `../`, `?`, `#` bisa membelokkan POST
+    /// admin ke endpoint Jenkins lain, jadi harus ditolak sebelum menyentuh jaringan.
+    #[test]
+    fn jalur_job_menolak_nama_tidak_sah() {
+        let cfg = JenkinsConfig {
+            url: "http://127.0.0.1:1".to_string(),
+            user: "u".to_string(),
+            token: "t".to_string(),
+        };
+        for nama in ["", "../../x", "x?y=1", "x#", "x/y", "."] {
+            for hasil in [
+                trigger_parameterized(&cfg, nama, &[]),
+                register_rollback_job(&cfg, nama, "https://github.com/o/r.git", "main"),
+                register_promote_job(&cfg, nama),
+            ] {
+                assert_eq!(
+                    hasil.unwrap_err(),
+                    "Nama job tidak sah",
+                    "nama {nama:?} harus ditolak karena namanya, bukan karena jaringan"
+                );
+            }
+        }
     }
 
     /// Output git di folder uji (tanpa shell, argumen array).

@@ -47,6 +47,15 @@ describe("rewrites /api ke unit Hono", () => {
     });
   });
 
+  it("meneruskan /api/settings/environments ke API loopback", async () => {
+    // Tanpa entri ini halaman Lingkungan dapat 404 HTML dari Next walau rute
+    // Hono di :9121 sudah menjawab JSON.
+    expect(await rewrites()).toContainEqual({
+      source: "/api/settings/environments",
+      destination: "http://127.0.0.1:9121/api/settings/environments",
+    });
+  });
+
   it("tidak memakai pola liar yang akan menelan /api/auth/*", async () => {
     const sumber = (await rewrites()).map((r) => r.source);
 

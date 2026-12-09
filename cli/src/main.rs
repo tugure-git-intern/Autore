@@ -1762,14 +1762,15 @@ fn execute_command(
                             Err(e) => eprintln!("{} {}", "ERROR:".red().bold(), e),
                         }
                         println!("  • Satpam Git     : aktif ({})", hook_path.display());
+                        let (staging_port, production_port) =
+                            lingkungan::port_tercatat(&workspace, &cfg.app_name)
+                                .unwrap_or((cfg.deploy_port, cfg.deploy_port));
                         workspace::catat_port(
                             &workspace,
                             &cfg.app_name,
                             cfg.app_port,
-                            cfg.deploy_port,
+                            staging_port,
                         );
-                        if let Some((staging_port, production_port)) =
-                            lingkungan::port_tercatat(&workspace, &cfg.app_name)
                         {
                             println!(
                                 "  • Staging      : http://localhost:{staging_port} (otomatis dari push)"
@@ -1822,7 +1823,7 @@ fn execute_command(
                             &workspace,
                             &cfg.app_name,
                             cfg.app_port,
-                            cfg.deploy_port,
+                            staging_port,
                         );
                         println!(
                             "  • Staging     : http://localhost:{staging_port} (otomatis dari push)"
@@ -2541,7 +2542,7 @@ fn execute_command(
             *active_project = Some(target_dir.clone());
             // Port dikunci sebelum deploy jalan: aplikasi berikutnya tidak boleh
             // diberi port ini walau container-nya belum naik.
-            workspace::catat_port(&workspace, &cfg.app_name, cfg.app_port, cfg.deploy_port);
+            workspace::catat_port(&workspace, &cfg.app_name, cfg.app_port, staging_port);
             println!("  • Staging     : http://localhost:{staging_port} (otomatis dari push)");
             println!(
                 "  • Production  : http://localhost:{production_port} (setelah promotion disetujui)"

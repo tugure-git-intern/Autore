@@ -111,3 +111,46 @@ fn tanpa_stack_mendeteksi_dari_isi_folder() {
     assert!(dockerfile.contains("FROM golang:"), "{dockerfile}");
     assert!(dockerfile.contains("EXPOSE 8080"));
 }
+
+#[test]
+fn init_mencatat_port_staging_di_registry() {
+    let tmp = TempDir::new().unwrap();
+    let ws = tmp.path().join("ws");
+    fs::create_dir_all(&ws).unwrap();
+    let out = init(
+        &ws,
+        tmp.path(),
+        &[
+            "--app-name",
+            "uji",
+            "--stack",
+            "python",
+            "--output-dir",
+            "out",
+        ],
+    );
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+
+    let baris = isi(&ws.join("registry.tsv"));
+    let baris_uji = baris
+        .lines()
+        .find(|b| b.starts_with("uji\t"))
+        .expect("baris 'uji' ada di registry.tsv");
+    let kolom: Vec<&str> = baris_uji.split('\t').collect();
+    let env: serde_json::Value = serde_json::from_str(&isi(&ws.join("environments.json")))
+        .expect("environments.json harus JSON");
+    let staging = env["uji"]["staging"]["deploy_port"]
+        .as_u64()
+        .expect("port staging tercatat di environments.json") as u16;
+
+    assert_eq!(
+        kolom[2].parse::<u16>().unwrap(),
+        staging,
+        "registry.tsv harus mencatat port staging dari ledger, bukan port workspace: {baris_uji}"
+    );
+}

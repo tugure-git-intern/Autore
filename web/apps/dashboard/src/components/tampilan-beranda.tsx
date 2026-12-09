@@ -134,7 +134,7 @@ export function BlokBeranda({
         onClick={() => tampilan.toggle(id)}
         aria-label={tf("beranda.sembunyikanBlok", { blok: judul })}
         title={tf("beranda.sembunyikanBlok", { blok: judul })}
-        className="absolute right-2 top-2 z-10 rounded-md border border-gray-200 bg-white/90 p-1.5 text-muted hover:text-ink dark:border-[var(--color-line)] dark:bg-[var(--bg-sidebar)]/90 dark:hover:text-[var(--color-ink)]"
+        className="absolute -top-3 right-3 z-10 rounded-md border border-gray-300 bg-white p-1.5 text-ink shadow-sm hover:border-[#2E406B] dark:border-[#50638b] dark:bg-[var(--bg-sidebar)] dark:text-[var(--color-ink)] dark:hover:border-[#93a8d4]"
       >
         <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
       </button>

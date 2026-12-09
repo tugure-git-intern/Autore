@@ -335,6 +335,35 @@ const ID = {
   "setelan.simpanGagal": "Gagal menyimpan.",
   "setelan.catatan":
     "Simpan aman walau server mati di tengah. Salinan lama otomatis dibuat ({berkas}). Izin baru langsung berlaku tanpa login ulang; menu sidebar menyesuaikan setelah dashboard di-restart.",
+  "pengaturan.tabLabel": "Bagian Pengaturan",
+  "pengaturan.tabPengguna": "Pengguna & Role",
+  "pengaturan.tabLingkungan": "Lingkungan",
+
+  "lingkungan.judul": "Pengaturan — Lingkungan",
+  "lingkungan.deskripsi":
+    "Target dan port deploy tiap app untuk staging dan production. Satu port host hanya bisa dipakai satu container, jadi portnya wajib berbeda.",
+  "lingkungan.ditolakIsi": "Halaman Lingkungan hanya untuk admin.",
+  "lingkungan.gagalJudul": "Gagal memuat lingkungan",
+  "lingkungan.gagalUmum": "Gagal memuat lingkungan.",
+  "lingkungan.kolomApp": "Aplikasi",
+  "lingkungan.kolomStaging": "Staging",
+  "lingkungan.kolomProduction": "Production",
+  "lingkungan.belumTerdaftar": "belum ada di workspace / registry",
+  "lingkungan.targetUntuk": "Target {lingkungan} untuk {app}",
+  "lingkungan.portUntuk": "Port {lingkungan} untuk {app}",
+  "lingkungan.contohTarget": "vps-staging",
+  "lingkungan.contohPort": "8300",
+  "lingkungan.pasanganKurang":
+    "Isi target dan port {lingkungan} untuk {app} — atau kosongkan keduanya.",
+  "lingkungan.portTidakSah": "Port {lingkungan} untuk {app} tidak sah: \"{port}\".",
+  "lingkungan.menyimpan": "Menyimpan…",
+  "lingkungan.simpan": "Simpan",
+  "lingkungan.tersimpan": "Tersimpan.",
+  "lingkungan.tersimpanBackup": "Tersimpan. Backup: {berkas}",
+  "lingkungan.simpanGagal": "Gagal menyimpan.",
+  "lingkungan.catatan":
+    "Simpan aman walau server mati di tengah. Salinan lama otomatis dibuat ({berkas}). Kosongkan target dan port untuk menandai app belum dikonfigurasi.",
+
 
   "shell.serverOffline": "Server Offline",
   "shell.dataLama": "Data Lama",
@@ -808,6 +837,35 @@ const EN: Record<KunciTerjemah, string> = {
   "setelan.simpanGagal": "Could not save.",
   "setelan.catatan":
     "Saving is safe even if the server dies mid-write. The old copy is backed up automatically ({berkas}). New permissions apply immediately with no re-login; the sidebar menu follows once the dashboard restarts.",
+  "pengaturan.tabLabel": "Settings sections",
+  "pengaturan.tabPengguna": "Users & Roles",
+  "pengaturan.tabLingkungan": "Environments",
+
+  "lingkungan.judul": "Settings — Environments",
+  "lingkungan.deskripsi":
+    "Deploy target and port for each app, for staging and production. One host port runs one container, so ports must differ.",
+  "lingkungan.ditolakIsi": "The Environments page is for admins only.",
+  "lingkungan.gagalJudul": "Could not load environments",
+  "lingkungan.gagalUmum": "Could not load environments.",
+  "lingkungan.kolomApp": "Application",
+  "lingkungan.kolomStaging": "Staging",
+  "lingkungan.kolomProduction": "Production",
+  "lingkungan.belumTerdaftar": "not in workspace / registry",
+  "lingkungan.targetUntuk": "{lingkungan} target for {app}",
+  "lingkungan.portUntuk": "{lingkungan} port for {app}",
+  "lingkungan.contohTarget": "vps-staging",
+  "lingkungan.contohPort": "8300",
+  "lingkungan.pasanganKurang":
+    "Fill both target and {lingkungan} port for {app} — or leave both empty.",
+  "lingkungan.portTidakSah": "{lingkungan} port for {app} is not valid: \"{port}\".",
+  "lingkungan.menyimpan": "Saving…",
+  "lingkungan.simpan": "Save",
+  "lingkungan.tersimpan": "Saved.",
+  "lingkungan.tersimpanBackup": "Saved. Backup: {berkas}",
+  "lingkungan.simpanGagal": "Could not save.",
+  "lingkungan.catatan":
+    "Saving is safe even if the server dies mid-write. The old copy is backed up automatically ({berkas}). Leave target and port empty to mark an app as not configured.",
+
 
   "shell.serverOffline": "Server Offline",
   "shell.dataLama": "Stale Data",

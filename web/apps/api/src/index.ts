@@ -23,8 +23,9 @@ import {
 } from "./release-rollback";
 import { hatchPromote, type PromoteHandler } from "./release-promote";
 import { hatchSettings, type UsersHandler } from "./settings-users";
+import { hatchLingkungan, type LingkunganHandler } from "./settings-lingkungan";
 import { BARIS_BAWAAN, hatchConsole, type ConsoleLoader } from "./console";
-import { isUsersSaveBody } from "@autore/contracts";
+import { isEnvironmentsSaveBody, isUsersSaveBody } from "@autore/contracts";
 
 /** Konsol di-polling 2 detik oleh halaman, jadi kuotanya sendiri (bukan 10/menit). */
 const BATAS_CONSOLE = 300;
@@ -97,6 +98,12 @@ async function readAppBody(
 const MAX_BODY_AKSI = 4 * 1024;
 /** Allowlist = daftar login; 200 entri masih jauh di bawah batas ini. */
 const MAX_BODY_USERS = 64 * 1024;
+
+/** Peta lingkungan sebesar registry; batasnya lebih longgar dari allowlist. */
+const MAX_BODY_LINGKUNGAN = 256 * 1024;
+
+const BENTUK_LINGKUNGAN =
+  'body harus JSON {"revisi":"<sidik>","apps":[{"nama":"app","staging":{"target":"vps-staging","deploy_port":8300},"production":null}]}';
 
 /** Nilai query angka: bukan bilangan bulat >= 0 = pakai bawaan, bukan 500. */
 function bacaBilangan(nilai: string | undefined, bawaan: number): number {
@@ -215,6 +222,7 @@ export function createApp(
   promote: PromoteHandler = hatchPromote(),
   settings: UsersHandler = hatchSettings(),
   konsol: ConsoleLoader = configuredConsole(),
+  lingkungan: LingkunganHandler = hatchLingkungan(),
 ) {
   const app = new Hono<{ Variables: SesiVars }>();
   const limiterConsole = rateLimit({ limit: BATAS_CONSOLE, windowMs: 60_000, now: clock });
@@ -391,6 +399,28 @@ export function createApp(
       );
     }
     const hasil = await settings.simpan(c.get("sesi"), body.parsed as UsersSaveBody);
+    return c.json(hasil, hasil.status);
+  });
+
+  // Pengaturan → Lingkungan: peta app → (staging|production) target + port
+  // deploy. Sama seperti Pengguna & Role: isinya berkas di server, jadi admin
+  // saja untuk baca maupun tulis.
+  app.use("/api/settings/environments", requireSession(auth, "admin"));
+  app.use("/api/settings/environments", rateLimiter);
+
+  app.get("/api/settings/environments", async (c) => {
+    c.header("Cache-Control", "no-store");
+    return c.json(await lingkungan.baca(c.get("sesi")));
+  });
+
+  app.put("/api/settings/environments", async (c) => {
+    c.header("Cache-Control", "no-store");
+    const body = await bacaJsonTerbatas(c.req.raw, BENTUK_LINGKUNGAN, MAX_BODY_LINGKUNGAN);
+    if (!body.ok) return c.json({ ok: false, status: 400 as const, error: body.error }, 400);
+    if (!isEnvironmentsSaveBody(body.parsed)) {
+      return c.json({ ok: false, status: 400 as const, error: BENTUK_LINGKUNGAN }, 400);
+    }
+    const hasil = await lingkungan.simpan(c.get("sesi"), body.parsed);
     return c.json(hasil, hasil.status);
   });
 

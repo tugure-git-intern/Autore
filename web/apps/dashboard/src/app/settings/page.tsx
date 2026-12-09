@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Settings, ShieldCheck } from "lucide-react";
 import { PERAN_UI, parseRole, type Role, type UsersPayload } from "@autore/contracts";
 import { useBahasa } from "@/components/bahasa-provider";
+import { PengaturanTabs } from "@/components/pengaturan-tabs";
 import { PageTabHeader } from "@/components/ui/page-tab-header";
 import { useSinkronHalaman } from "@/components/app-shell";
 import { useKirimToast } from "@/components/toast";
@@ -140,6 +141,7 @@ export default function SettingsPage() {
         description={t("setelan.deskripsi")}
         icon={Settings}
       />
+      <PengaturanTabs />
 
       <div className="space-y-4 rounded-b-xl bg-white p-5 pt-4 sm:rounded-b-2xl sm:p-6 dark:bg-[var(--bg-canvas)]">
         {sumber === "env" ? (

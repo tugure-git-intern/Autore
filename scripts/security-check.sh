@@ -59,8 +59,13 @@ while IFS= read -r -d '' f; do
   fi
   all_files+=("$f")
   base="$(basename "$f")"
+  # Berkas biner tidak pernah jadi sumber bug, dan `grep -a` bisa mencocokkan
+  # string di dalamnya (mis. `os.system(` di cache Python) sehingga gate memblokir
+  # palsu. Tambahkan jenis artefak baru ke daftar ini kalau muncul.
   case "${base}" in
     *.md|*.txt|*.rst|LICENSE*) continue ;;
+    *.pyc|*.pyo|*.so|*.o|*.a|*.class|*.jar|*.zip|*.gz|*.tgz|*.tar|*.whl) continue ;;
+    *.png|*.jpg|*.jpeg|*.gif|*.ico|*.webp|*.pdf|*.woff|*.woff2|*.ttf|*.eot) continue ;;
   esac
   code_files+=("$f")
 done < <(find "${TARGET_DIR}" -path '*/.git' -prune -o -type f -print0)
@@ -76,7 +81,7 @@ if [[ ${#code_files[@]} -gt 0 ]]; then
   )
   for label in "${!dangerous_patterns[@]}"; do
     regex="${dangerous_patterns[$label]}"
-    if match=$(grep -anEm 1 "${regex}" -- "${code_files[@]}" 2>/dev/null); then
+    if match=$(grep -anIEm 1 "${regex}" -- "${code_files[@]}" 2>/dev/null); then
       file_line="${match%%:*}"
       fail_gate "Terdeteksi fungsi berbahaya (${label}) pada $(basename "${file_line}")"
     fi
@@ -86,7 +91,7 @@ fi
 if [[ ${#all_files[@]} -gt 0 ]]; then
   # Hardcoded secret / token patterns (redacted in output)
   secret_regex='(gh''p_[A-Za-z0-9]{20,}|AK''IA[0-9A-Z]{16}|-----BEGIN (RSA|OPENSSH|EC|PRIVATE) KEY-----|(PASS''WORD|SEC''RET|API_K''EY|PRIVATE_K''EY|BOT_TO''KEN)[[:space:]]*[:=][[:space:]]*['\''"][^'\''"]{6,}['\''"])'
-  if match=$(grep -anEm 1 "${secret_regex}" -- "${all_files[@]}" 2>/dev/null); then
+  if match=$(grep -anIEm 1 "${secret_regex}" -- "${all_files[@]}" 2>/dev/null); then
     file_only="$(basename "${match%%:*}")"
     fail_gate "Terdeteksi kredensial/secret tertulis langsung (hardcoded) di dalam ${file_only}"
   fi

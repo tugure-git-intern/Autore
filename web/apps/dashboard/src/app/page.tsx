@@ -28,7 +28,7 @@ export default function DashboardPage() {
             onClick={tampilan.mengatur ? tampilan.selesai : tampilan.mulai}
             aria-label={tampilan.mengatur ? t("beranda.selesaiAtur") : t("beranda.aturTampilan")}
             title={tampilan.mengatur ? t("beranda.selesaiAtur") : t("beranda.aturTampilan")}
-            className="inline-flex h-9 items-center gap-1.5 rounded-md border border-gray-200 px-3 text-xs font-medium hover:bg-gray-50 dark:border-[var(--color-line)] dark:hover:bg-[var(--bg-sidebar)]"
+            className="inline-flex h-9 items-center justify-center gap-1.5 rounded-full border border-[#50638b] bg-transparent px-3.5 text-xs font-medium text-[#2E406B] transition-colors hover:bg-[#DBEDFC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 dark:border-[#50638b] dark:text-[#DDE0E5] dark:hover:bg-[#2A3F5E] dark:hover:text-white"
           >
             {tampilan.mengatur ? (
               <Check className="h-4 w-4" aria-hidden="true" />

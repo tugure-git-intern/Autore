@@ -141,15 +141,15 @@ export default function SettingsPage() {
         icon={Settings}
       />
 
-      <div className="rounded-b-xl bg-white p-5 sm:rounded-b-2xl dark:bg-[var(--bg-canvas)]">
+      <div className="space-y-4 rounded-b-xl bg-white p-5 pt-4 sm:rounded-b-2xl sm:p-6 dark:bg-[var(--bg-canvas)]">
         {sumber === "env" ? (
-          <div className="mb-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200">
+          <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200">
             {t("setelan.envIsi")} <code>AUTORE_ALLOWED_USERS</code> {t("setelan.envEkor")}
           </div>
         ) : null}
 
         {galat ? (
-          <div className="mb-4 flex items-start gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-rose-800 dark:border-rose-900 dark:bg-rose-950/60 dark:text-rose-200">
+          <div className="flex items-start gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-rose-800 dark:border-rose-900 dark:bg-rose-950/60 dark:text-rose-200">
             <div className="text-sm">
               <p className="font-semibold">{t("setelan.gagalJudul")}</p>
               <p className="mt-1 text-xs text-rose-700 dark:text-rose-200">
@@ -162,37 +162,38 @@ export default function SettingsPage() {
           </div>
         ) : null}
 
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="text-left text-xs uppercase tracking-wide text-gray-500 dark:text-[var(--color-muted)]">
-              <th scope="col" className="pb-2">
+        <div className="overflow-x-auto rounded-lg border border-gray-100 dark:border-[var(--color-line)]">
+        <table className="w-full text-left text-sm">
+          <thead className="bg-gray-50 text-xs uppercase tracking-wide text-muted dark:bg-[var(--bg-sidebar)] dark:text-[var(--color-muted)]">
+            <tr>
+              <th scope="col" className="px-4 py-3 font-medium">
                 {t("setelan.kolomAkun")}
               </th>
-              <th scope="col" className="pb-2">
+              <th scope="col" className="w-32 px-4 py-3 font-medium">
                 {t("setelan.kolomRole")}
               </th>
-              <th scope="col" className="pb-2">
+              <th scope="col" className="w-24 px-4 py-3 text-right font-medium">
                 <span className="sr-only">{t("setelan.kolomAksi")}</span>
               </th>
             </tr>
           </thead>
-          <tbody>
+          <tbody className="divide-y divide-gray-100 dark:divide-[var(--color-line)]">
             {baris.map((b) => (
-              <tr key={b.login} className="border-t border-gray-100 dark:border-[var(--color-line)]">
-                <td className="py-2 font-mono text-xs">{b.login}</td>
-                <td className="py-2">
+              <tr key={b.login}>
+                <td className="px-4 py-3 font-mono text-xs">{b.login}</td>
+                <td className="px-4 py-3">
                   <select
                     aria-label={tf("setelan.roleUntuk", { login: b.login })}
                     value={b.role}
                     onChange={(e) => ubahRole(b.login, e.target.value)}
-                    className="rounded-md border border-gray-200 bg-white px-2 py-1 text-xs dark:border-[var(--color-line)] dark:bg-[var(--bg-sidebar)]"
+                    className="w-28 rounded-md border border-gray-200 bg-white px-2 py-1 text-xs dark:border-[var(--color-line)] dark:bg-[var(--bg-sidebar)]"
                   >
                     {PERAN_UI.map((r) => (
                       <option key={r} value={r}>{r}</option>
                     ))}
                   </select>
                 </td>
-                <td className="py-2 text-right">
+                <td className="px-4 py-3 text-right">
                   <button
                     type="button"
                     onClick={() => hapus(b.login)}
@@ -205,8 +206,9 @@ export default function SettingsPage() {
             ))}
           </tbody>
         </table>
+        </div>
 
-        <div className="mt-4 flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <input
             value={loginBaru}
             onChange={(e) => setLoginBaru(e.target.value)}
@@ -221,7 +223,7 @@ export default function SettingsPage() {
               const role = parseRole(e.target.value);
               if (role !== null) setRoleBaru(role);
             }}
-            className="rounded-md border border-gray-200 bg-white px-2 py-1.5 text-xs dark:border-[var(--color-line)] dark:bg-[var(--bg-sidebar)]"
+            className="w-28 rounded-md border border-gray-200 bg-white px-2 py-1.5 text-xs dark:border-[var(--color-line)] dark:bg-[var(--bg-sidebar)]"
           >
             {PERAN_UI.map((r) => (
               <option key={r} value={r}>{r}</option>
@@ -236,18 +238,20 @@ export default function SettingsPage() {
           </button>
         </div>
 
-        <div className="mt-6 flex items-center gap-3">
-          <button
-            type="button"
-            onClick={simpan}
-            disabled={menyimpan || !kotor || sumber === "env"}
-            className="inline-flex h-9 items-center rounded-md bg-[#273a52] px-4 text-sm font-medium text-[#eaedf3] hover:opacity-90 disabled:opacity-50 dark:bg-[#c9d9f2] dark:text-[#282c32]"
-          >
-            {menyimpan ? t("setelan.menyimpan") : t("setelan.simpan")}
-          </button>
-          <span className="text-xs text-muted">
+        <div className="flex flex-col gap-2 border-t border-gray-100 pt-4 dark:border-[var(--color-line)]">
+          <div>
+            <button
+              type="button"
+              onClick={simpan}
+              disabled={menyimpan || !kotor || sumber === "env"}
+              className="inline-flex h-9 items-center rounded-md bg-[#273a52] px-4 text-sm font-medium text-[#eaedf3] hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-[#c9d9f2] dark:text-[#282c32]"
+            >
+              {menyimpan ? t("setelan.menyimpan") : t("setelan.simpan")}
+            </button>
+          </div>
+          <p className="max-w-prose text-xs leading-relaxed text-muted">
             {tf("setelan.catatan", { berkas: "allowed-users.json.bak-*" })}
-          </span>
+          </p>
         </div>
       </div>
     </div>

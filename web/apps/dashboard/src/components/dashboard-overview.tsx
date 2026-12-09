@@ -17,6 +17,7 @@ import { Button } from "./ui/button";
 import { Card } from "./ui/card";
 import { Skeleton } from "./ui/skeleton";
 import { StatusBanner } from "./status-banner";
+import { BlokBeranda, TAMPILAN_DIAM, type TampilanBeranda } from "./tampilan-beranda";
 
 const pipelineLabels: Record<StatusValue, KunciTerjemah> = {
   idle: "status.siaga",
@@ -68,7 +69,10 @@ function AnimatedLeadTime({ pipeline }: { pipeline?: PipelineWaktu | null }) {
   );
 }
 
-export function DashboardOverview() {
+export function DashboardOverview({
+  tampilan,
+}: { tampilan?: TampilanBeranda } = {}) {
+  const tp = tampilan ?? TAMPILAN_DIAM;
   // Status and the Sync action live in the shared shell navbar.
   const { state, loading, failed, reload } = useStatus();
   const { bahasa, t } = useBahasa();
@@ -98,6 +102,7 @@ export function DashboardOverview() {
     <>
       <StatusBanner stale={stale} failed={failed} />
 
+      <BlokBeranda id="kpi" judul={t("beranda.blokKpi")} tampilan={tp}>
       <section
         aria-label={t("beranda.statistik")}
         className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-5"
@@ -132,9 +137,11 @@ export function DashboardOverview() {
         />
         <RepositoryHealthCard health={data.repository_health} />
       </section>
+      </BlokBeranda>
 
-      <OverviewAnalytics />
+      <OverviewAnalytics tampilan={tp} />
 
+      <BlokBeranda id="aplikasi" judul={t("beranda.blokAplikasi")} tampilan={tp}>
       <Card className="mt-6 overflow-hidden">
         <div className="border-b border-gray-200 dark:border-[#50638b] px-5 py-4">
           <h2 className="text-sm font-semibold text-ink dark:text-[#DDE0E5]">{t("beranda.aplikasi")}</h2>
@@ -194,6 +201,7 @@ export function DashboardOverview() {
           </div>
         )}
       </Card>
+      </BlokBeranda>
     </>
   );
 }

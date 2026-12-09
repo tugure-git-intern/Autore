@@ -48,7 +48,6 @@ const nextConfig: NextConfig = {
       { source: "/api/settings/users", destination: `${API_ASAL}/api/settings/users` },
       { source: "/api/settings/environments", destination: `${API_ASAL}/api/settings/environments` },
       { source: "/api/console", destination: `${API_ASAL}/api/console` },
-      { source: "/api/console", destination: `${API_ASAL}/api/console` },
       { source: "/api/releases", destination: `${API_ASAL}/api/releases` },
       { source: "/api/releases/:id/approve", destination: `${API_ASAL}/api/releases/:id/approve` },
       { source: "/api/releases/:id/reject", destination: `${API_ASAL}/api/releases/:id/reject` },

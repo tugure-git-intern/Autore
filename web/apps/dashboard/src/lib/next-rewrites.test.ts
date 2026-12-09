@@ -63,6 +63,14 @@ describe("rewrites /api ke unit Hono", () => {
     expect(sumber.every((s) => s !== "/api/:path*")).toBe(true);
   });
 
+  it("tidak ada sumber rewrite yang dobel", async () => {
+    // Entri kembar tidak merusak rute (yang pertama menang), tapi baris kedua
+    // jadi bayangan: mengubahnya tidak berefek apa pun dan tidak ada yang error.
+    const sumber = (await rewrites()).map((r) => r.source);
+
+    expect(sumber).toEqual([...new Set(sumber)]);
+  });
+
   it("masih meneruskan endpoint dashboard yang sudah dipakai", async () => {
     const sumber = (await rewrites()).map((r) => r.source);
 

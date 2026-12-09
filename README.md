@@ -359,7 +359,7 @@ cargo test --bin autore          # 540 passed
 cargo test --test admin_cli      # 7 passed
 cargo test --test launcher_cli   # 5 passed
 
-# Web unit and contract tests (from web/) - 1093 tests across 109 files
+# Web unit and contract tests (from web/) - 1183 tests across 118 files
 npx vitest run                   # contracts + api + dashboard
 
 # Web typechecks and production build (from web/)
@@ -368,7 +368,7 @@ npx vitest run                   # contracts + api + dashboard
 ( cd apps/dashboard && npx tsc --noEmit )
 npm run build:dashboard
 
-# Browser E2E, mobile contract, and accessibility (from web/) - 102 tests across 12 spec files
+# Browser E2E, mobile contract, and accessibility (from web/) - 104 tests across 13 spec files
 npm run test:e2e                 # Playwright: a11y, audit, dashboard, fase2a, hapus-app, layout-wide, mobile, quick-start, role-ui, sbom, settings, sidebar-toggle
 npm run test:e2e -- e2e/a11y.spec.ts   # axe-core, WCAG 2.1 AA on 6 routes + dark-mode toast
 ```

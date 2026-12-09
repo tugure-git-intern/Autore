@@ -59,7 +59,9 @@ hidup() {
 # denied" mentah alih-alih pesan yang jelas.
 [ -d "$DASH" ] || bail "tidak ada $DASH"
 [ "$(id -un)" = "$(stat -c %U "$DASH")" ] || bail "jalankan sebagai $(stat -c %U "$DASH"), bukan $(id -un)"
-git -C "$REPO" diff --quiet --ignore-submodules || bail "pohon $REPO kotor; commit atau stash dulu"
+# `git diff` tidak melihat perubahan staged maupun berkas untracked, jadi gerbangnya
+# bocor; `status --porcelain` menutup keduanya (baris berisi apa pun = pohon kotor).
+[ -z "$(git -C "$REPO" status --porcelain --ignore-submodules)" ] || bail "pohon $REPO kotor; commit atau stash dulu"
 
 # Dua run bersamaan saling menimpa distDir sementara: yang satu memindahkannya
 # saat yang lain masih menulis. Satu deploy saja pada satu waktu.

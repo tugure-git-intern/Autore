@@ -51,6 +51,18 @@ printf '\n' >>"${REPO}/cli/Cargo.toml"
 tolak "pohon kotor ditolak" "kotor" -
 git -C "${REPO}" checkout -- cli/Cargo.toml
 
+# Perubahan yang sudah di-`git add` tidak muncul di `git diff`, jadi gerbang
+# lama meloloskannya; begitu juga berkas baru yang belum dilacak.
+: >"${REPO}/berkas-staged.txt"
+git -C "${REPO}" add berkas-staged.txt
+tolak "pohon dengan perubahan staged ditolak" "kotor" -
+git -C "${REPO}" rm --cached -q berkas-staged.txt
+rm -f "${REPO}/berkas-staged.txt"
+
+: >"${REPO}/berkas-baru.txt"
+tolak "pohon dengan berkas untracked ditolak" "kotor" -
+rm -f "${REPO}/berkas-baru.txt"
+
 # Deploy kedua saat kunci dipegang: menolak, bukan menunggu.
 bash -c "exec 9>\"${LOCK}\"; flock 9; sleep 5" &
 PEMEGANG=$!

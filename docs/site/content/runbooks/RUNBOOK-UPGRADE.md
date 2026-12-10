@@ -44,13 +44,12 @@ git rev-parse HEAD
 git diff --check
 ```
 
-The working tree must be clean to run `scripts/deploy-web.sh`. The script only checks
-`git diff --quiet --ignore-submodules`; that check is not a substitute for `git status` and
-does not guarantee the index or untracked files are clean. Check both yourself before
-running. The script then runs `git pull --ff-only`, builds the dashboard, swaps the `.next`
-directory, and restarts the dashboard unit. Do not run it before verifying the owner,
-branch, host, remote, and script version. The deploy script was not run while writing this
-document.
+The working tree must be clean to run `scripts/deploy-web.sh`. The script checks
+`git status --porcelain --ignore-submodules`: unstaged changes, staged changes and untracked
+files all stop it; only submodules and files ignored by `.gitignore` are not counted. The
+script then runs `git pull --ff-only`, builds the dashboard, swaps the `.next` directory, and
+restarts the dashboard unit. Do not run it before verifying the owner, branch, host, remote,
+and script version. The deploy script was not run while writing this document.
 
 Record in the change record before the upgrade:
 
@@ -143,11 +142,11 @@ This is repo configuration, not confirmation of live ports/routes.
 
 1. Build and run all web tests and CI gates before deploying.
 2. Read `scripts/deploy-web.sh` from the approved commit. The script runs without arguments
-   as the tree owner (not root/jenkins), checks the working diff
-   (`git diff --quiet --ignore-submodules`), builds a `.next-baru` directory, swaps `.next`,
-   and restarts the dashboard unit. Check `git status` for staged/untracked files; the
-   script's own check does not cover those. The script runs `git pull --ff-only`; verify the
-   branch/remote first so the installed commit does not change unintentionally.
+   as the tree owner (not root/jenkins), checks that the tree is clean
+   (`git status --porcelain --ignore-submodules` — staged, unstaged and untracked are all
+   rejected), builds a `.next-baru` directory, swaps `.next`, and restarts the dashboard
+   unit. The script runs `git pull --ff-only`; verify the branch/remote first so the installed
+   commit does not change unintentionally.
 3. Use the script only if an admin confirms `AUTORE_REPO`, tree owner, unit, ports, systemd
    user rights, disk space, API/dashboard state, backout procedure, and maintenance window.
    Do not run it from the wrong workstation or checkout.

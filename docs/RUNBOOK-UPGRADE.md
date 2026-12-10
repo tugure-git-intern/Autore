@@ -30,7 +30,7 @@ git rev-parse HEAD
 git diff --check
 ```
 
-Pohon kerja harus bersih untuk menjalankan `scripts/deploy-web.sh`. Skrip hanya memeriksa `git diff --quiet --ignore-submodules`; pemeriksaan itu bukan pengganti `git status` dan tidak menjamin index maupun berkas untracked bersih. Periksa keduanya sendiri sebelum menjalankan. Skrip kemudian menjalankan `git pull --ff-only`, membangun dashboard, menukar direktori `.next`, lalu me-restart unit dashboard. Jangan jalankan sebelum memverifikasi pemilik, branch, host, remote, dan versi skrip. Deploy script tidak dijalankan saat menyusun dokumen ini.
+Pohon kerja harus bersih untuk menjalankan `scripts/deploy-web.sh`. Gerbang skrip memakai `git status --porcelain --ignore-submodules`: perubahan belum di-stage, perubahan sudah di-stage, dan berkas untracked semuanya membuat skrip berhenti; hanya keadaan submodule dan berkas yang diabaikan `.gitignore` yang tidak dihitung. Skrip kemudian menjalankan `git pull --ff-only`, membangun dashboard, menukar direktori `.next`, lalu me-restart unit dashboard. Jangan jalankan sebelum memverifikasi pemilik, branch, host, remote, dan versi skrip. Deploy script tidak dijalankan saat menyusun dokumen ini.
 
 Simpan di change record sebelum upgrade:
 
@@ -89,7 +89,7 @@ Semua prosedur berikut **Draft untuk live** sampai pemilik host memeriksa konfig
 Web terdiri atas API Hono dan dashboard Next.js; repo mendefinisikan API di `127.0.0.1:9121`, dashboard di `0.0.0.0:9120`, dan dashboard membutuhkan API. Ini konfigurasi repo, bukan konfirmasi port/route live.
 
 1. Build dan jalankan seluruh test web serta CI gate sebelum deploy.
-2. Baca `scripts/deploy-web.sh` dari commit disetujui. Skrip dijalankan tanpa argumen sebagai pemilik pohon (bukan root/jenkins), memeriksa working diff (`git diff --quiet --ignore-submodules`), membangun direktori `.next-baru`, menukar `.next`, dan me-restart unit dashboard. Periksa `git status` untuk staged/untracked; pemeriksaan skrip sendiri tidak mencakup itu. Skrip menjalankan `git pull --ff-only`; verifikasi branch/remote lebih dulu agar commit terpasang tidak berubah tanpa sengaja.
+2. Baca `scripts/deploy-web.sh` dari commit disetujui. Skrip dijalankan tanpa argumen sebagai pemilik pohon (bukan root/jenkins), memeriksa pohon bersih (`git status --porcelain --ignore-submodules` — staged, unstaged, dan untracked semuanya ditolak), membangun direktori `.next-baru`, menukar `.next`, dan me-restart unit dashboard. Skrip menjalankan `git pull --ff-only`; verifikasi branch/remote lebih dulu agar commit terpasang tidak berubah tanpa sengaja.
 3. Pakai skrip hanya bila admin mengonfirmasi `AUTORE_REPO`, pemilik pohon, unit, port, hak systemd user, ruang disk, state API/dashboard, prosedur backout, dan maintenance window. Jangan jalankan dari workstation atau checkout yang salah.
 4. Setelah deploy disetujui, cek API `/healthz` dan `/api/status`, dashboard `/`, log, status unit, dan API aksi aman. Catat commit, versi, checksum/digest, serta waktu.
 5. Bila health gagal, hentikan upgrade lain. Skrip mencoba kembali ke `.next-lama`, tetapi rollback live, kondisi kehilangan `.next-lama`, API rollout, migrasi, dan backout versi **belum diverifikasi (Draft)**. Jangan bersihkan direktori atau restart lagi tanpa persetujuan admin host.

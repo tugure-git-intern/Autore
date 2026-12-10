@@ -160,6 +160,30 @@ pub(crate) fn pilih_port(
     }
 }
 
+/// Tulis `registry.tsv` secara atomik: berkas sementara unik di folder yang sama,
+/// lalu `rename` menggantikan tujuan.
+///
+/// `catat_port`/`hapus_port` bisa berjalan dari beberapa proses sekaligus (connect,
+/// init, hapus) dan hasilnya dibaca sebagai kebenaran saat port berikutnya dialokasikan.
+/// Menulis langsung ke berkas tujuan membuat pembaca bisa melihat registry separuh
+/// tertulis — atau kosong — kalau proses mati di tengah tulisan.
+fn tulis_registry(workspace: &Path, isi: &str) -> std::io::Result<()> {
+    let reg = workspace.join("registry.tsv");
+    // Nama unik per penulisan: dua proses yang menulis bersamaan tidak boleh saling
+    // menghapus berkas sementara sebelum rename (pelajaran yang sama dengan
+    // `lingkungan::tulis_env`). Penulis terakhir tetap menang; kunci lintas proses
+    // bukan tujuan di sini.
+    let unik = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let sementara = workspace.join(format!(".registry.tsv.{}-{unik}.tmp", std::process::id()));
+    std::fs::write(&sementara, isi)?;
+    std::fs::rename(&sementara, &reg).inspect_err(|_| {
+        let _ = std::fs::remove_file(&sementara);
+    })
+}
+
 /// Kunci port aplikasi di `registry.tsv` (tambah kalau baru, segarkan kalau sudah
 /// ada) supaya aplikasi berikutnya tidak diberi port yang sama.
 pub(crate) fn catat_port(workspace: &Path, nama: &str, app_port: u16, deploy_port: u16) {
@@ -182,7 +206,7 @@ pub(crate) fn catat_port(workspace: &Path, nama: &str, app_port: u16, deploy_por
         eprintln!("WARNING: gagal menyiapkan {}: {e}", workspace.display());
         return;
     }
-    if let Err(e) = std::fs::write(&reg, isi) {
+    if let Err(e) = tulis_registry(workspace, &isi) {
         eprintln!("WARNING: gagal menulis {}: {e}", reg.display());
         return;
     }
@@ -218,7 +242,7 @@ pub(crate) fn hapus_port(workspace: &Path, nama: &str) -> bool {
     if sisa.len() == baris.len() {
         return false;
     }
-    if let Err(e) = std::fs::write(&reg, sisa.concat()) {
+    if let Err(e) = tulis_registry(workspace, &sisa.concat()) {
         eprintln!("WARNING: gagal menulis {}: {e}", reg.display());
         return false;
     }
@@ -390,6 +414,50 @@ mod tests {
         catat_port(tmp.path(), "aku", 8000, 8090);
         catat_port(tmp.path(), "lain", 8000, 8003);
         assert_eq!(pilih_port(tmp.path(), "aku", None).unwrap().1, 8090);
+    }
+
+    /// Pembaca yang sudah memegang berkas tidak boleh melihat isi berubah di bawah
+    /// tangannya: penggantian registry harus utuh (rename), bukan timpa di tempat.
+    #[test]
+    fn catat_port_mengganti_berkas_utuh_bukan_menimpanya() {
+        use std::io::Read as _;
+
+        let tmp = TempDir::new().unwrap();
+        catat_port(tmp.path(), "app-a", 8000, 8100);
+        let mut pembaca = std::fs::File::open(tmp.path().join("registry.tsv")).unwrap();
+
+        catat_port(tmp.path(), "app-b", 8001, 8101);
+
+        let mut isi_lama = String::new();
+        pembaca.read_to_string(&mut isi_lama).unwrap();
+        assert_eq!(
+            isi_lama, "app-a\t8000\t8100\n",
+            "pembaca lama harus tetap melihat isi sebelum penggantian"
+        );
+        let isi_baru = std::fs::read_to_string(tmp.path().join("registry.tsv")).unwrap();
+        assert!(
+            isi_baru.contains("app-b"),
+            "isi baru kurang app-b: {isi_baru}"
+        );
+    }
+
+    /// Berkas sementara tidak boleh tertinggal di workspace setelah tulis/hapus.
+    #[test]
+    fn tulis_registry_tidak_meninggalkan_berkas_sementara() {
+        let tmp = TempDir::new().unwrap();
+        catat_port(tmp.path(), "app-a", 8000, 8100);
+        catat_port(tmp.path(), "app-a", 8000, 8110);
+        assert!(hapus_port(tmp.path(), "app-a"));
+
+        let tertinggal: Vec<String> = std::fs::read_dir(tmp.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .filter(|n| n.contains(".tmp"))
+            .collect();
+        assert!(
+            tertinggal.is_empty(),
+            "berkas sementara tertinggal: {tertinggal:?}"
+        );
     }
 
     #[test]

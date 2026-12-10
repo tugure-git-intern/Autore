@@ -1,8 +1,8 @@
 import { execFile } from "node:child_process";
-import { readFile, stat, writeFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { catatAudit, type PencatatAudit } from "./audit";
-import { bacaRegistry, catatAplikasi } from "./registry";
+import { bacaRegistry, catatAplikasi, tulisRegistryAtomik } from "./registry";
 import { aksiBerjalan, ambilKunci, pemegangKunci } from "./kunci";
 import { promisify } from "node:util";
 import { argvQuickStart, peringatanDariOutput, repoDariOutput, type QuickStartInput } from "./quick-start";
@@ -335,7 +335,7 @@ export function hatchActions(deps: {
       .join("\n");
     if (sisa === sesudah) return "";
     try {
-      await writeFile(path, sisa, "utf8");
+      await tulisRegistryAtomik(workspace, sisa);
       return `entri registry "${nama}" dibatalkan karena aksi gagal`;
     } catch {
       return "";

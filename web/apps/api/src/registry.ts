@@ -1,4 +1,4 @@
-import { appendFile, readFile } from "node:fs/promises";
+import { appendFile, open, readFile, rename, rm } from "node:fs/promises";
 import { createConnection } from "node:net";
 import { join } from "node:path";
 
@@ -87,6 +87,35 @@ async function portDeployBebas(
   let deploy = portDeployBerikut(terpakai, () => true);
   while (deploy < DEPLOY_AKHIR && !(await cekBebas(deploy))) deploy += LANGKAH;
   return deploy;
+}
+
+/**
+ * Tulis `registry.tsv` secara atomik: berkas sementara di folder yang sama, fsync,
+ * lalu rename menimpa tujuan.
+ *
+ * `writeFile` biasa memotong berkas tujuan lebih dulu, jadi pembaca yang sedang jalan
+ * (`autore pipeline identity`, doctor, dashboard) bisa sempat melihat registry kosong
+ * atau separuh — dan alokasi port berikutnya membaca isi itu sebagai kebenaran.
+ *
+ * Catatan: penambahan satu baris (`catatAplikasi`) memakai `appendFile`; satu tulis
+ * O_APPEND kecil tidak menyingkap berkas, jadi jalur itu sengaja dibiarkan.
+ */
+export async function tulisRegistryAtomik(workspace: string, isi: string): Promise<void> {
+  const jalur = join(workspace, "registry.tsv");
+  const sementara = join(workspace, `.${process.pid}-${Date.now()}.registry.tmp`);
+  const berkas = await open(sementara, "w", 0o644);
+  try {
+    await berkas.writeFile(isi, "utf8");
+    await berkas.sync();
+  } finally {
+    await berkas.close();
+  }
+  try {
+    await rename(sementara, jalur);
+  } catch (error) {
+    await rm(sementara, { force: true });
+    throw error;
+  }
 }
 
 /**

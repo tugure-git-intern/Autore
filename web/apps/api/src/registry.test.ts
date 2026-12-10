@@ -1,5 +1,26 @@
+describe("tulisRegistryAtomik", () => {
+  it("pembaca yang sedang memegang berkas tetap melihat isi sebelum penggantian", async () => {
+    const dir = await workspace("tes-web\t8000\t8003\n");
+    const pembaca = await open(join(dir, "registry.tsv"), "r");
+    try {
+      await tulisRegistryAtomik(dir, "tes-web\t8000\t8003\nuji\t8000\t8013\n");
+      expect(await pembaca.readFile("utf8")).toBe("tes-web\t8000\t8003\n");
+      expect(await isi(dir)).toBe("tes-web\t8000\t8003\nuji\t8000\t8013\n");
+    } finally {
+      await pembaca.close();
+    }
+  });
+
+  it("tidak meninggalkan berkas sementara di workspace", async () => {
+    const dir = await workspace("tes-web\t8000\t8003\n");
+    await tulisRegistryAtomik(dir, "");
+    const tertinggal = (await readdir(dir)).filter((nama) => nama.includes(".tmp"));
+    expect(tertinggal).toEqual([]);
+  });
+});
+
 import { createServer } from "node:net";
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdtemp, open, readdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -9,6 +30,7 @@ import {
   portBebas,
   portDariJenkinsfile,
   portDeployBerikut,
+  tulisRegistryAtomik,
 } from "./registry";
 
 async function workspace(isi?: string) {

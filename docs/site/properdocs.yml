@@ -7,36 +7,11 @@ docs_dir: content
 site_dir: build
 
 theme:
-  name: materialx
-  language: en
-  palette:
-    - media: "(prefers-color-scheme: light)"
-      scheme: default
-      primary: deep orange
-      accent: deep orange
-      toggle:
-        icon: material/brightness-7
-        name: Switch to dark mode
-    - media: "(prefers-color-scheme: dark)"
-      scheme: slate
-      primary: deep orange
-      accent: deep orange
-      toggle:
-        icon: material/brightness-4
-        name: Switch to light mode
-  features:
-    # navigation.instant sengaja TIDAK dipakai: tidak kompatibel dengan
-    # language switcher contextual milik mkdocs-static-i18n.
-    - navigation.tracking
-    - navigation.sections
-    - navigation.top
-    - navigation.indexes
-    - content.code.copy
-    - content.code.annotate
-    - search.suggest
-    - search.highlight
-  icon:
-    logo: material/shield-check
+  name: shadcn
+  # Aksen oranye Autore; shadcn memakainya sebagai --theme-accent.
+  accent: "#b8451f"
+  # Tombol pindah bahasa ditambahkan lewat override header (lihat overrides/).
+  custom_dir: overrides
 
 extra_css:
   - stylesheets/autore.css
@@ -69,8 +44,6 @@ plugins:
   - i18n:
       docs_structure: suffix
       fallback_to_default: true
-      reconfigure_material: true
-      reconfigure_search: true
       languages:
         - locale: en
           name: English

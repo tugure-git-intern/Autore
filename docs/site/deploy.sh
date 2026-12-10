@@ -6,13 +6,14 @@
 #
 # Build punya dua jalur dan skrip ini memilihnya sendiri:
 #   1. venv lokal (~/.venvs/mkdocs-autore) — cepat, tanpa container;
-#   2. container python:3.12-slim — dipakai kalau venv belum ada, supaya tidak
-#      ada yang mentok di "venv tidak ada" lalu memasang paket sistem.
+#   2. container python:3.12 — dipakai kalau venv belum ada, supaya tidak ada
+#      yang mentok di "venv tidak ada" lalu memasang paket sistem. Image ini
+#      (bukan -slim) dipilih karena tema shadcn memanggil git saat build.
 set -euo pipefail
 
 VENV="${AUTORE_DOCS_VENV:-$HOME/.venvs/mkdocs-autore}"
 DOCKER="${AUTORE_DOCS_DOCKER:-docker}"
-IMAGE="${AUTORE_DOCS_IMAGE:-python:3.12-slim}"
+IMAGE="${AUTORE_DOCS_IMAGE:-python:3.12}"
 VPS="${AUTORE_DOCS_VPS:-vps}"
 TARGET="${AUTORE_DOCS_TARGET:-/var/www/autore-docs}"
 SITE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

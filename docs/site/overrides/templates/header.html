@@ -1,0 +1,59 @@
+<header class="bg-background sticky top-0 z-50 w-full" view-transition-name="header">
+    <div class="container-wrapper 3xl:fixed:px-0 px-6">
+        <div class="3xl:fixed:container flex h-(--header-height) items-center gap-2 **:data-[slot=separator]:!h-4">
+            {% include "templates/partials/burger.html" %}
+            {% include "templates/partials/site_title.html" %}
+            {% if config.theme.topbar_sections %}
+            {% include "templates/header_navigation.html" %}
+            {% endif %}
+            <div class="ml-auto flex items-center gap-2 md:flex-1 md:justify-end">
+                <div class="hidden w-full flex-1 md:flex md:w-auto md:flex-none">
+                    {% include "templates/search.html" %}
+                </div>
+                {# --- pemilih bahasa (tambahan Autore) ---
+                   shadcn tidak menyediakan pemilih bahasa sendiri; halaman tiap
+                   bahasa tetap dibangun oleh mkdocs-static-i18n pada subfolder
+                   locale (mis. /id/). Di sini hanya tautan antar-locale. #}
+                {% if page and i18n_config.languages | length > 1 %}
+                {% set bahasa_default = namespace(locale="") %}
+                {% for l in i18n_config.languages %}{% if l.default %}{% set bahasa_default.locale = l.locale %}{% endif %}{% endfor %}
+                {% set jalur = page.file.url %}
+                {% if i18n_page_locale != bahasa_default.locale %}
+                {% set jalur = jalur[i18n_page_locale | length + 1:] %}
+                {% endif %}
+                <div class="flex items-center gap-0.5 text-xs font-medium uppercase" aria-label="Bahasa">
+                    {% for l in i18n_config.languages if l.build %}
+                    {% if l.locale == i18n_page_locale %}
+                    <span class="rounded-md px-2 py-1" aria-current="true" title="{{ l.name }}">{{ l.locale }}</span>
+                    {% else %}
+                    <a class="text-muted-foreground hover:bg-accent hover:text-accent-foreground rounded-md px-2 py-1"
+                        href="{{ ((l.locale ~ '/' ~ jalur) if l.locale != bahasa_default.locale else jalur) | url }}"
+                        hreflang="{{ l.locale }}" title="{{ l.name }}">{{ l.locale }}</a>
+                    {% endif %}
+                    {% endfor %}
+                </div>
+                {% endif %}
+                {% if config.repo_url %}
+                {% include "templates/partials/header_vertical_separator.html" %}
+                {% include "templates/partials/repo.html" %}
+                {% endif %}
+
+
+                {% if "mike" in config.plugins %}
+                {% include "templates/partials/header_vertical_separator.html" %}
+                {% include "templates/version_select.html" %}
+                {% endif %}
+
+                {# The layout styles (layout-fixed / layout-full) only apply from the 3xl breakpoint (1600px) #}
+                {# so the toggle is hidden below it. The wrapper is needed because the button styles are unlayered #}
+                {# and would override a `hidden` utility set directly on the button. #}
+                <div class="hidden 3xl:flex items-center gap-2">
+                    {% include "templates/partials/header_vertical_separator.html" %}
+                    {% include "templates/partials/toggle_layout.html" %}
+                </div>
+                {% include "templates/partials/header_vertical_separator.html" %}
+                {% include "templates/partials/theme_switch.html" %}
+            </div>
+        </div>
+    </div>
+</header>

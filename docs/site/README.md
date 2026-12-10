@@ -1,6 +1,6 @@
 # Situs dokumentasi Autore
 
-Situs statis (MaterialX di atas ProperDocs) yang disajikan nginx di VPS kantor:
+Situs statis (tema shadcn di atas ProperDocs) yang disajikan nginx di VPS kantor:
 **http://192.168.0.89/** — versi Indonesia di `/id/`.
 
 ## Struktur
@@ -11,6 +11,7 @@ docs/site/
 ├── requirements.txt    # versi paket yang dipin
 ├── deploy.sh           # build + kirim ke VPS
 ├── scripts/            # check-content.py (gate isi) + test-check-content.py
+├── overrides/          # template yang ditimpa: header + pemilih bahasa
 ├── content/            # halaman; tiap halaman punya pasangan .md dan .id.md
 └── build/              # hasil build, TIDAK di-commit (.gitignore)
 ```
@@ -54,8 +55,10 @@ baris publikasi untuk validasi lokal atau tanpa persetujuan pemilik layanan.
 Build punya dua jalur dan `deploy.sh` memilihnya sendiri. Kalau venv ada
 (`~/.venvs/mkdocs-autore`, bisa diubah lewat `AUTORE_DOCS_VENV`), properdocs dipanggil
 langsung. Kalau venv belum ada tapi Docker hidup, build dijalankan di container
-`python:3.12-slim` (ubah lewat `AUTORE_DOCS_IMAGE` / `AUTORE_DOCS_DOCKER`) dengan
+`python:3.12` (ubah lewat `AUTORE_DOCS_IMAGE` / `AUTORE_DOCS_DOCKER`) dengan
 seluruh repo di-mount ke `/work` — tidak ada paket sistem yang perlu dipasang.
+Image non-slim dipakai karena tema shadcn memanggil git saat build; git tidak
+ada di image `-slim`.
 Kalau keduanya tidak ada, skrip berhenti dan mencetak dua cara memperbaikinya.
 
 Tesnya: `bash scripts/test-deploy-docs.sh` (venv dan docker palsu, tidak
@@ -67,5 +70,6 @@ VPS dan target bisa diubah lewat `AUTORE_DOCS_VPS` / `AUTORE_DOCS_TARGET`.
 
 Vhost ada di `vps:/etc/nginx/sites-available/autore-docs.conf`, root
 `/var/www/autore-docs`, `try_files $uri $uri/ $uri/index.html =404`.
-`navigation.instant` sengaja dimatikan karena tidak kompatibel dengan language
-switcher milik `mkdocs-static-i18n`.
+Pemilih bahasa EN/ID bukan bawaan tema: shadcn tidak punya, jadi ditambahkan
+lewat `overrides/templates/header.html` (tautan antar-locale memakai variabel
+`i18n_config` dari `mkdocs-static-i18n`).

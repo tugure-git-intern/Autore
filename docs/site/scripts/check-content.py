@@ -71,10 +71,10 @@ class Checker:
         self._read_config()
 
     def _read_config(self):
-        config = self.site / "mkdocs.yml"
+        config = self.site / "properdocs.yml"
         self.config_lines = []
         if not config.is_file():
-            self.violations.append(("mkdocs.yml", 1, "mkdocs.yml tidak ada"))
+            self.violations.append(("properdocs.yml", 1, "properdocs.yml tidak ada"))
             return
         self.config_lines = config.read_text(encoding="utf-8").splitlines()
         for line in self.config_lines:
@@ -116,7 +116,7 @@ class Checker:
             if target is None:
                 continue
             if not (self.content / target).is_file():
-                self.report(self.site / "mkdocs.yml", lineno,
+                self.report(self.site / "properdocs.yml", lineno,
                             f"target nav tidak ada: {target}")
 
     def _snippet_path(self, target):

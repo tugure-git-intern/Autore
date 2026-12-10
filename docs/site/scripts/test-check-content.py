@@ -50,7 +50,7 @@ class CheckContentTest(unittest.TestCase):
         self.make_complete()
 
     def make_complete(self):
-        write(self.site, "mkdocs.yml", MKDOCS_OK)
+        write(self.site, "properdocs.yml", MKDOCS_OK)
         write(self.site, "content/index.md",
               "# Home\n\n[Pipeline](concepts/pipeline.md) "
               "[anchor](concepts/pipeline.md#pipeline) "
@@ -129,16 +129,16 @@ class CheckContentTest(unittest.TestCase):
         self.assert_violation("docs/MISSING.md")
 
     def test_nav_points_to_missing_page(self):
-        write(self.site, "mkdocs.yml", MKDOCS_OK.replace(
+        write(self.site, "properdocs.yml", MKDOCS_OK.replace(
             "concepts/pipeline.md", "concepts/missing.md"))
         self.assert_violation("concepts/missing.md")
 
     def test_nav_shorthand_missing_page(self):
-        write(self.site, "mkdocs.yml", MKDOCS_OK + "  - missing.md\n")
+        write(self.site, "properdocs.yml", MKDOCS_OK + "  - missing.md\n")
         self.assert_violation("missing.md")
 
     def test_nav_quoted_shorthand_missing_page(self):
-        write(self.site, "mkdocs.yml", MKDOCS_OK + "  - \"missing.md\"\n")
+        write(self.site, "properdocs.yml", MKDOCS_OK + "  - \"missing.md\"\n")
         self.assert_violation("missing.md")
 
     def test_missing_heading_anchor(self):
@@ -175,7 +175,7 @@ class RequiredPagesTest(unittest.TestCase):
         self.assertEqual(missing, [], f"halaman wajib belum ada: {missing}")
 
     def test_required_pages_in_navigation(self):
-        config = (SITE / "mkdocs.yml").read_text(encoding="utf-8")
+        config = (SITE / "properdocs.yml").read_text(encoding="utf-8")
         missing = [page for page in REQUIRED_PAGES if f"{page}.md" not in config]
         self.assertEqual(missing, [], f"halaman wajib tidak ada di nav: {missing}")
 

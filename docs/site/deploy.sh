@@ -21,15 +21,15 @@ REPO_ROOT="$(cd "$SITE_DIR/../.." && pwd)"
 # Gate wajib sebelum build/deploy: pasangan bilingual, link, snippet, nav.
 python3 "$SITE_DIR/scripts/check-content.py" "$SITE_DIR"
 
-if [[ -x "$VENV/bin/mkdocs" ]]; then
+if [[ -x "$VENV/bin/properdocs" ]]; then
   cd "$SITE_DIR"
   # --strict: warning (mis. target nav/route rusak) menggagalkan build.
-  "$VENV/bin/mkdocs" build --clean --strict
+  "$VENV/bin/properdocs" build --clean --strict
   echo "build selesai (venv): $SITE_DIR/build"
 elif command -v "$DOCKER" >/dev/null 2>&1 && "$DOCKER" info >/dev/null 2>&1; then
-  # Snippet memakai base_path ke root repo (mkdocs.yml), jadi container harus
+  # Snippet memakai base_path ke root repo (properdocs.yml), jadi container harus
   # melihat seluruh repo, bukan hanya docs/site. Di dalam container kita bukan
-  # root, jadi pip memasang mkdocs ke /tmp/.local — PATH diberi direktori itu.
+  # root, jadi pip memasang properdocs ke /tmp/.local — PATH diberi direktori itu.
   echo "venv tidak ada ($VENV) — build lewat container $IMAGE"
   "$DOCKER" run --rm \
     --user "$(id -u):$(id -g)" \
@@ -37,7 +37,7 @@ elif command -v "$DOCKER" >/dev/null 2>&1 && "$DOCKER" info >/dev/null 2>&1; the
     -e PATH=/tmp/.local/bin:/usr/local/bin:/usr/bin:/bin \
     -v "$REPO_ROOT":/work \
     -w /work/docs/site \
-    "$IMAGE" sh -c 'pip install -q -r requirements.lock.txt && mkdocs build --clean --strict'
+    "$IMAGE" sh -c 'pip install -q -r requirements.lock.txt && properdocs build --clean --strict'
   echo "build selesai (container): $SITE_DIR/build"
 else
   echo "venv tidak ada: $VENV" >&2

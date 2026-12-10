@@ -60,7 +60,7 @@ markdown_extensions:
       custom_checkbox: true
   - pymdownx.snippets:
       # Runbook tetap satu sumber di docs/RUNBOOK-*.md; halaman site cuma menyisipkan.
-      # base_path relatif ke mkdocs.yml ini (docs/site) -> naik dua level = root repo.
+      # base_path relatif ke properdocs.yml ini (docs/site) -> naik dua level = root repo.
       base_path: ["../.."]
       check_paths: true
 

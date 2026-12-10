@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tes jalur build docs/site/deploy.sh tanpa memasang mkdocs dan tanpa menyentuh
+# Tes jalur build docs/site/deploy.sh tanpa memasang properdocs dan tanpa menyentuh
 # Docker sungguhan: venv palsu + docker palsu, lalu periksa perintah yang dipanggil.
 set -euo pipefail
 
@@ -26,22 +26,22 @@ exit 0
 EOF
 chmod +x "$TMP/docker"
 
-# venv palsu dengan mkdocs yang mencatat argumennya.
+# venv palsu dengan properdocs yang mencatat argumennya.
 mkdir -p "$TMP/venv/bin"
-cat > "$TMP/venv/bin/mkdocs" <<'EOF'
+cat > "$TMP/venv/bin/properdocs" <<'EOF'
 #!/usr/bin/env bash
-echo "mkdocs $*" >> "$MKDOCS_LOG"
+echo "properdocs $*" >> "$PROPERDOCS_LOG"
 exit 0
 EOF
-chmod +x "$TMP/venv/bin/mkdocs"
+chmod +x "$TMP/venv/bin/properdocs"
 
-# 1. venv ada -> mkdocs dipanggil langsung, Docker tidak disentuh.
+# 1. venv ada -> properdocs dipanggil langsung, Docker tidak disentuh.
 : > "$TMP/docker1.log"
-: > "$TMP/mkdocs1.log"
-DOCKER_LOG="$TMP/docker1.log" MKDOCS_LOG="$TMP/mkdocs1.log" \
+: > "$TMP/properdocs1.log"
+DOCKER_LOG="$TMP/docker1.log" PROPERDOCS_LOG="$TMP/properdocs1.log" \
   AUTORE_DOCS_VENV="$TMP/venv" AUTORE_DOCS_DOCKER="$TMP/docker" \
   bash "$DEPLOY" --build > "$TMP/out1" 2>&1
-cek "venv: mkdocs dipanggil dengan --strict" "$TMP/mkdocs1.log" "build --clean --strict"
+cek "venv: properdocs dipanggil dengan --strict" "$TMP/properdocs1.log" "build --clean --strict"
 if [[ -s "$TMP/docker1.log" ]]; then
   echo "GAGAL: venv ada tapi Docker tetap dipanggil" >&2
   gagal=1
@@ -59,7 +59,7 @@ cek "container: docker run dipanggil" "$TMP/docker2.log" "docker run"
 cek "container: memakai image yang diminta" "$TMP/docker2.log" "python:3.12-slim"
 cek "container: workdir docs/site" "$TMP/docker2.log" "-w /work/docs/site"
 cek "container: repo di-mount ke /work" "$TMP/docker2.log" "-v .*:/work"
-cek "container: mkdocs strict dijalankan" "$TMP/docker2.log" "mkdocs build --clean --strict"
+cek "container: properdocs strict dijalankan" "$TMP/docker2.log" "properdocs build --clean --strict"
 
 # 3. Tidak ada venv dan tidak ada Docker -> berhenti dengan dua jalan keluar.
 if AUTORE_DOCS_VENV="$TMP/tidak-ada" AUTORE_DOCS_DOCKER="$TMP/tidak-ada-docker" \

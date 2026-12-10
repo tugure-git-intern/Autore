@@ -1,13 +1,13 @@
 # Situs dokumentasi Autore
 
-Situs statis (MkDocs Material) yang disajikan nginx di VPS kantor:
+Situs statis (MaterialX di atas ProperDocs) yang disajikan nginx di VPS kantor:
 **http://192.168.0.89/** — versi Indonesia di `/id/`.
 
 ## Struktur
 
 ```text
 docs/site/
-├── mkdocs.yml          # tema, plugin i18n, nav
+├── properdocs.yml      # tema, plugin i18n, nav
 ├── requirements.txt    # versi paket yang dipin
 ├── deploy.sh           # build + kirim ke VPS
 ├── scripts/            # check-content.py (gate isi) + test-check-content.py
@@ -18,7 +18,7 @@ docs/site/
 ## Menambah halaman
 
 1. Tulis `content/judul.md` (Inggris) **dan** `content/judul.id.md` (Indonesia).
-2. Tambahkan entri ke `nav:` di `mkdocs.yml`.
+2. Tambahkan entri ke `nav:` di `properdocs.yml`.
 3. Build: `bash ./deploy.sh --build`.
 
 Nav hanya boleh memuat halaman yang sudah ada — target kosong menghasilkan
@@ -52,7 +52,7 @@ bash ./deploy.sh
 baris publikasi untuk validasi lokal atau tanpa persetujuan pemilik layanan.
 
 Build punya dua jalur dan `deploy.sh` memilihnya sendiri. Kalau venv ada
-(`~/.venvs/mkdocs-autore`, bisa diubah lewat `AUTORE_DOCS_VENV`), mkdocs dipanggil
+(`~/.venvs/mkdocs-autore`, bisa diubah lewat `AUTORE_DOCS_VENV`), properdocs dipanggil
 langsung. Kalau venv belum ada tapi Docker hidup, build dijalankan di container
 `python:3.12-slim` (ubah lewat `AUTORE_DOCS_IMAGE` / `AUTORE_DOCS_DOCKER`) dengan
 seluruh repo di-mount ke `/work` — tidak ada paket sistem yang perlu dipasang.

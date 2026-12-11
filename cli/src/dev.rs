@@ -408,13 +408,16 @@ fn compose_watch_yaml(
             }
         }
     };
-    // .NET sementara ikut jalur rebuild-all; sync cerdasnya menyusul.
+    // Stack terkompilasi (Java/Go/.NET) tidak disinkronkan: yang jalan di container
+    // adalah artefak hasil kompilasi, jadi menyalin berkas sumber ke /app tidak
+    // mengubah apa pun. Perubahan kode harus lewat rebuild image.
+    // ponytail: ignore 'bin/' & 'obj/' belum masuk base_ignores; kalau kelak
+    // build di host memicu rebuild berulang, tambahkan di daftar itu.
     if !sync_enabled || matches!(stack, TechStack::Java | TechStack::Go | TechStack::DotNet) {
         rebuild_all(&mut yaml);
         return Ok(yaml);
     }
     match stack {
-        TechStack::DotNet => unreachable!("DotNet lewat jalur rebuild-all di atas"),
         TechStack::Python => {
             for path in [
                 "requirements.txt",
@@ -504,7 +507,7 @@ fn compose_watch_yaml(
                 &mut yaml,
             );
         }
-        TechStack::Java | TechStack::Go => unreachable!(),
+        TechStack::Java | TechStack::Go | TechStack::DotNet => unreachable!(),
     }
     Ok(yaml)
 }
@@ -2007,6 +2010,29 @@ mod tests {
             "'build/'",
             "'dist/'",
         ] {
+            assert!(yaml.contains(ignored), "missing ignore {ignored}: {yaml}");
+        }
+    }
+
+    /// .NET termasuk stack terkompilasi: walau Dockerfile-nya bertanda
+    /// AUTORE_WATCH_SYNC_APP_V1 (sync_enabled=true), watch harus rebuild penuh —
+    /// sumber yang disalin ke /app tidak mengubah Api.dll yang sedang jalan.
+    #[test]
+    fn compose_watch_yaml_paksa_rebuild_untuk_dotnet() {
+        let dir = tempfile::tempdir().unwrap();
+        let yaml =
+            compose_watch_yaml(dir.path(), TechStack::DotNet, true, true, 8301, 8080).unwrap();
+        assert!(yaml.contains("\"8301:8080\""), "{yaml}");
+        assert!(yaml.contains("action: rebuild"), "{yaml}");
+        assert!(
+            !yaml.contains("action: sync"),
+            "stack terkompilasi tidak boleh sync: {yaml}"
+        );
+        assert!(
+            yaml.contains("path: '.'"),
+            "watch harus seluruh project: {yaml}"
+        );
+        for ignored in ["'.git/'", "'.env'", "'*.pem'", "'target/'", "'build/'"] {
             assert!(yaml.contains(ignored), "missing ignore {ignored}: {yaml}");
         }
     }

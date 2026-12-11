@@ -99,7 +99,7 @@ the build entirely until a commit from a human exists.
 
 | Flag | Meaning | Default |
 |---|---|---|
-| `--stack` | `python`, `nodejs`, `java`, `go` | guessed from folder contents |
+| `--stack` | `python`, `nodejs`, `java`, `go`, `dotnet` | guessed from folder contents |
 | `--app-port` | application port **inside** the container | the stack's standard port |
 | `--deploy-port` | host port for the deployed container | first free port from 8081 |
 | `--kode` | `contoh` or `kosong` | `kosong` |

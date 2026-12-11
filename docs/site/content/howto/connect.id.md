@@ -42,7 +42,7 @@ URL penuh.
 | `--repo` | repo sumber | wajib |
 | `--path` | direktori induk tempat clone | direktori sekarang |
 | `--app-name` | nama aplikasi di server | nama repo |
-| `--stack` | `python`, `nodejs`, `java`, `go` | ditebak dari isi repo |
+| `--stack` | `python`, `nodejs`, `java`, `go`, `dotnet` | ditebak dari isi repo |
 | `--app-port` | port aplikasi di dalam container | port standar stack |
 | `--deploy-port` | port host | port bebas pertama |
 | `--branch` | branch yang dipakai pipeline | branch default repo |

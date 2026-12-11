@@ -41,7 +41,7 @@ Accepted `--repo` forms: `<owner>/<repo>`, `github.com/<owner>/<repo>`, or a ful
 | `--repo` | source repo | required |
 | `--path` | parent directory to clone into | current directory |
 | `--app-name` | application name on the server | repo name |
-| `--stack` | `python`, `nodejs`, `java`, `go` | guessed from repo contents |
+| `--stack` | `python`, `nodejs`, `java`, `go`, `dotnet` | guessed from repo contents |
 | `--app-port` | application port inside the container | the stack's standard port |
 | `--deploy-port` | host port | first free port |
 | `--branch` | branch the pipeline runs on | the repo's default branch |

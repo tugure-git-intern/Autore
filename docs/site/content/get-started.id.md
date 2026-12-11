@@ -99,7 +99,7 @@ sampai ada commit dari manusia.
 
 | Flag | Arti | Default |
 |---|---|---|
-| `--stack` | `python`, `nodejs`, `java`, `go` | ditebak dari isi folder |
+| `--stack` | `python`, `nodejs`, `java`, `go`, `dotnet` | ditebak dari isi folder |
 | `--app-port` | port aplikasi **di dalam** container | port standar stack |
 | `--deploy-port` | port host untuk container hasil deploy | port bebas mulai 8081 |
 | `--kode` | `contoh` atau `kosong` | `kosong` |

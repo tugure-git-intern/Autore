@@ -42,7 +42,7 @@ pipeline punya definisi "lolos" yang berbeda. Autore menyamakan itu:
 
 | Bagian | Status |
 |---|---|
-| Tech stack | Python, Node.js, Java, Go |
+| Tech stack | Python, Node.js, Java, Go, .NET |
 | Registry | Nexus (`:8081`, host `:8082`) |
 | Deploy target | Docker host staging + production di VPS kantor |
 | Dashboard | Next.js, port 9120 |

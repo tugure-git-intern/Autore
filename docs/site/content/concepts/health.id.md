@@ -132,7 +132,7 @@ Sebelum rollback production:
 ## Tambahkan ke repo yang sudah ada
 
 Pilih contoh sesuai stack, lalu letakkan di file yang menjalankan HTTP server.
-Port internal default: Python `8000`, Node.js `3000`, Java `8080`, Go `8080`.
+Port internal default: Python `8000`, Node.js `3000`, Java `8080`, Go `8080`, .NET `8080`.
 Kalau aplikasi listen di port lain, berikan nilai yang sama lewat `--app-port`
 ke `init`, `connect`, atau `quick-start`.
 
@@ -242,6 +242,20 @@ ke `init`, `connect`, atau `quick-start`.
         }
     }
     ```
+
+=== ".NET — Minimal API"
+
+    ```csharp
+    var builder = WebApplication.CreateBuilder(args);
+    var app = builder.Build();
+
+    app.MapGet("/health", () => Results.Json(new { status = "ok" }));
+
+    app.Run();
+    ```
+
+    `autore init --kode contoh` sudah menulis rute ini. Port-nya dibaca dari
+    `ASPNETCORE_URLS`, yang diisi Dockerfile hasil generate dari `--app-port`.
 
 === "Go — net/http"
 

@@ -8,6 +8,10 @@ set -euo pipefail
 NAMA=(autore-nexus autore-sonarqube autore-jenkins)
 declare -A AMBANG=([autore-nexus]=3 [autore-sonarqube]=5 [autore-jenkins]=3)
 MAKS_RESTART=2
+# Disk penuh membuat build gagal total; watchdog ini titik kumpul alarm infra,
+# jadi pemeriksaan disk dibawa ke sini daripada timer/cron baru.
+AMBANG_DISK=85   # persen pemakaian / yang memicu kabar
+HIJAU_DISK=80    # di bawah ini dianggap pulih, supaya kabar tidak berulang
 
 STATE_DIR="${AUTORE_WORKSPACE:-$HOME/autore-workspace}"
 STATE="${STATE_DIR}/watchdog-infra.json"
@@ -83,6 +87,52 @@ catat() {  # $1=container $2=health $3=running $4=aksi
     "$1" "$2" "$3" "$GAGAL" "$RESTART" "$4"
 }
 
+baca_disk_state() {  # $1=file -> KABARI_PERSEN (0 = belum pernah kabari)
+  KABARI_PERSEN="$(python3 -c '
+import json, sys
+try:
+    d = json.load(open(sys.argv[1]))
+except Exception:
+    d = {}
+print(int((d.get("disk") or {}).get("kabari_persen", 0)))
+' "$1")"
+}
+
+tulis_disk_state() {  # $1=file $2=persen
+  local tmp="$1.tmp.$$"
+  mkdir -p "$(dirname "$1")"
+  python3 - "$1" "$2" "$tmp" <<'PY'
+import json, sys
+src, persen, dst = sys.argv[1:4]
+try:
+    d = json.load(open(src))
+except Exception:
+    d = {}
+d["disk"] = {"kabari_persen": int(persen)}
+json.dump(d, open(dst, "w"), indent=2, sort_keys=True)
+PY
+  mv "$tmp" "$1"
+}
+
+cek_disk() {
+  local persen
+  persen="$(df --output=pcent / | tail -1 | tr -dc '0-9')"
+  [[ -n "$persen" ]] || return 0
+  baca_disk_state "$STATE"
+  printf '[disk] / terpakai %d%% (ambang %d%%)\n' "$persen" "$AMBANG_DISK"
+  # Kabari tepat sekali saat melewati ambang, bukan tiap menit setelahnya.
+  if (( persen >= AMBANG_DISK )) && (( KABARI_PERSEN < AMBANG_DISK )); then
+    if (( DRY_RUN )); then
+      printf '[dry-run] disk / di atas ambang — kabar Telegram dikirim\n'
+    else
+      kabar "[Autore] Disk server ${persen}% terpakai (ambang ${AMBANG_DISK}%). Kalau penuh build gagal: bersihkan Nexus/workspace (lihat docs/RUNBOOK-WATCHDOG.md)."
+      tulis_disk_state "$STATE" "$persen"
+    fi
+  elif (( persen < HIJAU_DISK )); then
+    (( DRY_RUN )) || tulis_disk_state "$STATE" 0
+  fi
+}
+
 main() {
   mkdir -p "$STATE_DIR"
   local c health running ambang aksi
@@ -129,6 +179,7 @@ main() {
       catat "$c" "$health" "$running" "$aksi"
     fi
   done
+  cek_disk
 }
 
 while (( $# )); do

@@ -34,11 +34,19 @@ printf '%s\n' "${2:-}" >> "$KABAR"
 STUB
 chmod +x "$SCRATCH/bin/notify"
 
+# Stub df: skrip hanya mengambil persen dari `df --output=pcent /`.
+cat > "$SCRATCH/bin/df" <<'STUB'
+#!/usr/bin/env bash
+printf 'Use%%\n%s%%\n' "${DISK_PERSEN:-10}"
+STUB
+chmod +x "$SCRATCH/bin/df"
+
 export PATH="$SCRATCH/bin:$PATH"
 export AUTORE_WORKSPACE="$SCRATCH/ws"
 export AUTORE_NOTIFY_BIN="$SCRATCH/bin/notify"
 export HEALTH_DIR="$SCRATCH/health" RUNNING_DIR="$SCRATCH/running"
 export DOCKER_LOG="$SCRATCH/docker.log" KABAR="$SCRATCH/kabar.txt"
+export DISK_PERSEN=10
 
 NAMA=(autore-nexus autore-sonarqube autore-jenkins)
 fail() { echo "GAGAL: $*" >&2; exit 1; }
@@ -109,8 +117,25 @@ assert_eq 0 "$(jumlah_restart)" "kasus-7 restart"
 reset_case
 keluar="$(bash "$SCRIPT" --dry-run)"
 while IFS= read -r baris; do
+  [[ "$baris" == \{* ]] || continue   # baris non-JSON (mis. [disk]) bukan urusan kontrak ini
   [[ "$baris" =~ ^\{\"container\":\"[a-z-]+\",\"health\":\"(healthy|unhealthy|starting|none)\",\"running\":\"(true|false)\",.*\}$ ]] \
     || fail "kasus-8: baris JSON tidak valid: $(printf '%q' "$baris")"
 done <<< "$keluar"
 
-echo "LULUS: watchdog-infra (8 skenario)"
+# 9. disk di atas ambang -> satu kabar; jalan berikutnya tidak mengulang kabar
+reset_case
+export DISK_PERSEN=90
+run; run
+assert_eq 1 "$(grep -c 'Disk server' "$KABAR" || true)" "kasus-9 kabar disk"
+assert_eq 0 "$(jumlah_restart)" "kasus-9 restart"
+
+# 10. disk turun (pulih) lalu naik lagi -> kabar baru sekali lagi
+export DISK_PERSEN=50
+run
+export DISK_PERSEN=90
+run
+assert_eq 2 "$(grep -c 'Disk server' "$KABAR" || true)" "kasus-10 kabar setelah pulih"
+export DISK_PERSEN=10
+run
+
+echo "LULUS: watchdog-infra (10 skenario)"

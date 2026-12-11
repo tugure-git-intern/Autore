@@ -495,6 +495,11 @@ def call(Map config = [:]) {
                             """
                         }
                     }
+                    // Ruang kerja dibersihkan setiap build selesai. Dulu tidak pernah,
+                    // jadi workspace (target cargo, node_modules) menumpuk ~3G di VPS
+                    // tanpa ada yang membuang. Workspace turunan Jenkins tetap milik
+                    // build yang sama, jadi tidak ada hasil build yang dihapus di sini.
+                    cleanWs()
                 }
             }
         }

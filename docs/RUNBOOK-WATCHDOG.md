@@ -53,4 +53,6 @@ Langkah berikut berasal dari file unit di repo dan belum diuji pada host live. J
 
 `scripts/watchdog-infra.sh` adalah mekanisme terpisah untuk service sandbox Nexus, SonarQube, dan Jenkins. Container dengan health `unhealthy` atau yang berhenti dihitung gagal; `starting` dan `none` tidak memicu restart. Setelah 3 pemeriksaan gagal untuk Nexus/Jenkins atau 5 untuk SonarQube, watchdog menjalankan satu restart lalu mengirim kabar Telegram. Maksimal 2 restart per container; setelah itu ia mengabari perlunya tindakan manual. Status disimpan atomik di `$AUTORE_WORKSPACE/watchdog-infra.json`; status sehat mereset counter dan kuota restart.
 
+Selain kesehatan container, watchdog memeriksa pemakaian disk `/` tiap jalan: bila melewati 85% ia mengirim satu kabar Telegram (tidak berulang tiap menit), dan dianggap pulih setelah turun di bawah 80%. Disk penuh membuat build gagal total, jadi kabar ini penanda perlunya bersih-bersih Nexus/workspace.
+
 Ambang, restart, unit, host, dan konfigurasi live tidak diverifikasi oleh halaman ini. Jangan menganggap perilaku sandbox sebagai prosedur production. Uji yang memakai stub/test fixture (`bash scripts/test-watchdog-infra.sh`) bukan bukti bahwa instalasi atau pemulihan live berhasil.

@@ -59,8 +59,10 @@ fi
 
 # Baris binary musl hanya berlaku untuk repo Rust (Autore). Untuk aplikasi, stage itu
 # di-skip, jadi mencantumkannya membuat laporan app .NET mengaku punya binary musl.
+# Penanda yang dipakai = binary muslnya sendiri, BUKAN dist/SHA256SUMS: berkas checksum
+# itu selalu dibuat juga untuk aplikasi (isinya checksum SBOM).
 BINARY_LINE=""
-if [[ -f "${WORKSPACE}/dist/SHA256SUMS" ]]; then
+if [[ -f "${WORKSPACE}/dist/autore-linux-x86_64-musl" ]]; then
   BINARY_LINE="
 • Binary SHA: <code>${FULL_BIN_SHA:0:12}</code> (<code>autore-linux-x86_64-musl</code>)"
 fi

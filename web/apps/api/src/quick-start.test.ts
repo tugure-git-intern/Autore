@@ -74,8 +74,8 @@ describe("bacaBodyQuickStart", () => {
     expect(bacaBodyQuickStart({ nama: "web-1", stack: "go", author: { nama: "Penyerang" } }).ok).toBe(false);
   });
 
-  it("whitelist hanya memuat empat bahasa dan dua pilihan kode", () => {
-    expect(STACK_SAH).toEqual(["python", "nodejs", "java", "go"]);
+  it("whitelist memuat lima bahasa dan dua pilihan kode", () => {
+    expect(STACK_SAH).toEqual(["python", "nodejs", "java", "go", "dotnet"]);
     expect(KODE_SAH).toEqual(["contoh", "kosong"]);
   });
 });

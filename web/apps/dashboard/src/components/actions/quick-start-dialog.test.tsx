@@ -67,13 +67,19 @@ test("tombol Lanjut baru aktif setelah nama sah, dan menolak nama bergaya flag",
   expect(lanjut).toBeEnabled();
 });
 
-test("dropdown bahasa memuat empat stack dengan Node.js sebagai pilihan awal", () => {
+test("dropdown bahasa memuat lima stack dengan Node.js sebagai pilihan awal", () => {
   mockFetch(() => ({}));
   render(<QuickStartDialog />);
   fireEvent.click(screen.getByRole("button", { name: /Buat Aplikasi Baru/ }));
 
   const bahasa = screen.getByLabelText("Bahasa") as HTMLSelectElement;
-  expect([...bahasa.options].map((o) => o.value)).toEqual(["python", "nodejs", "java", "go"]);
+  expect([...bahasa.options].map((o) => o.value)).toEqual([
+    "python",
+    "nodejs",
+    "java",
+    "go",
+    "dotnet",
+  ]);
   expect(bahasa.value).toBe("nodejs");
 });
 

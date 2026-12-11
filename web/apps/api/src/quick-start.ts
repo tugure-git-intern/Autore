@@ -14,7 +14,7 @@ import type { Identitas } from "./session";
 /** Sama persis dengan `validate_app_name` di cli/src/templates.rs:227. */
 const NAMA_APP = /^[a-z0-9][a-z0-9_-]{0,62}$/;
 
-export const STACK_SAH = ["python", "nodejs", "java", "go"] as const;
+export const STACK_SAH = ["python", "nodejs", "java", "go", "dotnet"] as const;
 export type Stack = (typeof STACK_SAH)[number];
 
 export const KODE_SAH = ["contoh", "kosong"] as const;
@@ -47,7 +47,7 @@ function isKode(nilai: unknown): nilai is Kode {
  */
 export function bacaBodyQuickStart(body: unknown): HasilBaca {
   if (typeof body !== "object" || body === null || Array.isArray(body)) {
-    return { ok: false, error: 'body harus JSON {"nama":"...","stack":"python|nodejs|java|go"}' };
+    return { ok: false, error: 'body harus JSON {"nama":"...","stack":"python|nodejs|java|go|dotnet"}' };
   }
 
   const record = body as Record<string, unknown>;

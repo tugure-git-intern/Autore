@@ -105,8 +105,8 @@ test("namaSah mencerminkan validate_app_name CLI", () => {
   expect(namaSah("  coba-web  ")).toBe(true);
 });
 
-test("pilihan bahasa hanya empat stack yang dikenal CLI", () => {
-  expect(STACK).toEqual(["python", "nodejs", "java", "go"]);
+test("pilihan bahasa hanya stack yang dikenal CLI", () => {
+  expect(STACK).toEqual(["python", "nodejs", "java", "go", "dotnet"]);
 });
 
 test("org dikirim hanya kalau diisi", async () => {

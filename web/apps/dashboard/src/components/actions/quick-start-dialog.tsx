@@ -13,6 +13,7 @@ const LABEL_STACK: Record<Stack, string> = {
   nodejs: "Node.js",
   java: "Java",
   go: "Go",
+  dotnet: ".NET",
 };
 
 /**

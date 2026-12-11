@@ -143,11 +143,11 @@ async function bacaJsonTerbatas(
   }
 }
 
-/** Body quick-start wajib `{"nama":"...","stack":"python|nodejs|java|go","kode":"contoh|kosong"}`. */
+/** Body quick-start wajib `{"nama":"...","stack":"python|nodejs|java|go|dotnet","kode":"contoh|kosong"}`. */
 async function readQuickStartBody(request: Request): Promise<HasilBaca> {
   const body = await bacaJsonTerbatas(
     request,
-    'body harus JSON {"nama":"...","stack":"python|nodejs|java|go"}',
+    'body harus JSON {"nama":"...","stack":"python|nodejs|java|go|dotnet"}',
   );
   return body.ok ? bacaBodyQuickStart(body.parsed) : body;
 }

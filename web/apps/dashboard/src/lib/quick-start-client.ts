@@ -6,7 +6,7 @@ import { firstLine } from "./actions-client";
  * hanya memilih salah satu nilai yang sudah dikenal.
  */
 
-export const STACK = ["python", "nodejs", "java", "go"] as const;
+export const STACK = ["python", "nodejs", "java", "go", "dotnet"] as const;
 export type Stack = (typeof STACK)[number];
 /** Kontrak API tetap dua nilai; dashboard selalu mengirim "contoh" (repo kosong = build pertama gagal). */
 export type Kode = "contoh" | "kosong";

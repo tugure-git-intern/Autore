@@ -8,7 +8,8 @@ build. No gate can be skipped with a flag.
 | 1 | Checkout & Audit Metadata | commit, author, and repo match what is recorded |
 | 2 | Autore Static Guard & Gitleaks | no secrets or forbidden patterns in source |
 | 3 | Trivy Source & Config Scan | no `HIGH`/`CRITICAL` CVEs in dependencies and config |
-| 4 | Clippy & SonarQube SAST Gate | lint clean, no SAST findings above threshold |
+| 4 | Clippy & SonarQube SAST Gate | lint clean, no SAST findings above threshold (Rust repos) |
+| 4b | SonarQube SAST (application) | application code scanned: no bugs or vulnerabilities, duplication under the threshold |
 | 5 | Web Quality Gate | `vitest`, `tsc`, and `build` green (when a frontend exists) |
 | 5.5 | E2E Regression Gate | Playwright scenarios pass |
 | 6 | Build Image & Static musl Binary | image and binary build successfully |
@@ -31,8 +32,14 @@ scanner cannot run (Docker down, registry unreachable), the gate fails — that 
 intentional. `autore scan --no-docker` exists for local pre-commit and is marked
 non-authoritative: never use it as CI evidence.
 
-## Gates 5 and 5.5 only when relevant
+## Gates 4b, 5 and 5.5 only when relevant
 
-Applications without a frontend skip the web and E2E gates. Applications without
-Rust still pass Clippy in the sense that "there is nothing to lint" — the gate does
-not silently turn green because files are missing without a recorded reason.
+Gate 4 is Rust-only (Clippy + the Autore SAST job); gate 4b scans the application
+itself and runs whenever the repo is not a Rust one. Covered stacks: .NET, Go,
+Python, Node. Java is not covered yet and says so instead of pretending to pass.
+
+Applications without a frontend skip the web and E2E gates. The build summary counts
+only the gates that actually ran: skipped gates are named (`dilewati: ...`), never
+folded into a hardcoded `9/9`. Coverage is deliberately not enforced yet on gate 4b —
+applications do not report coverage data, and a gate that fails for a missing
+instrument is a gate people learn to ignore.

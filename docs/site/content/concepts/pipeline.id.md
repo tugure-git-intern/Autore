@@ -8,7 +8,8 @@ Setiap build menjalankan gate yang sama, dengan urutan yang sama. Satu gate gaga
 | 1 | Checkout & Audit Metadata | commit, author, dan repo sesuai yang tercatat |
 | 2 | Autore Static Guard & Gitleaks | tidak ada secret atau pola terlarang di source |
 | 3 | Trivy Source & Config Scan | tidak ada CVE `HIGH`/`CRITICAL` di dependency dan config |
-| 4 | Clippy & SonarQube SAST Gate | lint bersih, tidak ada temuan SAST di atas ambang |
+| 4 | Clippy & SonarQube SAST Gate | lint bersih, tidak ada temuan SAST di atas ambang (repo Rust) |
+| 4b | SonarQube SAST (aplikasi) | kode aplikasi dipindai: tanpa bug atau vulnerability, duplikasi di bawah ambang |
 | 5 | Web Quality Gate | `vitest`, `tsc`, dan `build` hijau (kalau ada frontend) |
 | 5.5 | E2E Regression Gate | skenario Playwright lolos |
 | 6 | Build Image & Static musl Binary | image dan binary berhasil dibangun |
@@ -31,8 +32,16 @@ menghalangi". Kalau scanner tidak bisa jalan (Docker mati, registry tidak
 terjangkau), gate gagal — itu disengaja. `autore scan --no-docker` ada untuk
 pre-commit lokal dan ditandai non-authoritative: jangan dipakai di CI.
 
-## Stage 5 dan 5.5 hanya kalau relevan
+## Stage 4b, 5, dan 5.5 hanya kalau relevan
 
-Aplikasi tanpa frontend melewati gate web dan E2E. Aplikasi tanpa Rust tetap
-melewati Clippy dalam arti "tidak ada yang perlu dilint" — gate tidak berubah
-menjadi hijau otomatis karena file tidak ada tanpa alasan yang tercatat.
+Gerbang 4 khusus Rust (Clippy + job SAST Autore); gerbang 4b memindai aplikasinya
+sendiri dan jalan setiap kali repo bukan repo Rust. Stack yang dicakup: .NET, Go,
+Python, Node. Java belum dicakup dan mengatakannya, bukan berpura-pura lulus.
+
+Aplikasi tanpa frontend melewati gerbang web dan E2E. Ringkasan build hanya menghitung
+gerbang yang benar-benar jalan: gerbang yang di-skip disebut namanya (`dilewati: ...`),
+tidak lagi dilipat ke angka `9/9` yang hardcode. Coverage sengaja belum ditegakkan di
+gerbang 4b — aplikasi belum mengirim data coverage, dan gerbang yang merah karena alat
+ukurnya belum dipasang adalah gerbang yang orang pelajari untuk diabaikan.
+
+Aplikasi tanpa

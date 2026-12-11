@@ -13,10 +13,9 @@
 // ─────────────────────────────────────────────────────────────
 var builder = WebApplication.CreateBuilder(args);
 
-// Port datang dari ASPNETCORE_URLS (diisi Dockerfile dari appPort), supaya
-// app yang didengar container selalu sama dengan yang ditunggu gate deploy.
-builder.WebHost.UseUrls(
-    Environment.GetEnvironmentVariable("ASPNETCORE_URLS") ?? "http://0.0.0.0:8080");
+// Port datang dari ASPNETCORE_URLS (diisi Dockerfile dari appPort). ASP.NET Core
+// membaca variabel itu sendiri, jadi UseUrls tidak diperlukan — dan menuliskan URL
+// http harfiah di sini hanya mengundang temuan SAST (S5332) tanpa menambah apa pun.
 
 var app = builder.Build();
 
@@ -32,7 +31,8 @@ app.MapGet("/health", () => Results.Json(new { status = "ok" }));
 // ─────────────────────────────────────────────────────
 app.MapGet("/", () => Sapaan());
 
-app.Run();
+// RunAsync, bukan Run: analyzer SAST menandai `Run()` yang memblokir (S6966).
+await app.RunAsync();
 
 // ─────────────────────────────────────────────────────────────
 // ZONA 3 (lanjutan) — ISIMU                   (BOLEH DIGANTI / DIHAPUS)

@@ -69,6 +69,17 @@ pub(crate) fn nama_sah(s: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
 }
 
+/// Benar kalau ada berkas di `dir` (bukan di subfolder) berakhiran salah satu ekstensi.
+fn punya_ekstensi(dir: &Path, ekstensi: &[&str]) -> bool {
+    std::fs::read_dir(dir).is_ok_and(|isi| {
+        isi.flatten().any(|entri| {
+            let nama = entri.file_name();
+            let nama = nama.to_string_lossy();
+            entri.path().is_file() && ekstensi.iter().any(|e| nama.ends_with(e))
+        })
+    })
+}
+
 /// Tebak stack dari berkas penanda di repo yang sudah di-clone, supaya dev
 /// tidak perlu tahu istilah teknis saat mengisi form.
 pub fn deteksi_stack(dir: &Path) -> Option<TechStack> {
@@ -81,6 +92,11 @@ pub fn deteksi_stack(dir: &Path) -> Option<TechStack> {
         Some(TechStack::NodeJs)
     } else if ada("requirements.txt") || ada("pyproject.toml") || ada("app.py") || ada("main.py") {
         Some(TechStack::Python)
+    } else if punya_ekstensi(dir, &[".csproj", ".fsproj", ".sln"]) {
+        // .NET diperiksa terakhir: repo yang sudah punya penanda stack lain tidak
+        // boleh berubah hasil deteksinya. Nama berkasnya bebas (Api.csproj), jadi
+        // diperiksa per ekstensi, bukan nama tetap.
+        Some(TechStack::DotNet)
     } else {
         None
     }
@@ -295,8 +311,9 @@ fn pilih_stack(opts: &ConnectOpts, dir: &Path) -> Result<TechStack, String> {
         .map(str::trim)
         .filter(|s| !s.is_empty())
     {
-        return TechStack::from_str_loose(s)
-            .ok_or_else(|| format!("Stack '{s}' tidak dikenali. Pilih: python, nodejs, java, go"));
+        return TechStack::from_str_loose(s).ok_or_else(|| {
+            format!("Stack '{s}' tidak dikenali. Pilih: python, nodejs, java, go, dotnet")
+        });
     }
     Ok(deteksi_stack(dir).unwrap_or(TechStack::Python))
 }
@@ -722,6 +739,13 @@ mod tests {
         std::fs::remove_file(tmp.join("package.json")).unwrap();
         std::fs::write(tmp.join("go.mod"), "module x").unwrap();
         assert_eq!(deteksi_stack(&tmp), Some(TechStack::Go));
+        std::fs::remove_file(tmp.join("go.mod")).unwrap();
+        std::fs::write(
+            tmp.join("Api.csproj"),
+            "<Project Sdk=\"Microsoft.NET.Sdk.Web\"></Project>",
+        )
+        .unwrap();
+        assert_eq!(deteksi_stack(&tmp), Some(TechStack::DotNet));
         std::fs::remove_dir_all(&tmp).ok();
     }
 }

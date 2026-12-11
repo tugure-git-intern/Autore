@@ -149,11 +149,12 @@ fn nama_app(dir: &Path, pilihan: Option<&str>) -> Result<String, String> {
 
 fn stack_pilihan(dir: &Path, pilihan: Option<&str>) -> Result<TechStack, String> {
     if let Some(s) = pilihan {
-        return TechStack::from_str_loose(s)
-            .ok_or_else(|| format!("Stack '{s}' tidak dikenali. Pilih: python, nodejs, java, go"));
+        return TechStack::from_str_loose(s).ok_or_else(|| {
+            format!("Stack '{s}' tidak dikenali. Pilih: python, nodejs, java, go, dotnet")
+        });
     }
     deteksi_stack(dir).ok_or_else(|| {
-        "tidak menemukan kode aplikasi di folder ini; sebut stack-nya: --stack python|nodejs|java|go"
+        "tidak menemukan kode aplikasi di folder ini; sebut stack-nya: --stack python|nodejs|java|go|dotnet"
             .to_string()
     })
 }
@@ -407,11 +408,13 @@ fn compose_watch_yaml(
             }
         }
     };
-    if !sync_enabled || matches!(stack, TechStack::Java | TechStack::Go) {
+    // .NET sementara ikut jalur rebuild-all; sync cerdasnya menyusul.
+    if !sync_enabled || matches!(stack, TechStack::Java | TechStack::Go | TechStack::DotNet) {
         rebuild_all(&mut yaml);
         return Ok(yaml);
     }
     match stack {
+        TechStack::DotNet => unreachable!("DotNet lewat jalur rebuild-all di atas"),
         TechStack::Python => {
             for path in [
                 "requirements.txt",
@@ -1136,6 +1139,7 @@ fn ringkasan_keluar(
         TechStack::NodeJs => "npm test",
         TechStack::Java => "mvn test (pom.xml) atau ./gradlew test (gradlew)",
         TechStack::Go => "go test ./...",
+        TechStack::DotNet => "dotnet test",
     };
     let saran_watch = if no_watch {
         ""

@@ -57,6 +57,14 @@ if [[ -f "${WORKSPACE}/dist/sbom.cdx.json" ]]; then
   SBOM_SHORT="dist/sbom.cdx.json (${SBOM_KB})"
 fi
 
+# Baris binary musl hanya berlaku untuk repo Rust (Autore). Untuk aplikasi, stage itu
+# di-skip, jadi mencantumkannya membuat laporan app .NET mengaku punya binary musl.
+BINARY_LINE=""
+if [[ -f "${WORKSPACE}/dist/SHA256SUMS" ]]; then
+  BINARY_LINE="
+• Binary SHA: <code>${FULL_BIN_SHA:0:12}</code> (<code>autore-linux-x86_64-musl</code>)"
+fi
+
 SHORT_IMAGE_TAG="${APP_NAME}:build-${BUILD_NUMBER}-${SHORT_SHA}"
 
 # Escape semua nilai dinamis untuk HTML Telegram
@@ -74,6 +82,8 @@ E_IMG_TAG="$(html_escape "${SHORT_IMAGE_TAG}")"
 E_DIGEST="$(html_escape "${SHORT_DIGEST}")"
 E_BIN_SHA="$(html_escape "${SHORT_BIN_SHA}")"
 E_SBOM="$(html_escape "${SBOM_SHORT}")"
+# Ringkasan gerbang datang dari pipeline (dihitung dari gerbang yang benar-benar jalan).
+E_GATES="$(html_escape "${GATE_RINGKAS:-}")"
 
 # Alamat server dilihat dari jaringan kantor (LAN), bukan tailnet pribadi.
 # Bisa diarahkan lewat AUTORE_HOST bila alamat server berubah.
@@ -84,12 +94,13 @@ NEXUS_URL="http://${AUTORE_HOST}:8082/#browse/browse:autore-releases"
 
 if [[ "${BUILD_STATUS}" == "SUCCESS" ]]; then
   HEADLINE="✅ <b>AUTORE CI/CD — ${E_APP} (SUKSES)</b>"
+  # Cadangan hanya untuk pipeline lama yang belum mengirim GATE_RINGKAS.
+  GERBANG_TEKS="${E_GATES:-9/9 gerbang lolos (Static, Gitleaks, Trivy FS/Image, SonarQube, SBOM, SHA256, Nexus ALLOW_ONCE, Digest)}"
   SECURITY_BLOCK="<b>Keamanan</b>
-✅ 9/9 gerbang lolos (Static, Gitleaks, Trivy FS/Image, SonarQube, SBOM, SHA256, Nexus ALLOW_ONCE, Digest)"
+✅ ${GERBANG_TEKS}"
   EVIDENCE_BLOCK="<b>Bukti</b>
 • Image: <code>${E_IMG_TAG}</code>
-• Digest: <code>${E_DIGEST}</code>
-• Binary SHA: <code>${E_BIN_SHA}</code> (<code>autore-linux-x86_64-musl</code>)
+• Digest: <code>${E_DIGEST}</code>${BINARY_LINE}
 • SBOM: <code>${E_SBOM}</code>
 • Health: <code>HTTP 200 OK</code> (<code>127.0.0.1:${DEPLOY_PORT}/health</code>)
 

@@ -91,7 +91,7 @@ def call(Map config = [:]) {
                         // Script gate HANYA dari direktori yang dipasang admin (runner/setup-agent.sh).
                         // Repo yang dipindai tidak boleh menyediakan kode yang menentukan lulus/gagal.
                         def trusted = '/usr/local/lib/autore-ci'
-                        def needed = ['ci-sonarqube-gate.sh', 'build-musl-release.sh',
+                        def needed = ['ci-sonarqube-gate.sh', 'ci-sonarqube-app.sh', 'build-musl-release.sh',
                                       'ci-nexus-publish.sh', 'ci-deploy-by-digest.sh', 'notify-telegram.sh',
                                       'ci-web-tests.sh', 'ci-web-e2e.sh']
                         def missing = needed.findAll { name ->
@@ -225,6 +225,34 @@ def call(Map config = [:]) {
                             }
                         } else {
                             echo "Dilewati: cli/Cargo.toml tidak ada — project non-Rust, gerbang clippy/SonarQube Rust tidak berlaku."
+                        }
+                    }
+                }
+            }
+
+            stage('4b. SonarQube SAST (aplikasi)') {
+                // Kebalikan stage 4: repo aplikasi (Python/Node/Go/.NET) tidak punya
+                // cli/Cargo.toml. Penjaga scaffold sengaja tetap seragam dengan stage lain
+                // (dijaga tes kontrak), pemilihan Rust vs aplikasi dilakukan di dalam steps.
+                when { expression { env.AUTORE_SCAFFOLD_ONLY != 'true' } }
+                steps {
+                    script {
+                        if (fileExists('cli/Cargo.toml')) {
+                            echo 'Dilewati: repo Rust sudah dipindai stage 4 (Clippy & SonarQube Rust).'
+                        } else {
+                            env.FAILED_STAGE = '4b. SonarQube SAST (aplikasi)'
+                            withCredentials([string(credentialsId: sonarCreds, variable: 'SONAR_TOKEN')]) {
+                                sh '/usr/local/lib/autore-ci/ci-sonarqube-app.sh'
+                            }
+                            // Stack belum didukung (mis. Java): skrip menulis .sonar-app-skip supaya
+                            // ringkasan build menyebut "dilewati", bukan mengaku SonarQube lolos.
+                            if (fileExists('.sonar-app-skip')) {
+                                env.GATE_SONAR_APP = 'dilewati: ' + readFile('.sonar-app-skip').trim()
+                            } else {
+                                env.GATE_SONAR_APP = 'jalan'
+                                record(status: 'running', stages: ['sonar-app'],
+                                       logs: ['[sonar-app] SonarQube aplikasi lulus ambang (bug, vulnerability, duplikasi)'.toString()])
+                            }
                         }
                     }
                 }
@@ -412,10 +440,33 @@ def call(Map config = [:]) {
                         // Tanpa baris ini, status "running" yang nyangkut tidak bisa dibedakan
                         // antara blok tak jalan dan penulisan yang gagal (record = best-effort).
                         echo "POST-ALWAYS: result=${currentBuild.currentResult}, digest=${verified ?: '(kosong)'}, stage-gagal=${env.FAILED_STAGE ?: '-'}"
+                        // Ringkasan gerbang dihitung dari gerbang yang BENAR-BENAR jalan.
+                        // Dulu angka "9/9" hardcode, jadi build aplikasi non-Rust mengaku lolos
+                        // SonarQube padahal stage itu di-skip. Gerbang yang di-skip kini dinamai.
+                        def gerbang = ['Static Guard', 'Gitleaks', 'Trivy FS', 'Trivy Image', 'SBOM',
+                                       'SHA256', 'Nexus ALLOW_ONCE', 'Digest']
+                        def dilewati = []
+                        if (fileExists('cli/Cargo.toml')) {
+                            gerbang << 'SonarQube (Rust)'
+                        } else if ((env.GATE_SONAR_APP ?: '') == 'jalan') {
+                            gerbang << 'SonarQube (aplikasi)'
+                        } else {
+                            dilewati << "SonarQube (${env.GATE_SONAR_APP ?: 'tidak didukung'})"
+                        }
+                        if (!fileExists('cli/Cargo.toml')) {
+                            dilewati << 'Clippy musl (hanya repo Rust)'
+                        }
+                        if (!fileExists('web/package.json')) {
+                            dilewati << 'Web Quality (tanpa frontend)'
+                        }
+                        def ringkas = "${gerbang.size()}/${gerbang.size()} gerbang berlaku lolos · digest ${verified}"
+                        if (dilewati) {
+                            ringkas = "${ringkas} · dilewati: ${dilewati.join('; ')}"
+                        }
                         def kode
                         if (currentBuild.currentResult == 'SUCCESS') {
                             kode = record(status: 'passed',
-                                          summary: "9/9 gerbang lolos · digest ${verified}".toString(),
+                                          summary: ringkas.toString(),
                                           logs: ["[done] build #${BUILD_NUMBER} SUCCESS".toString()])
                         } else {
                             kode = record(status: 'failed',
@@ -436,6 +487,7 @@ def call(Map config = [:]) {
                             sh """
                                 export TELEGRAM_CHAT_ID="${telegramChatId}"
                                 export APP_NAME="${APP_NAME}"
+                                export GATE_RINGKAS="${ringkas}"
                                 export BUILD_STATUS="${currentBuild.currentResult}"
                                 /usr/local/lib/autore-ci/notify-telegram.sh || true
                             """

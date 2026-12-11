@@ -102,9 +102,18 @@ analisis_dotnet() {
   log "2/4: dotnet-sonarscanner + build Release di ${sdk} (proyek ${proyek#"${WORKSPACE}/"})..."
   # Token dikirim sebagai env dan hanya di-expand DI DALAM container; argv di host tidak
   # pernah memuat nilainya (argv host terekam di daftar proses & konsol).
-  docker run --rm --network host --user "$(id -u):$(id -g)" \
+  #
+  # --user 0:0 disengaja: sebagai uid non-root, .NET CLI gagal pada perintah dotnet KEDUA
+  # di container ini ("System.IO.IOException: ... 'NuGet-Migrations'" saat mutex migrasi
+  # NuGet dibuat). Diuji di mesin ini: non-root gagal konsisten, termasuk dengan seccomp
+  # unconfined, apparmor unconfined, ipc=host, dan HOME/DOTNET_CLI_HOME/TMPDIR di volume.
+  # Sebabnya di luar kendali gate, jadi gate memakai root DI DALAM container ini saja, lalu
+  # menyerahkan kembali kepemilikan berkas ke pemakai agent (chown di akhir) supaya langkah
+  # berikutnya (docker build, pembersihan workspace) tetap bisa membaca/menghapusnya.
+  docker run --rm --network host --user 0:0 \
     -e HOME=/tmp -e DOTNET_CLI_TELEMETRY_OPTOUT=1 -e DOTNET_NOLOGO=1 -e NUGET_PACKAGES=/tmp/nuget \
     -e SONAR_HOST_URL="${SONAR_HOST_URL}" -e SONAR_TOKEN -e SONAR_PROJECT_KEY="${SONAR_PROJECT_KEY}" \
+    -e AGENT_UID="$(id -u)" -e AGENT_GID="$(id -g)" \
     -v "${WORKSPACE}:/usr/src" -w /usr/src \
     "${sdk}" bash -c '
 set -euo pipefail
@@ -123,6 +132,9 @@ dotnet sonarscanner begin /k:"${SONAR_PROJECT_KEY}" /n:"${SONAR_PROJECT_KEY}" \
   /d:sonar.exclusions="**/bin/**,**/obj/**,**/node_modules/**"
 dotnet build "${sasaran}" -c Release --nologo
 dotnet sonarscanner end /d:sonar.token="${SONAR_TOKEN}"
+# Kembalikan kepemilikan (bin/obj hasil build) ke pemakai agent Jenkins.
+chown -R "${AGENT_UID}:${AGENT_GID}" /usr/src/bin /usr/src/obj 2>/dev/null || true
+chown -R "${AGENT_UID}:${AGENT_GID}" /usr/src 2>/dev/null || true
 '
 }
 

@@ -241,6 +241,9 @@ def call(Map config = [:]) {
                             echo 'Dilewati: repo Rust sudah dipindai stage 4 (Clippy & SonarQube Rust).'
                         } else {
                             env.FAILED_STAGE = '4b. SonarQube SAST (aplikasi)'
+                            // Ditandai "jalan" SEBELUM skrip dipanggil: kalau skrip gagal, ringkasan
+                            // harus menyebut gerbang ini berlaku (gagal), bukan "dilewati".
+                            env.GATE_SONAR_APP = 'jalan'
                             withCredentials([string(credentialsId: sonarCreds, variable: 'SONAR_TOKEN')]) {
                                 sh '/usr/local/lib/autore-ci/ci-sonarqube-app.sh'
                             }
@@ -249,7 +252,6 @@ def call(Map config = [:]) {
                             if (fileExists('.sonar-app-skip')) {
                                 env.GATE_SONAR_APP = 'dilewati: ' + readFile('.sonar-app-skip').trim()
                             } else {
-                                env.GATE_SONAR_APP = 'jalan'
                                 record(status: 'running', stages: ['sonar-app'],
                                        logs: ['[sonar-app] SonarQube aplikasi lulus ambang (bug, vulnerability, duplikasi)'.toString()])
                             }

@@ -107,7 +107,7 @@ export function Sidebar({ terbuka }: { terbuka: boolean }) {
     <aside
       id="sidebar-utama"
       inert={terbuka ? undefined : true}
-      className={`fixed left-0 top-0 bottom-0 z-20 hidden w-[250px] shrink-0 flex-col bg-[#F0F5FE] transition-transform duration-300 ease-in-out motion-reduce:transition-none dark:bg-[#282c32] lg:flex ${
+      className={`fixed left-0 top-0 bottom-0 z-20 hidden w-[250px] shrink-0 flex-col bg-[#F0F5FE] transition-transform duration-300 ease-in-out motion-reduce:transition-none dark:bg-[#282c32] lg:flex print:hidden ${
         terbuka ? "translate-x-0" : "-translate-x-full"
       }`}
     >

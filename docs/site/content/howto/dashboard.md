@@ -65,6 +65,26 @@ The feed is built from the ledger and the audit log that already exist — no ex
 database and no extra pipeline stage. The API caches its answer for 30 seconds, so
 the bell and the page can refresh often without hammering Jenkins.
 
+## Release evidence document
+
+Every release row in **Pipeline → app detail** carries an **Evidence** button that opens
+`/bukti-rilis?app=...&release=...`: a one-page document for that single release, ready to
+print or save as PDF straight from the browser (Ctrl+P). The sidebar, topbar and mobile
+bottom bar are hidden on paper, so only the document is printed.
+
+The document holds the release identity (app, version, release id, status, environment),
+commit and build (SHA, subject, branch, build number, image digest, repository), the
+four-eyes decisions (approval, rejection, promotion, rollback with actor and time), the
+deployment (id, result, health check, digest) and the full event timeline of that release.
+
+Actors are read from the ledger first; the audit log is only used when the ledger left
+`actor` empty, matched by action, environment and a ten-minute window. When neither records
+one, the document writes "tidak tercatat" instead of guessing. Notes at the bottom mark
+truncated timelines, missing deploy events and undecided actors.
+
+The page is read-only: it stores no file on the server, writes no audit line, and has no
+cache — the printed timestamp is the moment you opened it.
+
 ## Appearance
 
 The navigation follows the Google Cloud Console pattern: the selected item is a

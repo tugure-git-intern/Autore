@@ -143,7 +143,8 @@ export function parseReleaseEvents(value: unknown): ReleaseEventsPayload {
   return { version: 1, events };
 }
 
-function releaseId(event: ReleaseEvent): string {
+/** Satu rilis = satu commit + satu build; dipakai fold dan dokumen bukti. */
+export function releaseId(event: ReleaseEvent): string {
   return `${event.app}:${event.commit}:${event.build_number}`;
 }
 

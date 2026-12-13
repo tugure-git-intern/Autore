@@ -47,7 +47,7 @@ export function NavBawah() {
   return (
     <nav
       aria-label={t("nav.navigasiBawah")}
-      className="fixed bottom-0 left-0 right-0 z-20 border-t border-gray-200 bg-[#F0F5FE] pb-[env(safe-area-inset-bottom)] dark:border-[#50638b] dark:bg-[#282c32] lg:hidden"
+      className="fixed bottom-0 left-0 right-0 z-20 border-t border-gray-200 bg-[#F0F5FE] pb-[env(safe-area-inset-bottom)] print:hidden dark:border-[#50638b] dark:bg-[#282c32] lg:hidden"
     >
       {/* Satu kolom per menu: 5 untuk non-admin, 6 untuk admin. Kolom tetap
           (bukan `grid-cols-5`) supaya label tidak terpotong saat menu bertambah. */}

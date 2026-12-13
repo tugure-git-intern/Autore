@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 import { hatchActions, spawnAutore, type ActionResult, type Actions } from "./actions";
 import { loadDashboardStatus, runAutore, type RunAutore } from "./status";
 import { loadVersiCli } from "./version";
-import { roleAtLeast, roleFor, type ActivePayload, type NotifikasiPayload, type RunsPayload, type SbomResult, type UsersSaveBody } from "@autore/contracts";
+import { roleAtLeast, roleFor, type ActivePayload, type BuktiRilis, type NotifikasiPayload, type RunsPayload, type SbomResult, type UsersSaveBody } from "@autore/contracts";
 import { getRuns } from "./runs";
 import { getActive } from "./active";
 import { bacaBodyQuickStart, type HasilBaca } from "./quick-start";
@@ -15,6 +15,7 @@ import { hatchSbom } from "./sbom";
 import { bacaAllowlist, requireSession, type AuthApi, type SesiVars } from "./session";
 import { bacaAudit, type BarisAuditLengkap } from "./audit";
 import { getNotifikasi } from "./notifikasi";
+import { getBuktiRilis } from "./bukti-rilis";
 import { loadReleases, type ReleaseLoader } from "./releases";
 import { hatchApprovals, type ApprovalHandler, type HasilKeputusan } from "./release-approval";
 import {
@@ -42,6 +43,11 @@ export type ActiveLoader = () => Promise<{ data: ActivePayload; stale: boolean }
 export type SbomLoader = (app: string) => Promise<SbomResult>;
 export type AuditLoader = (max?: number) => Promise<BarisAuditLengkap[]>;
 export type NotifikasiLoader = () => Promise<{ data: NotifikasiPayload; stale: boolean }>;
+export type BuktiLoader = (
+  app: string,
+  id: string,
+  dicetakOleh: string,
+) => Promise<BuktiRilis | null>;
 
 /**
  * Aksi (deploy/scan) membaca konfigurasi unit. Tanpa `AUTORE_WORKSPACE` aksi
@@ -226,6 +232,7 @@ export function createApp(
   konsol: ConsoleLoader = configuredConsole(),
   lingkungan: LingkunganHandler = hatchLingkungan(),
   notifikasi: NotifikasiLoader = () => getNotifikasi(),
+  bukti: BuktiLoader = (app, id, oleh) => getBuktiRilis(app, id, oleh),
 ) {
   const app = new Hono<{ Variables: SesiVars }>();
   const limiterConsole = rateLimit({ limit: BATAS_CONSOLE, windowMs: 60_000, now: clock });
@@ -288,6 +295,22 @@ export function createApp(
   // Promosi ke production adalah gerbang manual terakhir: hanya admin.
   app.use("/api/releases/:id/promote", requireSession(auth, "admin"));
   app.use("/api/releases/*", rateLimiter);
+  // Bukti rilis: dokumen audit read-only — tidak menulis berkas dan tidak
+  // menambah baris audit. Gerbang role sama dengan rilis lain; `:id` datang
+  // sebagai id rilis ter-encode (`app:commit:build`).
+  app.use("/api/releases/:id/bukti", requireSession(auth, "dev"));
+  app.get("/api/releases/:id/bukti", async (c) => {
+    const app = c.req.query("app")?.trim();
+    if (!app) return c.json({ error: "app wajib diisi" }, 400);
+    try {
+      const data = await bukti(app, c.req.param("id"), c.get("sesi").login);
+      if (!data) return c.json({ error: "rilis tidak ditemukan" }, 404);
+      return c.json({ data, stale: false });
+    } catch {
+      return c.json({ error: "gagal menyusun bukti rilis" }, 502);
+    }
+  });
+
 
   // Approve idempoten: release yang sudah disetujui tetap 200 tanpa event kedua.
   app.post("/api/releases/:id/approve", async (c) => {

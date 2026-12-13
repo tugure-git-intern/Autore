@@ -94,6 +94,7 @@ describe("rewrites /api ke unit Hono", () => {
         "/api/releases/:id/reject",
         "/api/releases/:id/promote",
         "/api/releases/:id/rollback",
+        "/api/releases/:id/bukti",
         "/api/console",
       ]),
     );

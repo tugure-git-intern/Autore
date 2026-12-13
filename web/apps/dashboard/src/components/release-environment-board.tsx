@@ -7,6 +7,8 @@ import {
   type StatusRelease,
 } from "@autore/contracts";
 import { ReleaseKeputusan } from "./release-keputusan";
+import Link from "next/link";
+import { alamatBukti } from "@/lib/bukti-rilis-client";
 import type { ReactNode } from "react";
 import { Badge, type BadgeTone } from "./ui/badge";
 import { useBahasa } from "./bahasa-provider";
@@ -275,6 +277,15 @@ function ReleaseRow({
             {ringkasDigest(release.image_digest)}
           </code>
         </p>
+
+        <div className="shrink-0">
+          <Link
+            href={alamatBukti(release.application_id, release.id)}
+            className="rounded border border-gray-300 px-2 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-[var(--color-line)] dark:text-gray-200 dark:hover:bg-[var(--bg-sidebar)]"
+          >
+            {t("rilis.bukti")}
+          </Link>
+        </div>
 
         <div className="empty:hidden shrink-0">
           <ReleaseKeputusan

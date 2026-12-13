@@ -65,6 +65,27 @@ Feed-nya disusun dari ledger dan audit log yang sudah ada — tanpa basis data b
 dan tanpa stage pipeline tambahan. API-nya menyimpan jawabannya selama 30 detik,
 jadi lonceng dan halamannya boleh sering menyegarkan tanpa membebani Jenkins.
 
+## Dokumen bukti rilis
+
+Tiap baris rilis di **Pipeline → detail aplikasi** punya tombol **Bukti** yang membuka
+`/bukti-rilis?app=...&release=...`: dokumen satu halaman untuk rilis itu, siap dicetak atau
+disimpan sebagai PDF langsung dari peramban (Ctrl+P). Sidebar, topbar, dan bar bawah mobile
+disembunyikan saat cetak, jadi yang tercetak hanya dokumennya.
+
+Dokumennya memuat identitas rilis (aplikasi, versi, id rilis, status, lingkungan), commit
+dan build (SHA, pesan, branch, nomor build, digest image, repositori), keputusan empat mata
+(persetujuan, penolakan, promosi, rollback beserta pelaku dan waktunya), deployment (id,
+hasil, health check, digest), dan seluruh timeline kejadian rilis itu.
+
+Pelaku dibaca dari ledger lebih dulu; audit log hanya dipakai bila ledger meninggalkan
+`actor` kosong, dicocokkan lewat aksi, lingkungan, dan jendela sepuluh menit. Bila keduanya
+tidak merekam, dokumennya menulis "tidak tercatat" — tidak pernah menebak. Catatan di bawah
+menandai timeline yang dipotong, rilis yang belum punya event deploy, dan keputusan tanpa
+pelaku.
+
+Halamannya read-only: tidak menyimpan berkas di server, tidak menulis baris audit, dan tanpa
+cache — waktu cetaknya adalah saat Anda membukanya.
+
 ## Tampilan
 
 Navigasinya mengikuti pola Google Cloud Console: item terpilih berupa pita selebar

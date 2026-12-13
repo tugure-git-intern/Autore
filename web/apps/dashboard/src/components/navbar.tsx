@@ -27,7 +27,7 @@ export function Navbar({
     /* z-30 + latar transparan di desktop: tombol hamburger digambar di atas kartu
        sidebar (z-20) yang warnanya sama dengan topbar, jadi tidak ada garis sambung.
        Di mobile topbar tetap solid karena konten di bawahnya ikut menggulir. */
-    <header className="sticky top-0 z-10 w-full bg-[#F0F5FE] dark:bg-[#282c32]">
+    <header className="sticky top-0 z-10 w-full bg-[#F0F5FE] print:hidden dark:bg-[#282c32]">
       {/* Padding kiri baris = lebar sidebar + celah (262px), jadi hamburger dan
           tagline duduk di atas area konten, bukan menabrak kartu sidebar.
           Saat sidebar ditutup padding menyusut ke 12px dengan transisi yang sama

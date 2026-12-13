@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 import { hatchActions, spawnAutore, type ActionResult, type Actions } from "./actions";
 import { loadDashboardStatus, runAutore, type RunAutore } from "./status";
 import { loadVersiCli } from "./version";
-import { roleAtLeast, roleFor, type ActivePayload, type RunsPayload, type SbomResult, type UsersSaveBody } from "@autore/contracts";
+import { roleAtLeast, roleFor, type ActivePayload, type NotifikasiPayload, type RunsPayload, type SbomResult, type UsersSaveBody } from "@autore/contracts";
 import { getRuns } from "./runs";
 import { getActive } from "./active";
 import { bacaBodyQuickStart, type HasilBaca } from "./quick-start";
@@ -14,6 +14,7 @@ import { bacaBodyHapusApp, type HasilBacaHapus } from "./hapus-app";
 import { hatchSbom } from "./sbom";
 import { bacaAllowlist, requireSession, type AuthApi, type SesiVars } from "./session";
 import { bacaAudit, type BarisAuditLengkap } from "./audit";
+import { getNotifikasi } from "./notifikasi";
 import { loadReleases, type ReleaseLoader } from "./releases";
 import { hatchApprovals, type ApprovalHandler, type HasilKeputusan } from "./release-approval";
 import {
@@ -40,6 +41,7 @@ export type RunsLoader = () => Promise<{ data: RunsPayload; stale: boolean }>;
 export type ActiveLoader = () => Promise<{ data: ActivePayload; stale: boolean }>;
 export type SbomLoader = (app: string) => Promise<SbomResult>;
 export type AuditLoader = (max?: number) => Promise<BarisAuditLengkap[]>;
+export type NotifikasiLoader = () => Promise<{ data: NotifikasiPayload; stale: boolean }>;
 
 /**
  * Aksi (deploy/scan) membaca konfigurasi unit. Tanpa `AUTORE_WORKSPACE` aksi
@@ -223,6 +225,7 @@ export function createApp(
   settings: UsersHandler = hatchSettings(),
   konsol: ConsoleLoader = configuredConsole(),
   lingkungan: LingkunganHandler = hatchLingkungan(),
+  notifikasi: NotifikasiLoader = () => getNotifikasi(),
 ) {
   const app = new Hono<{ Variables: SesiVars }>();
   const limiterConsole = rateLimit({ limit: BATAS_CONSOLE, windowMs: 60_000, now: clock });
@@ -432,6 +435,17 @@ export function createApp(
     c.header("Cache-Control", "no-store");
     const data = await audit(100);
     return c.json({ data, total: data.length });
+  });
+
+  // Feed notifikasi memuat login pelaku dan menembak Jenkins + ledger sekaligus:
+  // sesi wajib seperti riwayat lain. Limiternya sendiri karena halaman Notifikasi
+  // dan lonceng topbar menarik endpoint yang sama, sering hampir bersamaan.
+  app.use("/api/notifikasi", requireSession(auth, "dev"));
+  app.use("/api/notifikasi", rateLimiter);
+
+  app.get("/api/notifikasi", async (c) => {
+    c.header("Cache-Control", "no-store");
+    return c.json(await notifikasi());
   });
 
   // Konsol memuat keluaran mentah proses di server: log build, log container,

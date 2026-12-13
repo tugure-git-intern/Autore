@@ -30,6 +30,15 @@ describe("rewrites /api ke unit Hono", () => {
     });
   });
 
+  it("meneruskan /api/notifikasi ke API loopback", async () => {
+    // Tanpa entri ini lonceng topbar dan halaman Notifikasi dapat 404 HTML dari
+    // Next, bukan 200 JSON dari Hono.
+    expect(await rewrites()).toContainEqual({
+      source: "/api/notifikasi",
+      destination: "http://127.0.0.1:9121/api/notifikasi",
+    });
+  });
+
   it("meneruskan /api/console ke API loopback", async () => {
     // Tanpa entri ini halaman Konsol dapat 404 HTML dari Next (bukan 200 JSON
     // dari Hono), walau `GET /api/console` di :9121 sudah benar.

@@ -17,7 +17,9 @@ import type { KunciTerjemah } from "@/lib/i18n";
  * menggulir baris panjang, dan kolom ketujuh membuat label terpotong di 360px.
  * Sidebar desktop tetap menampilkannya.
  */
-const SEMBUNYI_MOBILE: readonly string[] = ["/console"];
+// Notifikasi punya pintu sendiri di topbar (lonceng), jadi bar bawah tidak
+// perlu kolom kedelapan yang akan memotong label di layar 360px.
+const SEMBUNYI_MOBILE: readonly string[] = ["/console", "/notifikasi"];
 
 const LABEL_PENDEK: Record<HrefMenu, KunciTerjemah> = {
   "/": "nav.dashboard",
@@ -25,6 +27,7 @@ const LABEL_PENDEK: Record<HrefMenu, KunciTerjemah> = {
   "/pipeline": "nav.pipelinePendek",
   "/security": "nav.keamananPendek",
   "/audit": "nav.auditPendek",
+  "/notifikasi": "nav.notifikasiPendek",
   // Dibutuhkan tipe Record walaupun belum tampil: lihat SEMBUNYI_MOBILE.
   "/console": "nav.consolePendek",
   "/settings": "nav.pengaturanPendek",

@@ -8,6 +8,7 @@ const ADMIN = [
   "/",
   "/applications",
   "/pipeline",
+  "/notifikasi",
   "/security",
   "/audit",
   "/console",
@@ -15,7 +16,7 @@ const ADMIN = [
 ];
 
 describe("navItemsUntuk", () => {
-  it("admin mendapat tujuh tujuan termasuk /console dan /settings", () => {
+  it("admin mendapat delapan tujuan termasuk /console dan /settings", () => {
     expect(href("admin")).toEqual(ADMIN);
   });
 
@@ -23,12 +24,12 @@ describe("navItemsUntuk", () => {
     for (const role of ["dev", "qa"] as const) {
       expect(href(role)).toContain("/console");
       expect(href(role)).not.toContain("/settings");
-      expect(href(role)).toHaveLength(6);
+      expect(href(role)).toHaveLength(7);
     }
   });
 
   it("tanpa role (belum login / di luar whitelist) tidak mendapat /console maupun /settings", () => {
-    expect(href(null)).toHaveLength(5);
+    expect(href(null)).toHaveLength(6);
     expect(href(null)).not.toContain("/console");
     expect(href(null)).not.toContain("/settings");
   });

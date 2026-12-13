@@ -298,14 +298,14 @@ describe("AppShell", () => {
 
     const jalurTerpakai = () => new Set(fetchMock.mock.calls.map(([input]) => String(input)));
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(5));
     expect(jalurTerpakai()).toEqual(
-      new Set(["/api/status", "/api/runs", "/api/active", "/api/version"]),
+      new Set(["/api/status", "/api/runs", "/api/active", "/api/version", "/api/notifikasi"]),
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Sinkronkan" }));
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(7));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(8));
     for (const url of ["/api/status", "/api/runs", "/api/active"]) {
       expect(fetchMock.mock.calls.filter(([input]) => String(input) === url)).toHaveLength(2);
     }

@@ -83,6 +83,12 @@ const stub = (runs: () => Promise<Response>) =>
       if (url === "/api/status") return response(STATUS);
       if (url === "/api/active") return response({ data: ACTIVE, stale: false });
       if (url === "/api/version") return response({ data: { cli: "v9.9.9" }, stale: false });
+      if (url === "/api/notifikasi")
+        return response({
+          generated_at: "2026-11-05T03:40:00Z",
+          items: [],
+          ringkas: { hari_ini: 0, gagal: 0, versi_naik: 0 },
+        });
       return runs();
     }),
   );

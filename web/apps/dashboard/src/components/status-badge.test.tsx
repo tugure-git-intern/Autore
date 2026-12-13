@@ -119,7 +119,7 @@ describe("Sidebar", () => {
   it("labels the PRD routes and highlights the active one in PRD green", () => {
     renderSidebar();
     const hrefs = screen.getAllByRole("link").map((link) => link.getAttribute("href"));
-    expect(hrefs).toEqual(["/", "/applications", "/pipeline", "/security", "/audit"]);
+    expect(hrefs).toEqual(["/", "/applications", "/pipeline", "/notifikasi", "/security", "/audit"]);
 
     // Menu aktif memakai sorotan #DBEDFC (pola Google Cloud Console) dengan teks
     // hijau PRD yang tetap terbaca di latar chrome #F0F5FE.

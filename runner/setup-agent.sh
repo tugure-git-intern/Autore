@@ -167,6 +167,9 @@ if [ -d "${REPO_ROOT}/scripts" ]; then
   log "Installing CI orchestrator scripts to /usr/local/lib/autore-ci"
   install -d -o root -g root -m 0755 /usr/local/lib/autore-ci
   install -o root -g root -m 0755 "${REPO_ROOT}"/scripts/*.sh /usr/local/lib/autore-ci/
+  # Skrip gerbang Python (ci-cek-versi.py) ikut dipasang: pipeline memanggilnya dari
+  # /usr/local/lib/autore-ci, bukan dari repo yang dipindai.
+  install -o root -g root -m 0755 "${REPO_ROOT}"/scripts/*.py /usr/local/lib/autore-ci/
   if [ -f "${REPO_ROOT}/sandbox/services/mitigated-cacerts" ]; then
     install -o root -g root -m 0644 "${REPO_ROOT}/sandbox/services/mitigated-cacerts" /usr/local/lib/autore-ci/mitigated-cacerts
   fi

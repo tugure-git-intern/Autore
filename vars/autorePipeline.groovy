@@ -44,6 +44,7 @@ def call(Map config = [:]) {
         (m.stages ?: []).each { s -> parts += ['--stage', s] }
         if (m.commit) { parts += ['--commit', q(m.commit)] }
         if (m.author) { parts += ['--author', q(m.author)] }
+        if (m.versi) { parts += ['--versi', q(m.versi)] }
         if (m.summary) { parts += ['--summary', q(m.summary)] }
         if (m.message) { parts += ['--message', q(m.message)] }
         (m.logs ?: []).each { l -> parts += ['--log', q(l)] }
@@ -93,7 +94,7 @@ def call(Map config = [:]) {
                         def trusted = '/usr/local/lib/autore-ci'
                         def needed = ['ci-sonarqube-gate.sh', 'ci-sonarqube-app.sh', 'build-musl-release.sh',
                                       'ci-nexus-publish.sh', 'ci-deploy-by-digest.sh', 'notify-telegram.sh',
-                                      'ci-web-tests.sh', 'ci-web-e2e.sh']
+                                      'ci-web-tests.sh', 'ci-web-e2e.sh', 'ci-cek-versi.py']
                         def missing = needed.findAll { name ->
                             sh(script: "test -x '${trusted}/${name}' && echo yes || echo no", returnStdout: true).trim() != 'yes'
                         }
@@ -187,6 +188,48 @@ def call(Map config = [:]) {
                             record(status: 'running', reset: true, stages: ['checkout'],
                                    commit: env.FULL_GIT_COMMIT, author: env.AUDIT_AUTHOR,
                                    logs: ["[checkout] commit ${env.SHORT_SHA} ${env.AUDIT_MESSAGE}".toString()])
+                        }
+                    }
+                }
+            }
+
+            stage('1b. Gerbang Versi Aplikasi') {
+                when { expression { env.AUTORE_SCAFFOLD_ONLY != 'true' } }
+                steps {
+                    script {
+                        // Versi dibaca dari berkas versi aplikasi sendiri, lalu dibandingkan
+                        // dengan versi build sukses terakhir untuk app yang sama (snapshot status).
+                        def sebelum = ''
+                        if (fileExists("${workspace}/dashboard-status.json")) {
+                            sebelum = sh(script: 'python3 -c ' + q('''import json,os
+p = os.environ["AUTORE_WORKSPACE"] + "/dashboard-status.json"
+try:
+    d = json.load(open(p))
+except Exception:
+    d = {}
+nama = os.environ.get("APP_NAME", "")
+print(next((a.get("versi", "") for a in d.get("applications", []) if a.get("name") == nama), ""))'''), returnStdout: true).trim()
+                        }
+                        def keluaran = sh(script: "AUTORE_VERSI_SEBELUM=${q(sebelum)} /usr/local/lib/autore-ci/ci-cek-versi.py", returnStdout: true).trim()
+                        def ambilVersi = { String kunci ->
+                            def m = keluaran =~ (kunci + /=([^\s]+)/)
+                            m.find() ? m.group(1) : ''
+                        }
+                        env.VERSI_STATUS = ambilVersi('VERSI_STATUS')
+                        env.VERSI_APP = ambilVersi('VERSI_APP')
+                        env.VERSI_BERKAS = ambilVersi('VERSI_BERKAS')
+                        if (env.VERSI_STATUS == 'tiada') {
+                            // Bukan pelanggaran: aplikasi tanpa berkas versi tidak punya angka
+                            // untuk dibandingkan. Dinamai terang-terangan supaya tidak terbaca
+                            // "lolos" — sama seperti gerbang SonarQube aplikasi.
+                            env.GATE_VERSI = 'dilewati'
+                            echo 'Gerbang versi dilewati: aplikasi belum punya berkas versi (package.json/pom.xml/pyproject.toml/Cargo.toml/*.csproj/VERSION).'
+                        } else {
+                            env.GATE_VERSI = 'jalan'
+                            def dari = env.VERSI_STATUS == 'pertama' ? 'build pertama' : ('sebelumnya ' + sebelum)
+                            def baris = "[versi] ${env.VERSI_APP} (${env.VERSI_STATUS}, ${dari}) dari ${env.VERSI_BERKAS}".toString()
+                            echo baris
+                            record(status: 'running', stages: ['versi'], versi: env.VERSI_APP, logs: [baris])
                         }
                     }
                 }
@@ -376,6 +419,25 @@ def call(Map config = [:]) {
                             
                             /usr/local/lib/autore-ci/ci-nexus-publish.sh
                         """
+                        script {
+                            // Tag rilis v<versi> hanya saat versinya berubah (atau build pertama):
+                            // nomor versi jadi alamat image yang bisa disebut — itulah cara menjawab
+                            // "production sekarang versi berapa". Versi yang sama TIDAK menghasilkan
+                            // tag rilis kedua: build ulang bukan rilis baru.
+                            if ((env.VERSI_STATUS == 'naik' || env.VERSI_STATUS == 'pertama') && env.APP_VERSION) {
+                                def rilisTag = "${NEXUS_DOCKER_REGISTRY}/${APP_NAME}:v${env.APP_VERSION}"
+                                sh """
+                                    set -e
+                                    docker tag "${NEXUS_DOCKER_REGISTRY}/${APP_NAME}:build-${BUILD_NUMBER}-commit-${env.FULL_GIT_COMMIT}" "${rilisTag}"
+                                    docker push "${rilisTag}"
+                                """
+                                echo "Tag rilis dibuat: ${rilisTag}"
+                                record(status: 'running', stages: ['pasang'], versi: env.APP_VERSION,
+                                       logs: ["[tag] ${rilisTag}".toString()])
+                            } else {
+                                echo "Tanpa tag rilis: versi ${env.VERSI_STATUS ?: 'tidak diketahui'} (${env.VERSI_APP ?: 'tanpa versi'})"
+                            }
+                        }
                     }
                     script {
                         record(status: 'running', stages: ['pasang'],
@@ -413,6 +475,7 @@ def call(Map config = [:]) {
                             --commit-subject "${AUDIT_MESSAGE}" \
                             --branch "${GIT_BRANCH}" \
                             --repo-url "${GIT_URL}" \
+                            --versi "${APP_VERSION}" \
                             --request-id "build-${BUILD_NUMBER}" >/dev/null
                         fi
                         exit "${deploy_code}"
@@ -462,6 +525,13 @@ def call(Map config = [:]) {
                             dilewati << 'Web Quality (tanpa frontend)'
                         }
                         def ringkas = "${gerbang.size()}/${gerbang.size()} gerbang berlaku lolos · digest ${verified}"
+                        // Versi masuk ringkasan supaya dashboard & notifikasi menjawab "versi berapa"
+                        // tanpa membuka ledger; gerbang yang dilewati dinamai, bukan disembunyikan.
+                        if (env.VERSI_STATUS && env.VERSI_STATUS != 'tiada') {
+                            ringkas = "${ringkas} · versi ${env.VERSI_APP} (${env.VERSI_STATUS})"
+                        } else {
+                            ringkas = "${ringkas} · versi tidak dideklarasikan"
+                        }
                         if (dilewati) {
                             ringkas = "${ringkas} · dilewati: ${dilewati.join('; ')}"
                         }
@@ -469,6 +539,7 @@ def call(Map config = [:]) {
                         if (currentBuild.currentResult == 'SUCCESS') {
                             kode = record(status: 'passed',
                                           summary: ringkas.toString(),
+                                          versi: env.VERSI_APP,
                                           logs: ["[done] build #${BUILD_NUMBER} SUCCESS".toString()])
                         } else {
                             kode = record(status: 'failed',
@@ -476,7 +547,7 @@ def call(Map config = [:]) {
                                           logs: ["[done] build #${BUILD_NUMBER} ${currentBuild.currentResult}".toString()])
                             if (releaseEnvironment) {
                                 def releaseKode = sh(
-                                    script: "AUTORE_WORKSPACE=${q(workspace)} ${autoreBin} release record --event build_failed --app ${q(appName)} --environment ${q(releaseEnvironment)} --build ${BUILD_NUMBER} --commit ${q(env.FULL_GIT_COMMIT ?: '')} --commit-subject ${q(env.AUDIT_MESSAGE ?: '')} --branch ${q(env.GIT_BRANCH ?: '')} --repo-url ${q(env.GIT_URL ?: '')} --error ${q(env.FAILED_STAGE ?: 'pipeline gagal')}",
+                                    script: "AUTORE_WORKSPACE=${q(workspace)} ${autoreBin} release record --event build_failed --app ${q(appName)} --environment ${q(releaseEnvironment)} --build ${BUILD_NUMBER} --commit ${q(env.FULL_GIT_COMMIT ?: '')} --commit-subject ${q(env.AUDIT_MESSAGE ?: '')} --branch ${q(env.GIT_BRANCH ?: '')} --repo-url ${q(env.GIT_URL ?: '')} --versi ${q(env.VERSI_APP ?: '')} --error ${q(env.FAILED_STAGE ?: 'pipeline gagal')}",
                                     returnStatus: true
                                 )
                                 if (releaseKode != 0) {

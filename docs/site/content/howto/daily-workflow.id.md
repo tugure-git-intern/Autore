@@ -93,6 +93,22 @@ autore runs      # riwayat build
 Kalau ada gate merah, baca stage yang gagal di Jenkins dan perbaiki penyebabnya.
 Jangan memicu ulang berkali-kali untuk "melihat apakah lolos".
 
+## Bekerja di branch
+
+`main` adalah branch yang dipantau pipeline. Dengan kunci `penuh`, push langsung
+ke sana ditolak GitHub: perubahan harus masuk lewat pull request dengan jumlah
+review minimal yang diwajibkan (`autore kunci-repo` mengaturnya per repo; flagnya
+ada di [Sambungkan repo yang sudah ada](connect.id.md)). Kebiasaannya satu tugas
+satu branch — push branch, buka pull request, ambil review, merge ke `main`. Job
+Jenkins memantau branch itu tiap lima menit, jadi merge-nya sendiri yang memulai
+build; tidak perlu memicu manual. Kenaikan versi tetap masuk staging dulu —
+production adalah promosi terpisah yang harus disetujui.
+
+Untuk melihat persis apa yang berubah, buka build-nya di Jenkins dari halaman
+aplikasi di dashboard ("Buka log build #n") lalu baca tab **Changes**: setiap
+commit beserta berkasnya. Commit, branch, dan nomor build yang sama tercatat di
+halaman bukti rilis untuk jejak audit.
+
 ## 6. Serahkan ke QA dan runbook rilis
 
 Dengan staging hijau, rilis menunggu keputusan QA. Alur harian berhenti di sini;

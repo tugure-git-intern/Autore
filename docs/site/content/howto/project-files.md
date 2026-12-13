@@ -18,6 +18,21 @@ pipeline** — they are what makes the app deployable, and Jenkins reads them on
     If you did not write it, do not delete it. Edit `app.py` and `test_app.py`;
     leave the four pipeline files alone until you know exactly what a change costs.
 
+## Autore scans before it writes
+
+`init` reads your folder first and prints what it found: which pipeline files
+already exist and the ports inside them (`Dockerfile` -> `EXPOSE`, `Jenkinsfile`
+-> `deployPort`), the stack it detected, and the version file the version gate
+will read. Existing files are **never overwritten** — without `--force`, `init`
+stops and names the file, and when that `Jenkinsfile` carries a `deployPort`
+different from the one this server reserved, the report says so instead of
+changing it.
+
+A repository that already has its own `Dockerfile`/`Jenkinsfile` is better
+**connected** than re-initialised: `autore connect --repo <owner>/<repo>` keeps
+your files and only adds what is missing — see
+[Connect an existing repo](connect.md).
+
 ## Inside `app.py`: three zones
 
 The sample is organised in three zones. Two must survive; one is yours.
@@ -72,7 +87,7 @@ if __name__ == "__main__":  # zone 1 — keep
 
 Whatever you write, keep these:
 
-1. **Listen on the port `init` chose** — 8000 for Python, 3000 for Node, 8080 for Java and Go.
+1. **Listen on the port `init` chose** — 8000 for Python, 3000 for Node, 8080 for Java, Go and ASP.NET.
 2. **Answer the health path** with JSON whose `status` is `ok` (or Spring's `UP`).
 
 Everything else — routes, HTML, libraries, file layout — is yours. A rename of the health
@@ -84,7 +99,9 @@ and the deploy stops.
 
 - `requirements.txt` — extra Python dependencies; the generated Dockerfile installs it
   automatically when the file exists.
-- `package.json`, `pom.xml`, `go.mod` — the same idea for the other stacks.
+- `package.json`, `pom.xml`, `go.mod`, `*.csproj` — the same idea for the other
+  stacks. For .NET the generated Dockerfile builds the `.csproj` and the version
+  gate reads `<Version>` from it.
 - New modules, templates and static folders — free. The Dockerfile copies the whole project
   directory (`COPY . .`), so new files travel with the image.
 

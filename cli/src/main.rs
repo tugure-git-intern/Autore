@@ -16,6 +16,7 @@ mod ledger;
 mod lingkungan;
 mod pipeline_identity;
 mod pipeline_record;
+mod pindai;
 mod port;
 mod progress;
 mod rahasia;
@@ -93,6 +94,30 @@ pub fn has_existing_pipeline_files(dir: &std::path::Path) -> bool {
     dir.join("Dockerfile").exists()
         || dir.join("Jenkinsfile").exists()
         || dir.join(".dockerignore").exists()
+}
+
+/// Laporan pindai proyek sebelum Autore menulis apa pun (permintaan notulen 10
+/// Des: "saat autore init, tambahkan scanning project"). Dipakai jalur
+/// interaktif dan non-interaktif supaya keluarannya sama: berkas pipeline yang
+/// sudah ada dipakai apa adanya, stack apa yang terdeteksi, dan — kalau
+/// Jenkinsfile lama memakai port lain — angkanya disebut supaya pemilik
+/// aplikasi lama tahu sebelum menjalankan deploy.
+fn cetak_pindai(dir: &std::path::Path, deploy_port: u16) {
+    let hasil = pindai::pindai(dir);
+    println!("\n{} Pindai {}", "·".cyan().bold(), dir.display());
+    for baris in hasil.laporan() {
+        println!("  • {baris}");
+    }
+    if let Some(port) = hasil.port_jenkinsfile {
+        if port == deploy_port {
+            println!("  • Port deploy Jenkinsfile {port} sama dengan pesanan server.");
+        } else {
+            println!(
+                "  • Port deploy Jenkinsfile {port} bukan pesanan server {deploy_port}: berkas lama \
+                 tidak diubah, jadi samakan angkanya dulu (atau timpa dengan --force)."
+            );
+        }
+    }
 }
 
 /// Berkas penanda proyek: isinya bisa nol kode (mis. `package.json` saja), tapi
@@ -1713,6 +1738,7 @@ fn execute_command(
 
             if interactive {
                 let target_dir = resolve_interactive_project_dir(&cwd, &cfg.app_name);
+                cetak_pindai(&target_dir, cfg.deploy_port);
                 let mut effective_force = force;
                 if !effective_force && has_existing_pipeline_files(&target_dir) {
                     let prompt_msg = format!(
@@ -1787,6 +1813,7 @@ fn execute_command(
                     }
                 }
             } else {
+                cetak_pindai(&output_dir, cfg.deploy_port);
                 let (staging_port, production_port, _) =
                     match lingkungan::pastikan_entri(&workspace, &cfg.app_name, cfg.app_port) {
                         Ok(pasangan) => pasangan,

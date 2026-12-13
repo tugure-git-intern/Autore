@@ -523,8 +523,8 @@ pub fn generate_project_files_dengan_health(
         for (path, _) in &targets {
             if path.exists() {
                 return Err(format!(
-                    "File '{}' sudah ada (gunakan --force untuk menimpa)",
-                    path.display()
+                    "File '{}' sudah ada (gunakan --force untuk menimpa). Aplikasi lama yang sudah punya Dockerfile/Jenkinsfile sendiri lebih baik disambungkan dengan `autore connect --repo <url>`, yang memakai berkas kustomnya apa adanya",
+                    path.display(),
                 ));
             }
         }
@@ -735,6 +735,30 @@ mod tests {
     use super::*;
     use crate::scanner::scan_directory;
     use tempfile::TempDir;
+
+    #[test]
+    fn aplikasi_lama_diarahkan_ke_connect_bukan_ditimpa() {
+        let dir = TempDir::new().unwrap();
+        fs::write(dir.path().join("Dockerfile"), "custom dockerfile\n").unwrap();
+        let cfg = InitConfig {
+            app_name: "uji-lama".into(),
+            stack: TechStack::Python,
+            app_port: 8000,
+            deploy_port: 8083,
+        };
+
+        let galat = generate_project_files_with(&cfg, dir.path(), false, 8083).unwrap_err();
+
+        assert!(
+            galat.contains("autore connect"),
+            "pesan harus menunjuk connect: {galat}"
+        );
+        assert_eq!(
+            fs::read_to_string(dir.path().join("Dockerfile")).unwrap(),
+            "custom dockerfile\n",
+            "berkas aplikasi lama tidak boleh disentuh"
+        );
+    }
 
     #[test]
     fn generated_watch_contract() {

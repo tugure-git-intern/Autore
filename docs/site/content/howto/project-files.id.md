@@ -18,6 +18,21 @@ itulah yang membuat aplikasinya bisa dipasang, dan Jenkins membacanya di setiap 
     Kalau bukan kamu yang menulisnya, jangan dihapus. Ubah `app.py` dan `test_app.py`;
     biarkan empat berkas pipeline apa adanya sampai kamu tahu persis akibat perubahannya.
 
+## Autore memindai dulu sebelum menulis
+
+`init` membaca folder Anda lebih dulu lalu mencetak temuannya: berkas pipeline apa
+yang sudah ada beserta port di dalamnya (`Dockerfile` -> `EXPOSE`, `Jenkinsfile`
+-> `deployPort`), stack yang terdeteksi, dan berkas versi yang akan dibaca gerbang
+versi. Berkas yang sudah ada **tidak pernah ditimpa** — tanpa `--force`, `init`
+berhenti dan menyebut berkasnya, dan kalau `Jenkinsfile` itu memakai `deployPort`
+berbeda dari yang dipesan server, laporannya menyebutkan hal itu alih-alih
+mengubahnya.
+
+Repositori yang sudah punya `Dockerfile`/`Jenkinsfile` sendiri lebih baik
+**disambungkan** daripada di-`init` ulang: `autore connect --repo <owner>/<repo>`
+mempertahankan berkas Anda dan hanya menambah yang belum ada — lihat
+[Sambungkan repo yang sudah ada](connect.id.md).
+
 ## Di dalam `app.py`: tiga zona
 
 Kode contoh disusun dalam tiga zona. Dua wajib tinggal; satu milikmu.
@@ -72,7 +87,7 @@ if __name__ == "__main__":  # zona 1 — biarkan
 Apa pun isinya, pertahankan dua hal ini:
 
 1. **Mendengarkan di port yang dipilih `init`** — 8000 untuk Python, 3000 untuk Node,
-   8080 untuk Java dan Go.
+   8080 untuk Java, Go, dan ASP.NET.
 2. **Menjawab path health** dengan JSON yang `status`-nya `ok` (atau `UP` milik Spring).
 
 Sisanya — alamat, HTML, library, susunan folder — milikmu. Mengganti nama path health juga
@@ -83,7 +98,9 @@ boleh, tapi beri tahu Autore: `autore init --health-path /sehat`, atau set `heal
 
 - `requirements.txt` — dependensi Python tambahan; Dockerfile hasil generate memasangnya
   otomatis begitu berkasnya ada.
-- `package.json`, `pom.xml`, `go.mod` — cara yang sama untuk stack lain.
+- `package.json`, `pom.xml`, `go.mod`, `*.csproj` — cara yang sama untuk stack
+  lain. Untuk .NET, Dockerfile hasil generate membangun `.csproj` dan gerbang
+  versi membaca `<Version>` di berkas itu.
 - Modul, template, dan folder statis baru — bebas. Dockerfile menyalin seluruh folder proyek
   (`COPY . .`), jadi berkas baru ikut terbawa ke image.
 

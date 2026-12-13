@@ -389,6 +389,20 @@ pub fn jalankan(opts: &ConnectOpts, interactive: bool) -> i32 {
         progress::tahap("klon", "selesai", "Repo berhasil diambil.");
     }
 
+    // Repo aplikasi lama sudah punya Dockerfile/Jenkinsfile sendiri: sebutkan
+    // berkas mana yang dipakai apa adanya supaya tidak ada yang mengira Autore
+    // menimpanya. Sama seperti laporan `autore init`.
+    println!("  {} Pindai repo {}", "·".cyan().bold(), target.display());
+    let pindai_repo = crate::pindai::pindai(&target);
+    for baris in pindai_repo.laporan() {
+        println!("    • {baris}");
+    }
+    if pindai_repo.ada_pipeline() {
+        println!(
+            "    • Berkas kustom itu dipakai apa adanya; Autore hanya menambah yang belum ada."
+        );
+    }
+
     let stack = match pilih_stack(opts, &target) {
         Ok(s) => s,
         Err(e) => return gagal(&e),

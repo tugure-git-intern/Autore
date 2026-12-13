@@ -91,6 +91,22 @@ autore runs      # build history
 If a gate is red, read the failing stage in Jenkins and fix the cause. Do not
 re-trigger repeatedly to "see if it passes".
 
+## Working in branches
+
+`main` is the branch the pipeline watches. With the `penuh` lock a direct push to
+it is rejected by GitHub: the change must arrive through a pull request with at
+least the required number of reviews (`autore kunci-repo` sets this per repo; the
+flags are in [Connect an existing repo](connect.md)). The habit is one task per
+branch — push the branch, open the pull request, take the review, merge into
+`main`. The Jenkins job polls that branch every five minutes, so the merge itself
+starts the build; no manual trigger needed. A version bump still lands in staging
+first — production is a separate, approved promotion.
+
+To see exactly what changed, open the build in Jenkins from the application page
+in the dashboard ("Buka log build #n") and read the **Changes** tab: every commit
+with its files. The same commit, branch and build number are recorded on the
+release evidence page for the audit trail.
+
 ## 6. Hand off to QA and the release runbooks
 
 With staging green, the release waits for a QA decision. The daily workflow ends

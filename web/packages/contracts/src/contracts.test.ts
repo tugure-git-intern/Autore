@@ -99,6 +99,23 @@ describe("kontrak status", () => {
     rusak.penulis = [["abc1234", 7]];
     expect(isDashboardStatus(rusak)).toBe(false);
   });
+
+  it("menerima versi aplikasi opsional dan menolak bentuknya yang rusak", () => {
+    const kosong = snapshot();
+    expect(isDashboardStatus(kosong)).toBe(true);
+
+    const sah = snapshot();
+    (sah.applications as Array<Record<string, unknown>>)[0].versi = "1.0.1";
+    expect(isDashboardStatus(sah)).toBe(true);
+
+    const kosongkan = snapshot();
+    (kosongkan.applications as Array<Record<string, unknown>>)[0].versi = "";
+    expect(isDashboardStatus(kosongkan)).toBe(true);
+
+    const rusak = snapshot();
+    (rusak.applications as Array<Record<string, unknown>>)[0].versi = 101;
+    expect(isDashboardStatus(rusak)).toBe(false);
+  });
 });
 
 describe("amplop API", () => {

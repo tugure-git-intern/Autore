@@ -47,6 +47,8 @@ export type ApplicationRecord = {
   deployed?: boolean;
   /** Pembuat aplikasi (audit trail): "Nama <email>". Snapshot lama tidak punya. */
   author?: string;
+  /** Versi aplikasi dari gerbang versi pipeline; "" bila app belum punya berkas versi. */
+  versi?: string;
 };
 
 /** Mirrors `autore status --json`. Text that is unavailable is "" — never null. */
@@ -156,7 +158,7 @@ export function isApplication(value: unknown): value is ApplicationRecord {
     hasKeys(
       value,
       ["id", "name", "status", "last_build", "commit_sha", "security_issues"],
-      ["deployed", "author"],
+      ["deployed", "author", "versi"],
     ) &&
     typeof value.id === "string" &&
     typeof value.name === "string" &&
@@ -165,7 +167,8 @@ export function isApplication(value: unknown): value is ApplicationRecord {
     isString(value.commit_sha) &&
     isCount(value.security_issues) &&
     isAbsentOr<boolean>(value.deployed, (v): v is boolean => typeof v === "boolean") &&
-    isAbsentOr<string>(value.author, isString)
+    isAbsentOr<string>(value.author, isString) &&
+    isAbsentOr<string>(value.versi, isString)
   );
 }
 

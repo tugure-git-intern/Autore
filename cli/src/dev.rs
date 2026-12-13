@@ -387,6 +387,12 @@ fn compose_watch_yaml(
         ".next/",
         ".nuxt/",
     ];
+    // Artefak build di host tidak boleh memicu rebuild: `dotnet build`/`dotnet test`
+    // menulis `bin/` & `obj/`, jadi tanpa abaikan ini watch berputar rebuild
+    // sendiri. Tidak ditaruh di `base_ignores` karena repo Node/Python boleh punya
+    // `bin/` berisi sumber — mengabaikannya di sana mematikan watch-nya. Hanya
+    // stack terkompilasi, satu-satunya pemakai rebuild_all, yang diperluas.
+    let ignores_kompilasi = ["bin/", "obj/"];
     let rebuild = |path: &str, yaml: &mut String| {
         yaml.push_str(&format!(
             "        - action: rebuild\n          path: {}\n",
@@ -395,7 +401,7 @@ fn compose_watch_yaml(
     };
     let rebuild_all = |yaml: &mut String| {
         yaml.push_str("        - action: rebuild\n          path: '.'\n          ignore:\n");
-        for pattern in base_ignores {
+        for pattern in base_ignores.iter().chain(ignores_kompilasi.iter()) {
             yaml.push_str(&format!("            - {}\n", yaml_scalar(pattern)));
         }
     };
@@ -411,8 +417,6 @@ fn compose_watch_yaml(
     // Stack terkompilasi (Java/Go/.NET) tidak disinkronkan: yang jalan di container
     // adalah artefak hasil kompilasi, jadi menyalin berkas sumber ke /app tidak
     // mengubah apa pun. Perubahan kode harus lewat rebuild image.
-    // ponytail: ignore 'bin/' & 'obj/' belum masuk base_ignores; kalau kelak
-    // build di host memicu rebuild berulang, tambahkan di daftar itu.
     if !sync_enabled || matches!(stack, TechStack::Java | TechStack::Go | TechStack::DotNet) {
         rebuild_all(&mut yaml);
         return Ok(yaml);
@@ -1924,6 +1928,21 @@ mod tests {
             path
         };
         assert!(!path.exists());
+    }
+
+    #[test]
+    fn compose_watch_yaml_dotnet_mengabaikan_artefak_build_host() {
+        let dir = tempfile::tempdir().unwrap();
+        let yaml =
+            compose_watch_yaml(dir.path(), TechStack::DotNet, true, true, 8300, 8080).unwrap();
+        assert!(yaml.contains("- 'bin/'"), "{yaml}");
+        assert!(yaml.contains("- 'obj/'"), "{yaml}");
+
+        // Stack sumber tidak ikut: repo Node/Python boleh punya `bin/` berisi
+        // kode, dan mengabaikannya berarti perubahan di sana tak pernah tersalin.
+        let node =
+            compose_watch_yaml(dir.path(), TechStack::NodeJs, true, true, 8300, 3000).unwrap();
+        assert!(!node.contains("'bin/'"), "{node}");
     }
 
     #[test]

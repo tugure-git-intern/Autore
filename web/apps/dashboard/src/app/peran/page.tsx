@@ -49,7 +49,7 @@ function Dokumen({ dokumen }: { dokumen: DokumenPeran }) {
         </p>
       </header>
 
-      <section>
+      <section className="overflow-x-auto">
         <table className="w-full border-collapse text-left text-xs">
           <thead>
             <tr className={KEPALA}>
@@ -63,7 +63,7 @@ function Dokumen({ dokumen }: { dokumen: DokumenPeran }) {
           <tbody>
             {dokumen.akun.map((akun) => (
               <tr key={akun.login} className={BARIS}>
-                <td className={`${SEL} font-mono`}>{akun.login}</td>
+                <td className={`${SEL} whitespace-nowrap font-mono`}>{akun.login}</td>
                 <td className={SEL}>{akun.peran}</td>
                 <td className={SEL}>
                   <Ya nilai={akun.dapat_approve} />
@@ -102,7 +102,7 @@ function Dokumen({ dokumen }: { dokumen: DokumenPeran }) {
         </table>
       </section>
 
-      <section className="mt-6">
+      <section className="mt-6 overflow-x-auto">
         <h3 className="mb-2 text-sm font-semibold">
           {t("peran.keputusan")}{" "}
           <span className="font-normal text-gray-500">({dokumen.keputusan.length})</span>
@@ -127,8 +127,8 @@ function Dokumen({ dokumen }: { dokumen: DokumenPeran }) {
                   <td className={`${SEL} whitespace-nowrap`}>{waktuWib(item.ts)}</td>
                   <td className={SEL}>{item.pelaku}</td>
                   <td className={`${SEL} whitespace-nowrap`}>{item.aksi}</td>
-                  <td className={SEL}>{item.target || "—"}</td>
-                  <td className={SEL}>{item.lingkungan || "—"}</td>
+                  <td className={`${SEL} whitespace-nowrap`}>{item.target || "—"}</td>
+                  <td className={`${SEL} whitespace-nowrap`}>{item.lingkungan || "—"}</td>
                   <td className={SEL}>{item.exit === null ? "—" : item.exit}</td>
                 </tr>
               ))}
@@ -137,7 +137,7 @@ function Dokumen({ dokumen }: { dokumen: DokumenPeran }) {
         )}
       </section>
 
-      <section className="mt-6">
+      <section className="mt-6 overflow-x-auto">
         <h3 className="mb-2 text-sm font-semibold">
           {t("peran.perubahanAkun")}{" "}
           <span className="font-normal text-gray-500">({dokumen.perubahan_akun.length})</span>
@@ -159,7 +159,7 @@ function Dokumen({ dokumen }: { dokumen: DokumenPeran }) {
                 <tr key={`${item.ts}-${i}`} className={BARIS}>
                   <td className={`${SEL} whitespace-nowrap`}>{waktuWib(item.ts)}</td>
                   <td className={SEL}>{item.pelaku}</td>
-                  <td className={`${SEL} font-mono`}>{item.target || "—"}</td>
+                  <td className={`${SEL} whitespace-nowrap font-mono`}>{item.target || "—"}</td>
                   <td className={SEL}>{item.exit === null ? "—" : item.exit}</td>
                 </tr>
               ))}

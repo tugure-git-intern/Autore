@@ -138,6 +138,14 @@ describe("susunDokumenPeran", () => {
     expect(dok.catatan.some((teks) => teks.includes("Belum ada perubahan pengguna"))).toBe(true);
   });
 
+  it("memisahkan peran hari ini dari pelaku yang tercatat di jejak", () => {
+    const dok = susun([baris({ ts: "2026-12-09T16:01:10.899Z", action: "approve" })]);
+
+    expect(
+      dok.catatan.some((teks) => teks.includes("peran yang berlaku saat dokumen dibuat")),
+    ).toBe(true);
+  });
+
   it("memperingatkan saat jejak dipotong batas baca", () => {
     const penuh = Array.from({ length: BATAS_AUDIT_PERAN }, (_, i) =>
       baris({ ts: "2026-12-09T16:11:53.397Z", action: "approve", target: `app-${i}` }),

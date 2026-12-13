@@ -65,7 +65,7 @@ tidak ada baris audit baru yang ditulis oleh kunjungan ini.
 | Rekap keputusan | Jumlah `approve`, `reject`, `promote`, dan `rollback` di dalam jendela |
 | Jejak keputusan | Satu baris per keputusan rilis: waktu (WIB), pelaku, aksi, aplikasi target, environment, exit code — termasuk keputusan yang gagal |
 | Perubahan akun & peran | Baris dari aksi pengaturan pengguna/role (siapa mengubah role siapa) |
-| Catatan | Temuan kuasa ganda, batas jendela, dan pemotongan baris |
+| Catatan | Temuan kuasa ganda, batas jendela, pemotongan baris, dan pengingat bahwa tabel menunjukkan peran hari ini sementara jejak menuliskan pelaku apa adanya seperti tercatat |
 
 Jendela: **90 hari** terakhir catatan audit, dibaca paling banyak **500** baris
 terbaru. Baris yang lebih tua dibuang, dan dokumen menyebutkannya daripada diam

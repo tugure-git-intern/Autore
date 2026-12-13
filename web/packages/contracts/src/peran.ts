@@ -199,6 +199,14 @@ export function susunDokumenPeran(sumber: SumberDokumenPeran): DokumenPeran {
   if (keputusan.length === 0) {
     catatan.push(`Belum ada keputusan rilis dalam ${JENDELA_PERAN_HARI} hari terakhir.`);
   }
+  if (keputusan.length > 0) {
+    // Audit menanyakan ini: tabel peran = keadaan HARI INI, jejak = pelaku apa
+    // adanya saat aksi terjadi. Tanpa catatan ini, akun yang perannya berubah
+    // terbaca seperti pelanggaran izin padahal urutannya memang begitu.
+    catatan.push(
+      "Tabel peran menunjukkan peran yang berlaku saat dokumen dibuat; baris jejak menampilkan pelaku apa adanya seperti tercatat di audit, jadi akun yang perannya berubah bisa muncul sebagai pelaku aksi yang hari ini bukan haknya.",
+    );
+  }
   if (perubahan_akun.length === 0) {
     catatan.push(`Belum ada perubahan pengguna & role dalam ${JENDELA_PERAN_HARI} hari terakhir.`);
   }

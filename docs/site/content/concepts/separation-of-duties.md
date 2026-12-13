@@ -64,7 +64,7 @@ the server and no audit line is written by opening this page.
 | Decision summary | Count of `approve`, `reject`, `promote`, and `rollback` in the window |
 | Decision trail | One row per release decision: time (WIB), actor, action, target app, environment, exit code — including failed decisions |
 | Account & role changes | Rows from the user/role settings action (who changed whose role) |
-| Notes | The dual-power finding, the window boundaries, and any truncation |
+| Notes | The dual-power finding, the window boundaries, any truncation, and the reminder that the table shows today's roles while the trail shows the actor exactly as recorded |
 
 Window: the last **90 days** of the audit log, up to the newest **500** rows read.
 Older rows are dropped, and the document says so rather than quietly showing a

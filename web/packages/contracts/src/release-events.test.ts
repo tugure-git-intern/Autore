@@ -147,8 +147,7 @@ describe("fold event release", () => {
     expect(isReleaseEvent(event())).toBe(true);
     expect(isReleaseEvent(event({ versi: "1.0.1" }))).toBe(true);
     expect(isReleaseEvent(event({ versi: "   " }))).toBe(false);
-    const angka: ReleaseEvent & { versi: unknown } = event();
-    angka.versi = 7;
+    const angka = { ...event(), versi: 7 } as unknown as ReleaseEvent;
     expect(isReleaseEvent(angka)).toBe(false);
   });
 

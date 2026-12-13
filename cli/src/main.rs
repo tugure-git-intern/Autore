@@ -1049,7 +1049,7 @@ enum Commands {
         #[arg(long)]
         app_name: Option<String>,
 
-        /// Tech stack: python, nodejs, java, go, dotnet
+        /// Tech stack: python, nodejs, java, go, dotnet, php
         #[arg(long)]
         stack: Option<String>,
 
@@ -1087,7 +1087,7 @@ enum Commands {
         #[arg(long)]
         app_name: Option<String>,
 
-        /// Tech stack (default: deteksi dari isi folder): python, nodejs, java, go, dotnet
+        /// Tech stack (default: deteksi dari isi folder): python, nodejs, java, go, dotnet, php
         #[arg(long)]
         stack: Option<String>,
 
@@ -1273,7 +1273,7 @@ enum Commands {
         #[arg(long)]
         health_path: Option<String>,
 
-        /// Tech stack: python, nodejs, java, go, dotnet
+        /// Tech stack: python, nodejs, java, go, dotnet, php
         #[arg(long)]
         stack: Option<String>,
 
@@ -1325,7 +1325,7 @@ enum Commands {
         #[arg(long)]
         app_name: Option<String>,
 
-        /// Tech stack: python, nodejs, java, go, dotnet (default: ditebak dari isi repo)
+        /// Tech stack: python, nodejs, java, go, dotnet, php (default: ditebak dari isi repo)
         #[arg(long)]
         stack: Option<String>,
 
@@ -1652,7 +1652,7 @@ fn execute_command(
                     Some(st) => st,
                     None => {
                         eprintln!(
-                            "{} Stack '{}' tidak dikenali. Pilih: python, nodejs, java, go, dotnet",
+                            "{} Stack '{}' tidak dikenali. Pilih: python, nodejs, java, go, dotnet, php",
                             "ERROR:".red().bold(),
                             s
                         );
@@ -1671,7 +1671,7 @@ fn execute_command(
                     Some(st) => st,
                     None => {
                         eprintln!(
-                            "{} Stack tidak bisa dideteksi dari isi folder; sebut --stack python|nodejs|java|go|dotnet",
+                            "{} Stack tidak bisa dideteksi dari isi folder; sebut --stack python|nodejs|java|go|dotnet|php",
                             "ERROR:".red().bold()
                         );
                         return 1;
@@ -2421,7 +2421,7 @@ fn execute_command(
                     Some(st) => st,
                     None => {
                         eprintln!(
-                            "{} Stack '{}' tidak dikenali. Pilih: python, nodejs, java, go, dotnet",
+                            "{} Stack '{}' tidak dikenali. Pilih: python, nodejs, java, go, dotnet, php",
                             "ERROR:".red().bold(),
                             s
                         );

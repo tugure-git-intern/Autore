@@ -103,6 +103,11 @@ kasus("csproj tanpa <Version> -> tiada", "Api.csproj",
       "<Project><PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup></Project>",
       "1.0.0", "tiada", harap_kode=0)
 kasus("versi kosong -> tiada", "package.json", '{"name":"a","version":""}', None, "tiada", harap_kode=0)
+kasus("composer.json ber-version -> terbaca", "composer.json",
+      '{"name":"a/b","version":"1.4.2"}', "1.0.0", "naik", "1.4.2")
+kasus("composer.json tanpa version -> tiada", "composer.json",
+      '{"name":"a/b"}', None, "tiada", harap_kode=0)
+
 # DOCTYPE/ENTITY ditolak (parser stdlib rentan billion laughs).
 kasus("pom dengan DOCTYPE -> exit 1", "pom.xml",
       '<!DOCTYPE project [<!ENTITY x "y">]><project><version>1.0.0&x;</version></project>',

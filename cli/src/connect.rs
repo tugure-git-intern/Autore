@@ -92,6 +92,10 @@ pub fn deteksi_stack(dir: &Path) -> Option<TechStack> {
         Some(TechStack::NodeJs)
     } else if ada("requirements.txt") || ada("pyproject.toml") || ada("app.py") || ada("main.py") {
         Some(TechStack::Python)
+    } else if ada("composer.json") {
+        // PHP diperiksa sebelum .NET: `composer.json` penanda paling sempit, dan
+        // repo PHP tidak pernah memuat `*.sln` yang membuat hasilnya ambigu.
+        Some(TechStack::Php)
     } else if punya_ekstensi(dir, &[".csproj", ".fsproj", ".sln"]) {
         // .NET diperiksa terakhir: repo yang sudah punya penanda stack lain tidak
         // boleh berubah hasil deteksinya. Nama berkasnya bebas (Api.csproj), jadi
@@ -760,6 +764,9 @@ mod tests {
         )
         .unwrap();
         assert_eq!(deteksi_stack(&tmp), Some(TechStack::DotNet));
+        std::fs::remove_file(tmp.join("Api.csproj")).unwrap();
+        std::fs::write(tmp.join("composer.json"), "{}").unwrap();
+        assert_eq!(deteksi_stack(&tmp), Some(TechStack::Php));
         std::fs::remove_dir_all(&tmp).ok();
     }
 }

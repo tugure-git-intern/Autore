@@ -45,7 +45,8 @@ rm -f "${WORKSPACE}/.sonar-app-skip"
 [[ -n "${SONAR_PROJECT_KEY}" ]] || { echo "ERROR: SONAR_PROJECT_KEY kosong" >&2; exit 1; }
 [[ -n "${SONAR_TOKEN}" ]] || { echo "ERROR: SONAR_TOKEN kosong" >&2; exit 1; }
 
-# Urutan sengaja: .NET dulu (penanda paling spesifik), baru Go, Python, Node, terakhir Java.
+# Urutan sengaja: .NET dulu (penanda paling spesifik), baru Go, Python, PHP, Node,
+# terakhir Java.
 deteksi_stack() {
   local p="${WORKSPACE}"
   if find "${p}" -maxdepth 4 \( -name '*.csproj' -o -name '*.fsproj' -o -name '*.sln' \) \
@@ -58,6 +59,10 @@ deteksi_stack() {
   if [[ -f "${p}/pyproject.toml" || -f "${p}/requirements.txt" || -f "${p}/setup.py" ]] \
      || find "${p}" -maxdepth 2 -name '*.py' -print -quit 2>/dev/null | grep -q .; then
     echo python; return
+  fi
+  if [[ -f "${p}/composer.json" ]] || find "${p}" -maxdepth 3 -name '*.php' \
+       -not -path '*/vendor/*' -print -quit 2>/dev/null | grep -q .; then
+    echo php; return
   fi
   if [[ -f "${p}/package.json" ]] \
      || find "${p}" -maxdepth 3 -name 'package.json' -not -path '*/node_modules/*' -print -quit 2>/dev/null | grep -q .; then
@@ -77,6 +82,7 @@ case "${STACK}" in
   go) BUTUH='go'; BAHASA='Go' ;;
   python) BUTUH='py'; BAHASA='Python' ;;
   node) BUTUH='js'; BAHASA='JavaScript/TypeScript' ;;
+  php) BUTUH='php'; BAHASA='PHP' ;;
   java) lewati "stack Java belum didukung (butuh Maven/Gradle untuk sonar.java.binaries)" ;;
   *) lewati "stack '${STACK}' belum didukung gerbang SonarQube aplikasi" ;;
 esac

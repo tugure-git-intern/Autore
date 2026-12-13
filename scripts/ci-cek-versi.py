@@ -91,6 +91,11 @@ def deteksi():
         return "dotnet", p, _versi_csproj(p)
     if (p := WORKSPACE / "pyproject.toml").is_file():
         return "python", p, _versi_toml(p, [("project", "version"), ("tool", "poetry", "version")])
+    if (p := WORKSPACE / "composer.json").is_file():
+        # PHP tidak punya field versi wajib di composer.json; kalau tidak ada,
+        # `versi or None` membuat gerbang melaporkan "tiada" seperti manifest lain
+        # yang tidak mendeklarasikan versi — bukan lolos diam-diam.
+        return "php", p, (json.loads(p.read_text(encoding="utf-8")).get("version") or "").strip() or None
     if (p := WORKSPACE / "package.json").is_file():
         return "node", p, (json.loads(p.read_text(encoding="utf-8")).get("version") or "").strip() or None
     if (p := WORKSPACE / "pom.xml").is_file():
@@ -113,8 +118,8 @@ def main() -> int:
         # sandbox/dummy-app-dotnet/Api.csproj, build Autore sendiri) bukan pelanggaran:
         # dilaporkan "dilewati" lewat penanda ini — sama seperti .sonar-app-skip.
         # Dilewati, BUKAN lolos: gerbang tidak boleh mengaku memeriksa yang tidak diperiksa.
-        alasan = ("tidak ada berkas versi (package.json/pom.xml/pyproject.toml/Cargo.toml/"
-                  "*.csproj/VERSION)" if not berkas else
+        alasan = ("tidak ada berkas versi (package.json/composer.json/pom.xml/"
+                  "pyproject.toml/Cargo.toml/*.csproj/VERSION)" if not berkas else
                   f"versi tidak dideklarasikan di {berkas.relative_to(WORKSPACE)}")
         (WORKSPACE / ".versi-skip").write_text(alasan + "\n", encoding="utf-8")
         print("VERSI_STATUS=tiada")

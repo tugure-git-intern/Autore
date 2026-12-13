@@ -101,6 +101,35 @@ else
   not_ok "java tidak dilewati dengan benar (status=${STATUS})"
 fi
 
+# 4b. PHP: composer.json menang atas package.json (repo PHP sering punya
+# package.json untuk aset frontend) dan analizer 'php' dipakai lewat CLI scanner.
+bersih
+mkdir -p "${TMP}/ws/public"
+printf '<?php echo 1;' > "${TMP}/ws/public/index.php"
+printf '{"name":"a/b"}' > "${TMP}/ws/composer.json"
+printf '{}' > "${TMP}/ws/package.json"
+SONAR_BAHASA=php \
+  SONAR_MEASURES='{"component":{"measures":[{"metric":"ncloc","value":"30"},{"metric":"bugs","value":"0"}]}}' \
+  jalankan "php" "${TMP}/ws"
+if [[ "${STATUS}" -eq 0 ]] \
+   && grep -q "Stack terdeteksi: php" "${TMP}/out.log" \
+   && grep -q "sonar-scanner-cli" "${TMP}/docker.log"; then
+  ok "php terdeteksi dari composer.json dan memakai SonarScanner CLI"
+else
+  not_ok "php tidak terdeteksi/dipindai dengan benar (status=${STATUS}, lihat ${TMP}/out.log)"
+fi
+
+# 4c. vendor/ bukan penanda stack: repo tanpa penanda tetap 'tidak-dikenal'.
+bersih
+mkdir -p "${TMP}/ws/vendor"
+printf '<?php echo 1;' > "${TMP}/ws/vendor/x.php"
+SONAR_MEASURES='{}' jalankan "vendor" "${TMP}/ws"
+if grep -q "Stack terdeteksi: tidak-dikenal" "${TMP}/out.log"; then
+  ok "vendor/ tidak memicu deteksi php"
+else
+  not_ok "vendor/ memicu deteksi yang salah (lihat ${TMP}/out.log)"
+fi
+
 # 5. Bug > 0 -> ambang gagal.
 bersih
 touch "${TMP}/ws/main.py"

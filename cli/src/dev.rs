@@ -388,11 +388,16 @@ fn compose_watch_yaml(
         ".nuxt/",
     ];
     // Artefak build di host tidak boleh memicu rebuild: `dotnet build`/`dotnet test`
-    // menulis `bin/` & `obj/`, jadi tanpa abaikan ini watch berputar rebuild
-    // sendiri. Tidak ditaruh di `base_ignores` karena repo Node/Python boleh punya
-    // `bin/` berisi sumber — mengabaikannya di sana mematikan watch-nya. Hanya
-    // stack terkompilasi, satu-satunya pemakai rebuild_all, yang diperluas.
-    let ignores_kompilasi = ["bin/", "obj/"];
+    // menulis `bin/` & `obj/`, `composer install` menulis `vendor/`. Tanpa abaikan
+    // ini watch berputar rebuild sendiri. Tidak ditaruh di `base_ignores` karena
+    // repo Node/Python boleh punya `bin/` berisi sumber — mengabaikannya di sana
+    // mematikan watch-nya. Hanya stack yang artefaknya ditulis ke dalam repo yang
+    // diperluas, dan daftar ini satu-satunya pemakainya.
+    let artefak: &[&str] = match stack {
+        TechStack::Java | TechStack::Go | TechStack::DotNet => &["bin/", "obj/"],
+        TechStack::Php => &["vendor/"],
+        TechStack::Python | TechStack::NodeJs => &[],
+    };
     let rebuild = |path: &str, yaml: &mut String| {
         yaml.push_str(&format!(
             "        - action: rebuild\n          path: {}\n",
@@ -401,7 +406,7 @@ fn compose_watch_yaml(
     };
     let rebuild_all = |yaml: &mut String| {
         yaml.push_str("        - action: rebuild\n          path: '.'\n          ignore:\n");
-        for pattern in base_ignores.iter().chain(ignores_kompilasi.iter()) {
+        for pattern in base_ignores.iter().chain(artefak.iter()) {
             yaml.push_str(&format!("            - {}\n", yaml_scalar(pattern)));
         }
     };
@@ -416,8 +421,15 @@ fn compose_watch_yaml(
     };
     // Stack terkompilasi (Java/Go/.NET) tidak disinkronkan: yang jalan di container
     // adalah artefak hasil kompilasi, jadi menyalin berkas sumber ke /app tidak
-    // mengubah apa pun. Perubahan kode harus lewat rebuild image.
-    if !sync_enabled || matches!(stack, TechStack::Java | TechStack::Go | TechStack::DotNet) {
+    // mengubah apa pun. PHP ikut di sini bukan karena dikompilasi, tapi karena
+    // document root image-nya /var/www/html — `sync+restart` di bawah selalu
+    // menyalin ke /app, folder yang tidak dilayani Apache.
+    if !sync_enabled
+        || matches!(
+            stack,
+            TechStack::Java | TechStack::Go | TechStack::DotNet | TechStack::Php
+        )
+    {
         rebuild_all(&mut yaml);
         return Ok(yaml);
     }
@@ -511,7 +523,7 @@ fn compose_watch_yaml(
                 &mut yaml,
             );
         }
-        TechStack::Java | TechStack::Go | TechStack::DotNet => unreachable!(),
+        TechStack::Java | TechStack::Go | TechStack::DotNet | TechStack::Php => unreachable!(),
     }
     Ok(yaml)
 }
@@ -1147,6 +1159,7 @@ fn ringkasan_keluar(
         TechStack::Java => "mvn test (pom.xml) atau ./gradlew test (gradlew)",
         TechStack::Go => "go test ./...",
         TechStack::DotNet => "dotnet test",
+        TechStack::Php => "composer test (atau php -l public/index.php)",
     };
     let saran_watch = if no_watch {
         ""
@@ -1937,6 +1950,14 @@ mod tests {
             compose_watch_yaml(dir.path(), TechStack::DotNet, true, true, 8300, 8080).unwrap();
         assert!(yaml.contains("- 'bin/'"), "{yaml}");
         assert!(yaml.contains("- 'obj/'"), "{yaml}");
+
+        // PHP: `vendor/` hasil composer di host juga artefak, bukan sumber.
+        let php = compose_watch_yaml(dir.path(), TechStack::Php, true, true, 8300, 8080).unwrap();
+        assert!(php.contains("- 'vendor/'"), "{php}");
+        assert!(
+            php.contains("action: rebuild"),
+            "PHP harus rebuild, bukan sync ke /app: {php}"
+        );
 
         // Stack sumber tidak ikut: repo Node/Python boleh punya `bin/` berisi
         // kode, dan mengabaikannya berarti perubahan di sana tak pernah tersalin.

@@ -17,9 +17,10 @@ use crate::templates::TechStack;
 
 /// Berkas versi yang dibaca gerbang versi (`scripts/ci-cek-versi.py`);
 /// `*.csproj` dicari terpisah karena namanya bebas.
-const BERKAS_VERSI: [&str; 6] = [
+const BERKAS_VERSI: [&str; 7] = [
     "VERSION",
     "package.json",
+    "composer.json",
     "pom.xml",
     "Cargo.toml",
     "pyproject.toml",

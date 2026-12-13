@@ -21,7 +21,10 @@ export async function fetchNotifikasi(signal?: AbortSignal): Promise<NotifikasiP
     signal,
   });
   if (!res.ok) throw new Error(`Gagal memuat notifikasi: HTTP ${res.status}`);
-  return validateNotifikasiPayload(await res.json());
+  // API membungkus payload seperti endpoint lain: { data, stale }. Validator
+  // menerima bentuk isinya saja, jadi amplopnya dibuka di sini.
+  const amplop = (await res.json()) as { data?: unknown };
+  return validateNotifikasiPayload(amplop.data);
 }
 
 /** Waktu buka terakhir halaman notifikasi; "" berarti belum pernah dibuka. */

@@ -1,9 +1,10 @@
-import { describe, expect, it, beforeEach } from "vitest";
-import type { NotifikasiItem } from "@autore/contracts";
+import { describe, expect, it, beforeEach, vi } from "vitest";
+import type { NotifikasiItem, NotifikasiPayload } from "@autore/contracts";
 
 import {
   bacaTerakhirDibaca,
   daftarAppNotifikasi,
+  fetchNotifikasi,
   filterNotifikasi,
   hitungBelumDibaca,
   KUNCI_TERAKHIR_DIBACA,
@@ -80,5 +81,35 @@ describe("filterNotifikasi", () => {
 describe("daftarAppNotifikasi", () => {
   it("unik, terurut, dan tanpa entri kosong", () => {
     expect(daftarAppNotifikasi(ITEMS)).toEqual(["cek", "cek-cek"]);
+  });
+});
+
+const PAYLOAD: NotifikasiPayload = {
+  generated_at: "2026-12-13T11:00:00Z",
+  items: ITEMS,
+  ringkas: { hari_ini: 3, gagal: 1, versi_naik: 1 },
+};
+
+const balas = (body: unknown) =>
+  ({ ok: true, status: 200, json: async () => body }) as unknown as Response;
+
+describe("fetchNotifikasi", () => {
+  it("membuka amplop {data, stale} API sebelum validasi kontrak", async () => {
+    const fetchPalsu = vi.fn(async () => balas({ data: PAYLOAD, stale: false }));
+    vi.stubGlobal("fetch", fetchPalsu);
+
+    const hasil = await fetchNotifikasi();
+
+    expect(fetchPalsu).toHaveBeenCalledWith("/api/notifikasi", expect.objectContaining({ cache: "no-store" }));
+    expect(hasil.items).toHaveLength(3);
+    expect(hasil.ringkas.hari_ini).toBe(3);
+    vi.unstubAllGlobals();
+  });
+
+  it("menolak payload yang tidak sesuai kontrak", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => balas({ data: { items: [] }, stale: false })));
+
+    await expect(fetchNotifikasi()).rejects.toThrow("invalid Autore notifikasi payload");
+    vi.unstubAllGlobals();
   });
 });

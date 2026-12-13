@@ -86,10 +86,21 @@ test.describe("Autore dashboard visual contract @1280x720", () => {
     // Sesi e2e berperan dev: konsol ikut, Pengaturan tidak (admin-only).
     // Notifikasi masuk menu sidebar sejak lonceng topbar punya halamannya;
     // di bar bawah mobile ia sengaja disembunyikan (SEMBUNYI_MOBILE).
-    for (const href of ["/", "/applications", "/pipeline", "/notifikasi", "/security", "/audit", "/console"]) {
+    const tujuan = [
+      "/",
+      "/applications",
+      "/pipeline",
+      "/notifikasi",
+      "/security",
+      "/audit",
+      "/console",
+    ] as const;
+    for (const href of tujuan) {
       await expect(sidebar.locator(`a[href="${href}"]`)).toBeVisible();
     }
-    await expect(sidebar.locator("a")).toHaveCount(7);
+    // Jumlahnya diturunkan dari daftar tujuan di atas: menu yang ditambah tanpa
+    // memperbarui daftar ini tetap gagal, tapi angka yang harus dijaga hanya satu.
+    await expect(sidebar.locator("a")).toHaveCount(tujuan.length);
   });
 
   test("no gradient backgrounds and no shadow heavier than box-shadow-sm", async ({ page }) => {

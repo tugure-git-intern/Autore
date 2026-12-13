@@ -57,6 +57,11 @@ pub struct Application {
     /// Simpanan lama tidak punya field ini: `default` wajib supaya tetap dimuat.
     #[serde(default)]
     pub deployed: bool,
+    /// Versi aplikasi dari build yang lulus (`scripts/ci-cek-versi.py`). Kosong = belum
+    /// pernah lulus dengan versi yang dideklarasikan. Build yang gagal tidak menimpanya,
+    /// jadi gerbang versi selalu membandingkan dengan versi yang benar-benar pernah lulus.
+    #[serde(default)]
+    pub versi: String,
 }
 
 impl Application {
@@ -71,6 +76,7 @@ impl Application {
             security_issues: 0,
             author: String::new(),
             deployed: false,
+            versi: String::new(),
         }
     }
 
@@ -81,6 +87,15 @@ impl Application {
         self.last_build = now_iso8601();
         self.commit_sha = commit_sha.to_string();
         self.deployed |= lewat_deploy;
+    }
+
+    /// Catat versi build yang lulus. Hanya dipanggil untuk status `passed`, dan versi
+    /// kosong (manifest tanpa versi / gerbang dilewati) tidak menimpa catatan lama.
+    pub fn catat_versi(&mut self, versi: Option<&str>) {
+        let versi = versi.unwrap_or("").trim();
+        if !versi.is_empty() {
+            self.versi = versi.to_string();
+        }
     }
 
     /// Kelas kesehatan repo: gold = lulus & pernah deploy, silver = lulus tanpa
@@ -616,6 +631,7 @@ mod tests {
             security_issues: 0,
             author: String::new(),
             deployed: false,
+            versi: String::new(),
         });
         snap.latest_pipeline.status = "passed".to_string();
         snap.system_status = "passed".to_string();

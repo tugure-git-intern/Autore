@@ -61,6 +61,7 @@ fn bantuan_menampilkan_seluruh_flag_kontrak() {
         "--reset",
         "--json",
         "--app",
+        "--versi",
     ] {
         assert!(
             teks.contains(flag),
@@ -528,4 +529,41 @@ fn tanpa_app_perintah_lama_tidak_menyentuh_aplikasi() {
         "panggilan tanpa --app tidak boleh mengarang aplikasi: {:?}",
         aplikasi(ws)
     );
+}
+
+#[test]
+fn versi_hanya_dicatat_dari_build_yang_lulus() {
+    let tmp = TempDir::new().unwrap();
+    let ws = tmp.path();
+
+    rekam(
+        ws,
+        &[
+            "--app", "tes-web", "--reset", "--status", "running", "--stage", "checkout",
+        ],
+    );
+    rekam(
+        ws,
+        &["--app", "tes-web", "--status", "passed", "--versi", "1.2.3"],
+    );
+    assert_eq!(app(ws, "tes-web")["versi"], "1.2.3");
+
+    // Build gagal yang mencoba versi lebih tinggi tidak menimpa versi yang lulus:
+    // kalau tertimpa, gerbang versi akan membandingkan dengan build yang tidak pernah jadi.
+    rekam(
+        ws,
+        &[
+            "--app",
+            "tes-web",
+            "--status",
+            "failed",
+            "--versi",
+            "9.9.9",
+            "--message",
+            "Gagal di tahap: 5. Build",
+        ],
+    );
+    let a = app(ws, "tes-web");
+    assert_eq!(a["versi"], "1.2.3", "versi build gagal tidak boleh menimpa");
+    assert_eq!(a["status"], "failed");
 }

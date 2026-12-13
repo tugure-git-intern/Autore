@@ -36,6 +36,10 @@ pub struct Event {
     /// URL repo asal; dipakai dashboard menyusun tautan commit.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub repo_url: Option<String>,
+    /// Versi aplikasi saat build dibangun (`scripts/ci-cek-versi.py`). Hilang dari JSON
+    /// kalau tidak dideklarasikan — "tidak ada versi" dibedakan dari "versi berubah".
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub versi: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub actor: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -266,6 +270,9 @@ pub struct RecordArgs {
     /// URL repo asal, untuk tautan commit di dashboard
     #[arg(long)]
     repo_url: Option<String>,
+    /// Versi aplikasi dari pipeline (`scripts/ci-cek-versi.py`)
+    #[arg(long)]
+    versi: Option<String>,
 }
 
 /// Teks opsional dari pipeline: spasi saja dianggap tidak ada supaya event lama
@@ -607,6 +614,7 @@ fn record_at(dir: &Path, args: RecordArgs) -> Result<Event, String> {
     let commit_subject = teks_pipeline(args.commit_subject.as_ref());
     let branch = rapikan_branch(args.branch.as_ref());
     let repo_url = teks_pipeline(args.repo_url.as_ref());
+    let versi = teks_pipeline(args.versi.as_ref());
     let event = if let Some(ref path) = args.from_deploy_result {
         from_result(path, &args, commit_subject, branch, repo_url)?
     } else if args.event.as_deref() == Some("build_failed") {
@@ -625,6 +633,7 @@ fn record_at(dir: &Path, args: RecordArgs) -> Result<Event, String> {
             commit_subject,
             branch,
             repo_url,
+            versi,
             actor: args.actor.clone(),
             digest: None,
             image_ref: None,
@@ -650,6 +659,7 @@ fn from_result(
     branch: Option<String>,
     repo_url: Option<String>,
 ) -> Result<Event, String> {
+    let versi = teks_pipeline(args.versi.as_ref());
     let raw =
         fs::read_to_string(path).map_err(|e| format!("gagal baca {}: {e}", path.display()))?;
     let value: Value = serde_json::from_str(&raw).map_err(|e| format!("result bukan JSON: {e}"))?;
@@ -683,6 +693,7 @@ fn from_result(
         commit_subject,
         branch,
         repo_url,
+        versi,
         actor: args.actor.clone(),
         digest: Some(digest.into()),
         image_ref: value
@@ -753,10 +764,7 @@ pub(crate) fn read_ledger_at(dir: &Path) -> Result<Ledger, String> {
     if dilewati > 0 {
         eprintln!("peringatan: {dilewati} event tidak dikenali dan dilewati");
     }
-    Ok(Ledger {
-        version: 1,
-        events,
-    })
+    Ok(Ledger { version: 1, events })
 }
 
 pub(crate) fn append_event_at(dir: &Path, event: Event) -> Result<(), String> {
@@ -765,11 +773,15 @@ pub(crate) fn append_event_at(dir: &Path, event: Event) -> Result<(), String> {
     // Idempoten berdasarkan id: event yang sudah ada (di segmen maupun di ledger
     // lama) tidak ditulis dua kali. Penulisan sendiri hanya menambah satu baris ke
     // segmen bulan berjalan, jadi biayanya tetap walau riwayat sudah bertahun-tahun.
-    if read_ledger_at(dir)?.events.iter().any(|item| item.id == event.id) {
+    if read_ledger_at(dir)?
+        .events
+        .iter()
+        .any(|item| item.id == event.id)
+    {
         return Ok(());
     }
-    let nilai = serde_json::to_value(&event)
-        .map_err(|e| format!("event tidak bisa diserialisasi: {e}"))?;
+    let nilai =
+        serde_json::to_value(&event).map_err(|e| format!("event tidak bisa diserialisasi: {e}"))?;
     crate::ledger::tambah(dir, &nilai)?;
     Ok(())
 }
@@ -845,6 +857,7 @@ mod tests {
             commit_subject: None,
             branch: None,
             repo_url: None,
+            versi: None,
             actor: Some("operator".into()),
             digest: None,
             image_ref: None,
@@ -1040,6 +1053,7 @@ mod tests {
             commit_subject: None,
             branch: None,
             repo_url: None,
+            versi: None,
         };
 
         let tmp_ws = TempDir::new().unwrap();
@@ -1089,6 +1103,7 @@ mod tests {
             commit_subject: Some("  perbaiki login  ".into()),
             branch: Some("origin/main".into()),
             repo_url: Some("https://github.com/tugure-git-intern/tes-testing".into()),
+            versi: None,
         };
 
         let tmp_ws = TempDir::new().unwrap();
@@ -1118,6 +1133,7 @@ mod tests {
             commit_subject: Some("   ".into()),
             branch: Some("refs/heads/main".into()),
             repo_url: Some("".into()),
+            versi: None,
         };
 
         let event = record_at(tmp.path(), args).unwrap();
@@ -1135,10 +1151,7 @@ mod tests {
     }
 
     fn tulis_ledger_lama(dir: &Path, events: Vec<Event>) {
-        let ledger = Ledger {
-            version: 1,
-            events,
-        };
+        let ledger = Ledger { version: 1, events };
         fs::write(
             dir.join(crate::ledger::LEDGER_LAMA),
             serde_json::to_string_pretty(&ledger).unwrap(),
@@ -1189,6 +1202,32 @@ mod tests {
         tulis_ledger_lama(tmp.path(), banyak);
         let ledger = read_ledger_at(tmp.path()).unwrap();
         assert_eq!(ledger.events.len(), 600);
+    }
+
+    #[test]
+    fn event_build_failed_membawa_versi_dari_pipeline() {
+        let tmp = TempDir::new().unwrap();
+        let args = |versi: &str| RecordArgs {
+            from_deploy_result: None,
+            event: Some("build_failed".into()),
+            app: "tes-web".into(),
+            environment: "staging".into(),
+            build: 12,
+            commit: "a".repeat(40),
+            request_id: "pipeline".into(),
+            error: None,
+            id: None,
+            actor: None,
+            commit_subject: None,
+            branch: None,
+            repo_url: None,
+            versi: Some(versi.into()),
+        };
+        let event = record_at(tmp.path(), args("1.2.3")).unwrap();
+        assert_eq!(event.versi.as_deref(), Some("1.2.3"));
+        // Spasi saja = tidak dideklarasikan: field hilang, bukan string kosong.
+        let kosong = record_at(tmp.path(), args("   ")).unwrap();
+        assert_eq!(kosong.versi, None);
     }
 
     fn event_keputusan(id: &str, kind: &str, actor: &str) -> Event {

@@ -26,6 +26,10 @@ pub struct Rekaman {
     #[arg(long)]
     pub author: Option<String>,
 
+    /// Versi aplikasi yang dibaca `scripts/ci-cek-versi.py` (kosong = tidak dideklarasikan)
+    #[arg(long, value_name = "VERSI")]
+    pub versi: Option<String>,
+
     /// Ringkasan keamanan (mis. "9/9 gerbang lolos · digest sha256:...")
     #[arg(long)]
     pub summary: Option<String>,
@@ -172,6 +176,11 @@ fn terapkan_aplikasi(snap: &mut Snapshot, rekaman: &Rekaman, nama: &str) {
             if status == "passed" || status == "failed" {
                 let sha = entri.commit_sha.clone();
                 entri.tuntaskan(status, &sha, lewat_deploy);
+                // Versi hanya dicatat dari build yang lulus: itu yang dibandingkan
+                // gerbang versi, jadi build gagal tidak boleh menggeser angkanya.
+                if status == "passed" {
+                    entri.catat_versi(rekaman.versi.as_deref());
+                }
             }
         }
     }

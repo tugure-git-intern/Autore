@@ -225,3 +225,39 @@ describe("kontrak sbom", () => {
     expect(() => validateSbomPayload({ ...payload(), total: 2 })).toThrow();
   });
 });
+describe("kontrak runs: bidang kerja turunan ledger", () => {
+  const dasar = () => ({
+    generated_at: "2026-11-09T04:00:00Z",
+    window_days: 7,
+    runs: [
+      {
+        app: "demo",
+        number: 12,
+        status: "passed",
+        duration_ms: 1000,
+        started_at: "2026-11-09T04:00:00Z",
+        commit_sha: "abc1234",
+        author: "Alif",
+        url: "http://jenkins/job/demo/12/",
+      },
+    ],
+    daily: [{ date: "2026-11-09", passed: 1, failed: 0 }],
+    totals: { passed: 1, failed: 0, running: 0, dilewati: 0 },
+  });
+
+  it("payload CLI tanpa bidang kerja tetap sah", () => {
+    expect(validateRuns(dasar()).runs).toHaveLength(1);
+  });
+
+  it("bidang kerja yang diisi diterima", () => {
+    const isi = dasar();
+    const run = { ...isi.runs[0], commit_subject: "fix: perbaiki klaim", versi: "1.0.1" };
+    expect(validateRuns({ ...isi, runs: [run] }).runs[0].versi).toBe("1.0.1");
+  });
+
+  it("bidang kerja yang bukan teks ditolak, dan kunci asing tetap ditolak", () => {
+    const isi = dasar();
+    expect(() => validateRuns({ ...isi, runs: [{ ...isi.runs[0], versi: 1 }] })).toThrow();
+    expect(() => validateRuns({ ...isi, runs: [{ ...isi.runs[0], asing: "x" }] })).toThrow();
+  });
+});

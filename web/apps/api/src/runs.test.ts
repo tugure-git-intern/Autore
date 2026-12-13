@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { validateRuns } from "@autore/contracts";
-import { RUNS_ARGS, emptyRuns } from "./runs";
+import { type ReleaseEvent, validateRuns } from "@autore/contracts";
+import { RUNS_ARGS, emptyRuns, gabungKerja, getRunsLengkap } from "./runs";
 
 const PAYLOAD = {
   generated_at: "2026-11-04T10:00:00Z",
@@ -146,5 +146,110 @@ describe("emptyRuns", () => {
       "2026-11-03",
       "2026-11-04",
     ]);
+  });
+});
+
+const EVENT_DEPLOY: ReleaseEvent = {
+  id: "cek-cek-86-deploy_result",
+  ts: "2026-12-13T15:08:52Z",
+  kind: "deploy_result",
+  app: "cek-cek",
+  environment: "staging",
+  request_id: "build-86",
+  commit: "c1d19ff0381a3961e31bc10c8620438c93b5db76",
+  build_number: 86,
+  outcome: "success",
+  commit_subject: "chore: naikkan versi aplikasi ke 1.0.1",
+  versi: "1.0.1",
+};
+
+const RUN_KOSONG = {
+  app: "cek-cek",
+  number: 86,
+  status: "passed",
+  duration_ms: 1000,
+  started_at: "2026-12-13T15:08:52Z",
+  commit_sha: "c1d19ff0381a3961e31bc10c8620438c93b5db76",
+  author: "Alif",
+  url: "http://jenkins/job/cek-cek/86",
+} as const;
+
+describe("gabungKerja", () => {
+  it("menempelkan subjek commit dan versi pada build yang cocok", () => {
+    const hasil = gabungKerja([{ ...RUN_KOSONG }], [EVENT_DEPLOY]);
+
+    expect(hasil[0].commit_subject).toBe("chore: naikkan versi aplikasi ke 1.0.1");
+    expect(hasil[0].versi).toBe("1.0.1");
+    expect(hasil[0].number).toBe(86);
+  });
+
+  it("memakai kunci app+build, bukan nomor build saja", () => {
+    const lain = { ...RUN_KOSONG, app: "lain" };
+    const hasil = gabungKerja([lain], [EVENT_DEPLOY]);
+
+    expect(hasil[0].commit_subject).toBeUndefined();
+    expect(hasil[0].versi).toBeUndefined();
+  });
+
+  it("build tanpa catatan rilis dibiarkan apa adanya, bukan dikarang", () => {
+    const tanpa = { ...RUN_KOSONG, number: 999 };
+    const hasil = gabungKerja([tanpa], [EVENT_DEPLOY]);
+
+    expect(hasil[0]).toEqual(tanpa);
+  });
+
+  it("build_failed hanya dipakai bila deploy tidak pernah sukses", () => {
+    const gagal: ReleaseEvent = { ...EVENT_DEPLOY, id: "x-1", kind: "build_failed", build_number: 1, app: "gagal" };
+    const run = { ...RUN_KOSONG, app: "gagal", number: 1 };
+
+    expect(gabungKerja([run], [gagal])[0].commit_subject).toBe(EVENT_DEPLOY.commit_subject);
+
+    const sukses: ReleaseEvent = { ...EVENT_DEPLOY, build_number: 1, app: "gagal" };
+    expect(gabungKerja([run], [gagal, sukses])[0].versi).toBe("1.0.1");
+  });
+
+  it("urutan dan jumlah run tidak berubah", () => {
+    const runs = [
+      { ...RUN_KOSONG, number: 3 },
+      { ...RUN_KOSONG, number: 2 },
+      { ...RUN_KOSONG, number: 1 },
+    ];
+    const hasil = gabungKerja(runs, [EVENT_DEPLOY]);
+
+    expect(hasil.map((r) => r.number)).toEqual([3, 2, 1]);
+    expect(hasil).toHaveLength(3);
+  });
+});
+
+describe("getRunsLengkap", () => {
+  const dasar = {
+    generated_at: "2026-12-13T16:00:00Z",
+    window_days: 7,
+    runs: [{ ...RUN_KOSONG }],
+    daily: [{ date: "2026-12-13", passed: 1, failed: 0 }],
+    totals: { passed: 1, failed: 0, running: 0, dilewati: 0 },
+  };
+
+  it("melengkapi payload dasar dengan kerja dari ledger", async () => {
+    const hasil = await getRunsLengkap(
+      async () => ({ data: validateRuns(dasar), stale: false }),
+      async () => [EVENT_DEPLOY],
+    );
+
+    expect(hasil.data.runs[0].versi).toBe("1.0.1");
+    expect(hasil.stale).toBe(false);
+  });
+
+  it("ledger rusak tidak mengosongkan riwayat build", async () => {
+    const hasil = await getRunsLengkap(
+      async () => ({ data: validateRuns(dasar), stale: true }),
+      async () => {
+        throw new Error("ledger tidak terbaca");
+      },
+    );
+
+    expect(hasil.data.runs).toHaveLength(1);
+    expect(hasil.data.runs[0].versi).toBeUndefined();
+    expect(hasil.stale).toBe(true);
   });
 });

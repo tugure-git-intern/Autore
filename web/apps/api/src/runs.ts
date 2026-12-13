@@ -1,6 +1,14 @@
-import { type RunsPayload, validateRuns } from "@autore/contracts";
+import {
+  parseReleaseEvents,
+  type ReleaseEvent,
+  type RunRecord,
+  type RunsPayload,
+  validateRuns,
+} from "@autore/contracts";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+
+import { runReleaseStatus } from "./releases";
 
 const execFileAsync = promisify(execFile);
 
@@ -51,6 +59,81 @@ export function emptyRuns(now: number = Date.now()): RunsPayload {
  * beberapa tab terbuka. CLI gagal → data terakhir yang baik ditandai `stale`;
  * tanpa itu, jendela kosong. Endpoint tidak pernah 5xx karena Jenkins diam.
  */
+/** Pembaca event rilis; pengujian menyuntik ini supaya tidak memanggil CLI. */
+export type BacaEvents = () => Promise<readonly ReleaseEvent[]>;
+
+export async function bacaEvents(rilis: () => Promise<string> = runReleaseStatus): Promise<readonly ReleaseEvent[]> {
+  return parseReleaseEvents(JSON.parse(await rilis()) as unknown).events;
+}
+
+/**
+ * Tempelkan subjek commit + versi ke tiap build. Kunci join `app:build_number`,
+ * bukan nomor build saja: dua aplikasi sama-sama punya build #1.
+ *
+ * Sumbernya ledger rilis yang sudah ada — Jenkins tidak menyimpan daftar
+ * perubahan karena pipeline melakukan clone sendiri di dalam stage.
+ */
+export function gabungKerja(
+  runs: readonly RunRecord[],
+  events: readonly ReleaseEvent[],
+): RunRecord[] {
+  const peta = new Map<string, { commit_subject: string; versi: string }>();
+  const kunci = (app: string, build: number) => `${app}:${build}`;
+
+  // `deploy_result` yang sukses adalah fakta terakhir satu build; `build_failed`
+  // hanya dipakai kalau build itu memang tidak pernah terpasang.
+  for (const ev of events) {
+    if (ev.kind === "deploy_result" && ev.outcome === "success") {
+      peta.set(kunci(ev.app, ev.build_number), {
+        commit_subject: ev.commit_subject ?? "",
+        versi: ev.versi ?? "",
+      });
+    }
+  }
+  for (const ev of events) {
+    if (ev.kind !== "build_failed") continue;
+    const k = kunci(ev.app, ev.build_number);
+    if (peta.has(k)) continue;
+    peta.set(k, { commit_subject: ev.commit_subject ?? "", versi: ev.versi ?? "" });
+  }
+
+  return runs.map((run) => {
+    const kerja = peta.get(kunci(run.app, run.number));
+    return kerja ? { ...run, ...kerja } : run;
+  });
+}
+
+let eventsCache: readonly ReleaseEvent[] | undefined;
+let eventsCacheAt = 0;
+
+async function bacaEventsTerCache(): Promise<readonly ReleaseEvent[]> {
+  if (eventsCache && Date.now() - eventsCacheAt < CACHE_MS) return eventsCache;
+  const events = await bacaEvents();
+  eventsCache = events;
+  eventsCacheAt = Date.now();
+  return events;
+}
+
+/**
+ * Riwayat build yang sudah dilengkapi kerja. Ledger yang gagal dibaca bukan
+ * alasan riwayat kosong: bidang kerja hanya tidak muncul, build tetap tampil.
+ */
+export async function getRunsLengkap(
+  baca: () => Promise<{ data: RunsPayload; stale: boolean }> = () => getRuns(),
+  events: BacaEvents = bacaEventsTerCache,
+): Promise<{ data: RunsPayload; stale: boolean }> {
+  const hasil = await baca();
+  try {
+    const kerja = await events();
+    return {
+      data: { ...hasil.data, runs: gabungKerja(hasil.data.runs, kerja) },
+      stale: hasil.stale,
+    };
+  } catch {
+    return hasil;
+  }
+}
+
 export async function getRuns(
   runner: RunRuns = runRunsCli,
   now: () => number = Date.now,

@@ -238,3 +238,23 @@ test("penjelasan pipeline milik aplikasi lain memakai bahasa Inggris", () => {
   ).toBeVisible();
   expect(screen.getByText(/belongs to another application|not mixed up with Portal Klaim's own build/)).toBeVisible();
 });
+
+test("Fakta Versi menampilkan versi build, dan riwayat memuat subjek commit", () => {
+  gambar({
+    app: { ...app, versi: "1.0.1" },
+    runs: [run({ commit_subject: "chore: naikkan versi aplikasi ke 1.0.1" })],
+  });
+
+  expect(screen.getByText("Versi")).toBeVisible();
+  expect(screen.getByText("1.0.1")).toBeVisible();
+  // "Kerja apa" satu build: subjek commitnya, bukan hanya sha.
+  expect(screen.getByText("chore: naikkan versi aplikasi ke 1.0.1")).toBeVisible();
+});
+
+test("build tanpa catatan rilis tidak mengarang versi maupun subjek", () => {
+  gambar({ app: { ...app, versi: "" }, runs: [run()] });
+
+  // Strip, bukan "tanpa versi" — halaman ini tidak tahu versinya, bukan tahu kosong.
+  expect(screen.getAllByText("—").length).toBeGreaterThan(0);
+  expect(screen.queryByText(/chore:/)).toBeNull();
+});

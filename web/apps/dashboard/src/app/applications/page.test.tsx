@@ -136,7 +136,7 @@ test("states the empty fact once: the subtitle carries the count", async () => {
   expect(screen.queryByText(/autore status --json/)).toBeNull();
 });
 
-test("renders exactly the four requested columns, with status and findings merged", async () => {
+test("renders exactly the requested columns, with status and findings merged", async () => {
   mockFetch(TWO_APPS);
 
   renderPage();
@@ -146,6 +146,7 @@ test("renders exactly the four requested columns, with status and findings merge
     "Nama",
     "Status Keamanan",
     "Terakhir Update",
+    "Versi",
     "Aksi",
   ]);
 
@@ -448,9 +449,55 @@ test("seluruh daftar ikut bahasa Inggris", async () => {
     within(header)
       .getAllByRole("columnheader")
       .map((th) => th.textContent),
-  ).toEqual(["Name", "Security Status", "Last Update", "Action"]);
+  ).toEqual(["Name", "Security Status", "Last Update", "Version", "Action"]);
   expect(screen.getAllByRole("link", { name: "View SBOM" })).toHaveLength(2);
   expect(screen.getAllByRole("button", { name: "Security Scan" })).toHaveLength(2);
   expect(screen.getAllByRole("button", { name: "Delete" })).toHaveLength(2);
   expect(screen.getByText(/0 findings/)).toBeVisible();
+});
+
+test("kolom Versi menampilkan versi aplikasi, dan strip saat belum dideklarasikan", async () => {
+  mockFetch({
+    ...TWO_APPS,
+    data: {
+      ...TWO_APPS.data,
+      applications: [
+        app({ versi: "1.0.1" }),
+        app({ id: "api-pegawai", name: "API Pegawai", versi: "" }),
+      ],
+    },
+  });
+
+  renderPage();
+
+  await screen.findByText("Portal Klaim");
+  const rows = screen.getAllByRole("row");
+  const sel = (nama: string) =>
+    within(rows.find((row) => row.textContent?.includes(nama))!).getAllByRole("cell");
+
+  // Versi ada di kolom keempat (setelah Terakhir Update), sebelum Aksi.
+  expect(sel("Portal Klaim")[3].textContent).toBe("1.0.1");
+  // Aplikasi tanpa berkas versi tidak boleh terlihat seperti versi kosong "": strip.
+  expect(sel("API Pegawai")[3].textContent).toBe("—");
+});
+
+test("kartu HP menampilkan versi di baris id, tanpa kolom tambahan", async () => {
+  pasangLayarSempit();
+  mockFetch({
+    ...TWO_APPS,
+    data: {
+      ...TWO_APPS.data,
+      applications: [
+        app({ id: "cek-cek", name: "Cek Cek", versi: "1.0.1" }),
+        app({ id: "api-pegawai", name: "API Pegawai", versi: "" }),
+      ],
+    },
+  });
+
+  renderPage();
+
+  expect(await screen.findByText("Cek Cek")).toBeVisible();
+  expect(screen.getByText("cek-cek · v1.0.1")).toBeVisible();
+  // Tanpa versi, baris id tetap apa adanya — bukan "· v".
+  expect(screen.getByText("api-pegawai")).toBeVisible();
 });

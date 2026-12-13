@@ -78,7 +78,7 @@ export default function ApplicationsPage() {
   const { bahasa, t } = useBahasa();
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<StatusFilter>("all");
-  // Empat kolom + tiga aksi butuh 727px; di HP barisnya jadi kartu.
+  // Lima kolom + tiga aksi butuh 727px; di HP barisnya jadi kartu.
   const sempit = useLayarSempit();
 
   if (loading && !state) {
@@ -156,7 +156,10 @@ export default function ApplicationsPage() {
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <p className="font-medium text-ink">{dash(app.name)}</p>
-                        <p className="font-mono text-xs text-muted">{app.id}</p>
+                        <p className="font-mono text-xs text-muted">
+                          {app.id}
+                          {app.versi?.trim() ? ` · v${app.versi.trim()}` : ""}
+                        </p>
                         {app.author ? (
                           <p className="mt-1 text-xs text-muted">
                             {t("aplikasi.dibuatOleh")} {app.author}
@@ -189,6 +192,9 @@ export default function ApplicationsPage() {
                       {t("aplikasi.kolomTerakhir")}
                     </th>
                     <th scope="col" className="px-5 py-3 font-medium">
+                      {t("aplikasi.kolomVersi")}
+                    </th>
+                    <th scope="col" className="px-5 py-3 font-medium">
                       {t("aplikasi.kolomAksi")}
                     </th>
                   </tr>
@@ -200,7 +206,10 @@ export default function ApplicationsPage() {
                       <tr key={app.id}>
                         <td className="px-5 py-4">
                           <p className="font-medium text-ink">{dash(app.name)}</p>
-                          <p className="font-mono text-xs text-muted">{app.id}</p>
+                          <p className="font-mono text-xs text-muted">
+                          {app.id}
+                          {app.versi?.trim() ? ` · v${app.versi.trim()}` : ""}
+                        </p>
                           {app.author ? (
                             <p className="mt-1 text-xs text-muted">
                               {t("aplikasi.dibuatOleh")} {app.author}
@@ -212,6 +221,9 @@ export default function ApplicationsPage() {
                           <p className="mt-1 text-xs text-muted">{temuan(badge, app.security_issues)}</p>
                         </td>
                         <td className="px-5 py-4 text-muted">{formatBuild(app.last_build, bahasa)}</td>
+                        <td className="px-5 py-4 font-mono text-xs text-muted">
+                          {app.versi?.trim() || "—"}
+                        </td>
                         <td className="px-5 py-4">
                           <AksiAplikasi app={app.id} onDone={reload} />
                         </td>

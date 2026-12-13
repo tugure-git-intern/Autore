@@ -149,6 +149,9 @@ export function AppDetail({
           <span className="font-mono">{shortSha(commitTampil)}</span>
         </Fakta>
         <Fakta label={t("detail.penulis")}>{app.author?.trim() || runTerakhir?.author?.trim() || "—"}</Fakta>
+        <Fakta label={t("detail.versi")}>
+          <span className="font-mono">{app.versi?.trim() || "—"}</span>
+        </Fakta>
         <Fakta label={t("detail.keamanan")}>{jumlahTemuan(app.security_issues)}</Fakta>
         <Fakta label={t("detail.deploy")}>{statusDeploy(app.deployed)}</Fakta>
         <Fakta label={t("detail.status")}>
@@ -180,6 +183,13 @@ export function AppDetail({
                 <StatusBadge status={run.status as AppStatus} />
                 <span className="font-mono text-xs text-muted">{shortSha(run.commit_sha)}</span>
                 <span className="text-gray-600 dark:text-[var(--color-muted)]">{dash(run.author)}</span>
+                {run.commit_subject?.trim() ? (
+                  // Satu baris di bawahnya: subjek commit menjelaskan "kerja apa",
+                  // sedangkan kolom sampingnya sudah penuh (sha, penulis, durasi).
+                  <span className="w-full truncate text-xs text-muted" title={run.commit_subject}>
+                    {run.commit_subject}
+                  </span>
+                ) : null}
                 <span className="text-gray-500 dark:text-[var(--color-muted)]">{formatDuration(run.duration_ms)}</span>
                 <span className="text-gray-500 dark:text-[var(--color-muted)]">
                   {relativeTime(run.started_at, Date.now(), bahasa)}

@@ -6,7 +6,7 @@ import { hatchActions, spawnAutore, type ActionResult, type Actions } from "./ac
 import { loadDashboardStatus, runAutore, type RunAutore } from "./status";
 import { loadVersiCli } from "./version";
 import { roleAtLeast, roleFor, type ActivePayload, type BuktiRilis, type DokumenPeran, type NotifikasiPayload, type RunsPayload, type SbomResult, type UsersSaveBody } from "@autore/contracts";
-import { getRuns } from "./runs";
+import { getRunsLengkap } from "./runs";
 import { getActive } from "./active";
 import { bacaBodyQuickStart, type HasilBaca } from "./quick-start";
 import { bacaBodyConnect, type HasilBacaConnect } from "./connect";
@@ -225,7 +225,7 @@ function reply(c: Context, result: ActionResult) {
 export function createApp(
   run: RunAutore = runAutore,
   actions: Actions = configuredActions(run),
-  runs: RunsLoader = () => getRuns(),
+  runs: RunsLoader = () => getRunsLengkap(),
   auth: AuthApi = {},
   active: ActiveLoader = () => getActive(),
   sbom: SbomLoader = configuredSbom(run),

@@ -1,0 +1,13 @@
+[Unit]
+Description=Retensi image Docker Autore (simpan 10 build terakhir per app)
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+User=tugure
+Group=tugure
+Environment=HOME=/home/tugure
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/python3 /usr/local/lib/autore-ci/retensi-image.py --apply
+Nice=10

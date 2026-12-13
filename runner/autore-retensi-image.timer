@@ -1,0 +1,11 @@
+[Unit]
+Description=Jalankan retensi image Autore tiap Senin dini hari
+
+[Timer]
+OnCalendar=Mon 03:30
+Persistent=true
+RandomizedDelaySec=15m
+Unit=autore-retensi-image.service
+
+[Install]
+WantedBy=timers.target

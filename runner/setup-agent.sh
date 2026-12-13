@@ -175,6 +175,16 @@ if [ -d "${REPO_ROOT}/scripts" ]; then
   fi
 fi
 
+# Retensi image + rotasi log dipasang dari repo supaya agen baru ikut punya tanpa langkah manual.
+if [ -f "${REPO_ROOT}/runner/autore-retensi-image.service" ] && command -v systemctl >/dev/null 2>&1; then
+  log "Memasang unit retensi image + aturan logrotate"
+  install -o root -g root -m 0644 "${REPO_ROOT}/runner/autore-retensi-image.service" /etc/systemd/system/autore-retensi-image.service
+  install -o root -g root -m 0644 "${REPO_ROOT}/runner/autore-retensi-image.timer" /etc/systemd/system/autore-retensi-image.timer
+  install -o root -g root -m 0644 "${REPO_ROOT}/runner/autore-logrotate.conf" /etc/logrotate.d/autore
+  systemctl daemon-reload
+  systemctl enable --now autore-retensi-image.timer
+fi
+
 # Kunci HMAC approval promosi production. Dibuat SEKALI dan tidak pernah ditimpa:
 # kalau ditimpa, token yang sedang beredar mati dan API/Jenkins memakai kunci berbeda.
 # Grup pemilik harus grup yang diikuti user API (pemilik repo) sekaligus user agen.

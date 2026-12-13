@@ -218,6 +218,8 @@ print(next((a.get("versi", "") for a in d.get("applications", []) if a.get("name
                         env.VERSI_STATUS = ambilVersi('VERSI_STATUS')
                         env.VERSI_APP = ambilVersi('VERSI_APP')
                         env.VERSI_BERKAS = ambilVersi('VERSI_BERKAS')
+                        // APP_VERSION dipakai tahap pasang/rilis; samakan dengan versi terbaca.
+                        env.APP_VERSION = env.VERSI_APP
                         if (env.VERSI_STATUS == 'tiada') {
                             // Bukan pelanggaran: aplikasi tanpa berkas versi tidak punya angka
                             // untuk dibandingkan. Dinamai terang-terangan supaya tidak terbaca

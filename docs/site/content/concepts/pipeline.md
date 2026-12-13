@@ -6,6 +6,7 @@ build. No gate can be skipped with a flag.
 | # | Gate | What it proves |
 |---|---|---|
 | 1 | Checkout & Audit Metadata | commit, author, and repo match what is recorded |
+| 1b | Application version gate | the app's version file is read and compared with the last successful build |
 | 2 | Autore Static Guard & Gitleaks | no secrets or forbidden patterns in source |
 | 3 | Trivy Source & Config Scan | no `HIGH`/`CRITICAL` CVEs in dependencies and config |
 | 4 | Clippy & SonarQube SAST Gate | lint clean, no SAST findings above threshold (Rust repos) |
@@ -17,6 +18,22 @@ build. No gate can be skipped with a flag.
 | 8 | Verify Checksums | artifacts match the recorded checksums |
 | 9 | Push to Nexus & Verify Remote Digest | the image really is in the registry, digest matches |
 | 10 | Deploy by Verified Digest | the container runs **that digest**, not a tag |
+
+## Application version gate (stage 1b)
+
+The pipeline reads the application version from the app's own single source in the
+repo — `package.json`, `pom.xml`, `pyproject.toml`, `Cargo.toml`, `*.csproj`, or a plain
+`VERSION` file — then compares it with the version recorded by the last **successful**
+build of the same app (a failed build never records a version).
+
+| Version state | What the build does |
+|---|---|
+| Rises, or is the first version ever seen | full build, release tag `v<version>` pushed alongside the build tag, deploy to staging; promotion to production still needs its own approval |
+| Unchanged | build and deploy still run so the change can be tested, but no release tag is created and the promotion stays blocked |
+| No version file, or a manifest without a version | reported as `VERSI_STATUS=tiada` and marked `.versi-skip`: skipped on purpose, never silently passed |
+
+Versions travel with the release evidence, so `autore status` and the dashboard answer
+"which version is in staging?" without opening the ledger.
 
 ## Why the order is what it is
 

@@ -95,3 +95,8 @@ Prosedur untuk bertindak atas rilis (setujui → promosikan, atau rollback) ada 
 [Runbook Promote](../runbooks/RUNBOOK-PROMOTE.md) dan
 [Runbook Rollback](../runbooks/RUNBOOK-ROLLBACK.md). Alur harian yang
 menghasilkan bukti ini ada di [Alur kerja harian](../howto/daily-workflow.md).
+
+
+Event dari pipeline juga bisa membawa bidang `versi` opsional: versi aplikasi yang dibaca di
+stage 1b. Event lama tidak memilikinya, jadi "versi belum tercatat" tidak sama dengan "versi
+berubah" — jangan membaca bidang yang tidak ada sebagai perubahan.

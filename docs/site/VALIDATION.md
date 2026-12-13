@@ -78,6 +78,42 @@ Findings checked and **not** changed:
 - Dashboard showing **Rollback Production** to `qa` (`web/apps/dashboard/src/components/release-keputusan.tsx`): real product issue, but a dashboard code change, not a docs change; both EN and ID rollback pages document that the API rejects QA with `403` and that staging rollback is API-only. Left as a follow-up outside this documentation change.
 - `docs/plans/` and `docs/superpowers/` named in published index pages: the pages state those archives are excluded and link nothing into them; `test_deploy_preflight_and_archive_scope_are_explicit` asserts no archive path appears there.
 
+## Round 4 — application version gate and image retention (13 Des 2026)
+
+Documented this round: the application version gate (Jenkins stage 1b), and the scheduled
+image retention plus log rotation on the sandbox host.
+
+| Command | Result |
+|---|---|
+| `python3 docs/site/scripts/test-check-content.py` | 24 tests, OK; two assertions added in `test_version_gate_and_retention_claims_are_present` |
+| `python3 docs/site/scripts/check-content.py docs/site` | `check-content: OK` |
+| `git diff --check` | clean |
+| `AUTORE_DOCS_VPS=local bash docs/site/deploy.sh` | built `en` and `id`, deployed to `/var/www/autore-docs` |
+
+Live markers (`curl http://100.80.3.14/...`, all six pages answer `200`):
+
+- `/concepts/pipeline/` and `/id/concepts/pipeline/` carry "Application version gate (stage 1b)" /
+  "Gerbang versi aplikasi (stage 1b)", including the `VERSI_STATUS=tiada` and `.versi-skip` outcomes.
+- `/runbooks/RUNBOOK-WATCHDOG/` and `/id/runbooks/RUNBOOK-WATCHDOG/` carry
+  "Image retention and log rotation" / "Retensi image dan rotasi log".
+- `/concepts/release-evidence/` and `/id/concepts/release-evidence/` record the optional `versi` field.
+- `/id/concepts/pipeline/` no longer contains the dangling fragment "Aplikasi tanpa".
+
+Findings fixed this round:
+
+- `pipeline.id.md` ended mid-sentence ("Aplikasi tanpa"): fragment removed, the paragraph is now the
+  version-gate section.
+- Retention is documented with its real limit: it prunes local Docker images only and never touches
+  the Nexus registry.
+
+Still unverified after this round:
+
+- The retention timer has not fired on its own schedule yet (first automatic run Monday 03:30 WIB);
+  the recorded run was started by hand.
+- The GitHub Actions job that would run these script self-tests is not wired: the available token
+  lacks the `workflow` scope, so pushing `.github/workflows/linux.yml` is refused. Patch kept at
+  `/home/tugure/gha-script-tests.patch`.
+
 ## Still Draft / unverified
 
 - Live restore for ledger, Jenkins/Jenkins home, Nexus, application database, Docker volumes, and host; fixture restore is not disaster-recovery evidence.

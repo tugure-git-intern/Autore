@@ -48,3 +48,23 @@ The steps below come from the unit files in the repo and were not tested on a li
 `watchdog-infra.sh` is a separate mechanism for sandbox Nexus, SonarQube, and Jenkins services. In source, a container with health `unhealthy` or that stopped counts as a failure (`starting` and `none` do not trigger a restart); after 3 failed checks for Nexus/Jenkins or 5 for SonarQube it runs one restart and sends a Telegram notice, capped at 2 restarts per container, with state in `$AUTORE_WORKSPACE/watchdog-infra.json`. The same script also checks disk usage on `/` each run: above 85% it sends one Telegram notice (not a repeat every minute), and it counts as recovered once usage drops below 80%; a full disk fails builds outright, so this notice is the signal to clean up Nexus/workspace.
 
 Its thresholds, restarts, units, host, and live configuration are not verified by this page. Do not treat sandbox behavior as a production procedure. A test using stubs or fixtures (`bash scripts/test-watchdog-infra.sh`) is not evidence that live installation or recovery works.
+
+## Image retention and log rotation
+
+Two things grow without bound on the host: build images in the runner's Docker daemon and
+Autore's own log files. Both now have a scheduled owner.
+
+| What | Where | Behaviour |
+|---|---|---|
+| Image retention | `autore-retensi-image.timer` (Monday 03:30 WIB, `Persistent=true`) runs `scripts/retensi-image.py` as user `tugure` (docker group) | keeps the last 10 builds per app (`AUTORE_KEEP_BUILDS`), never removes a build referenced by `approved`/`rejected` events or by the last successful staging/production deploy, and touches only the local Docker daemon — the Nexus registry, the ledger, and Jenkins logs are not touched. Without `--apply` it only prints candidates |
+| Log rotation | `/etc/logrotate.d/autore` | weekly rotation of `~/.local/state/autore/audit.log` and `$AUTORE_WORKSPACE/image-retention.log`, 8 files kept, `copytruncate` so the writer does not have to reopen the file |
+
+Both are installed from the repo (`runner/autore-retensi-image.{service,timer}`,
+`runner/autore-logrotate.conf`) by `runner/setup-agent.sh`, so a new agent gets them
+without manual steps.
+
+Limits: pruning local images does **not** free the Nexus registry, and it is not meant to.
+The Nexus volume is the largest disk consumer on the sandbox host; deleting registry tags
+can break digest-based rollback, so that stays a manual, deliberate action rather than
+automatic retention. The infrastructure watchdog only notifies about disk usage — it never
+cleans anything.

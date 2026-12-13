@@ -56,3 +56,23 @@ Langkah berikut berasal dari file unit di repo dan belum diuji pada host live. J
 Selain kesehatan container, watchdog memeriksa pemakaian disk `/` tiap jalan: bila melewati 85% ia mengirim satu kabar Telegram (tidak berulang tiap menit), dan dianggap pulih setelah turun di bawah 80%. Disk penuh membuat build gagal total, jadi kabar ini penanda perlunya bersih-bersih Nexus/workspace.
 
 Ambang, restart, unit, host, dan konfigurasi live tidak diverifikasi oleh halaman ini. Jangan menganggap perilaku sandbox sebagai prosedur production. Uji yang memakai stub/test fixture (`bash scripts/test-watchdog-infra.sh`) bukan bukti bahwa instalasi atau pemulihan live berhasil.
+
+## Retensi image dan rotasi log
+
+Dua barang tumbuh tanpa batas di host: image build di daemon Docker runner dan berkas log
+Autore sendiri. Keduanya kini punya pemilik terjadwal.
+
+| Bagian | Letak | Perilaku |
+|---|---|---|
+| Retensi image | `autore-retensi-image.timer` (Senin 03:30 WIB, `Persistent=true`) menjalankan `scripts/retensi-image.py` sebagai user `tugure` (grup `docker`) | menyimpan 10 build terakhir per app (`AUTORE_KEEP_BUILDS`), tidak pernah menghapus build yang dirujuk event `approved`/`rejected` atau deploy sukses terakhir staging/production, dan hanya menyentuh daemon Docker lokal — registry Nexus, ledger, dan log Jenkins tidak disentuh. Tanpa `--apply` ia hanya mencetak kandidat |
+| Rotasi log | `/etc/logrotate.d/autore` | memutar `~/.local/state/autore/audit.log` dan `$AUTORE_WORKSPACE/image-retention.log` mingguan, menyimpan 8 berkas, `copytruncate` supaya penulis tidak perlu membuka ulang berkasnya |
+
+Keduanya dipasang dari repo (`runner/autore-retensi-image.{service,timer}`,
+`runner/autore-logrotate.conf`) oleh `runner/setup-agent.sh`, jadi agen baru ikut punya
+tanpa langkah manual.
+
+Batas: membersihkan image lokal **tidak** membebaskan registry Nexus, dan memang bukan
+tujuan skrip itu. Volume Nexus adalah pemakai disk terbesar di host sandbox; menghapus tag
+registry bisa memutus rollback by digest, jadi itu tindakan manual yang disengaja, bukan
+retensi otomatis. Watchdog infrastruktur hanya mengabari pemakaian disk — ia tidak
+membersihkan apa pun.

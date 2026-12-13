@@ -93,3 +93,8 @@ Procedures for acting on a release (approve → promote, or rollback) are in the
 [Promote runbook](../runbooks/RUNBOOK-PROMOTE.md) and
 [Rollback runbook](../runbooks/RUNBOOK-ROLLBACK.md). The daily path that leads
 to this evidence is in [Daily workflow](../howto/daily-workflow.md).
+
+
+Pipeline events may also carry an optional `versi` field: the application version read at
+stage 1b. Older events do not have it, so "no version recorded" is not the same as
+"version changed" — never read a missing field as a change.

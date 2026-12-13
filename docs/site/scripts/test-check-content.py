@@ -207,6 +207,29 @@ class RequiredPagesTest(unittest.TestCase):
             self.assertIn("validasi salinan offline/fixture", page)
             self.assertIn("Tidak ada perintah edit manual yang diberikan", page)
 
+    def test_version_gate_and_retention_claims_are_present(self):
+        """Gerbang versi dan retensi/logrotate: klaim EN dan ID harus ada di halaman."""
+        for suffix, judul, status in (
+            ("", "## Application version gate (stage 1b)", "VERSI_STATUS=tiada"),
+            (".id", "## Gerbang versi aplikasi (stage 1b)", "VERSI_STATUS=tiada"),
+        ):
+            pipeline = (SITE / f"content/concepts/pipeline{suffix}.md").read_text(encoding="utf-8")
+            self.assertIn(judul, pipeline)
+            self.assertIn(status, pipeline)
+            self.assertIn(".versi-skip", pipeline)
+            self.assertIn("1b |", pipeline)
+        watchdog_id = (DOCS / "RUNBOOK-WATCHDOG.md").read_text(encoding="utf-8")
+        watchdog_en = (SITE / "content/runbooks/RUNBOOK-WATCHDOG.md").read_text(encoding="utf-8")
+        self.assertIn("## Retensi image dan rotasi log", watchdog_id)
+        self.assertIn("autore-retensi-image.timer", watchdog_id)
+        self.assertIn("registry Nexus, ledger, dan log Jenkins tidak disentuh", watchdog_id)
+        self.assertIn("## Image retention and log rotation", watchdog_en)
+        self.assertIn("autore-retensi-image.timer", watchdog_en)
+        self.assertIn("the Nexus registry, the ledger, and Jenkins logs are not touched", watchdog_en)
+        for suffix, jangkar in (("", "optional `versi` field"), (".id", "bidang `versi` opsional")):
+            halaman = (SITE / f"content/concepts/release-evidence{suffix}.md").read_text(encoding="utf-8")
+            self.assertIn(jangkar, halaman)
+
     def test_deploy_preflight_and_archive_scope_are_explicit(self):
         for suffix in ("", ".id"):
             daily = (SITE / f"content/howto/daily-workflow{suffix}.md").read_text(encoding="utf-8")

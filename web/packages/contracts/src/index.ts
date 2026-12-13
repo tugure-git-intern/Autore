@@ -14,3 +14,4 @@ export * from "./settings";
 export * from "./lingkungan";
 export * from "./notifikasi";
 export * from "./bukti-rilis";
+export * from "./peran";

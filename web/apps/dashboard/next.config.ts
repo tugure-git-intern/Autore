@@ -55,6 +55,8 @@ const nextConfig: NextConfig = {
       { source: "/api/releases/:id/promote", destination: `${API_ASAL}/api/releases/:id/promote` },
       { source: "/api/releases/:id/rollback", destination: `${API_ASAL}/api/releases/:id/rollback` },
       { source: "/api/releases/:id/bukti", destination: `${API_ASAL}/api/releases/:id/bukti` },
+      { source: "/api/peran", destination: `${API_ASAL}/api/peran` },
+      { source: "/api/peran.docx", destination: `${API_ASAL}/api/peran.docx` },
     ];
   },
 };

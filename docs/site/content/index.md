@@ -31,6 +31,7 @@ pipeline means something different by "passing". Autore removes that:
 - **Repo already exists** → [Connect an existing repo](howto/connect.md).
 - **Working on an app today?** → [Daily workflow](howto/daily-workflow.md) — access, local checks, staging gates, QA handoff.
 - **Need release proof?** → [Release evidence](concepts/release-evidence.md) — ledger, digest, approval, deployment, and audit sources.
+- **Audit asking who may approve or promote?** → [Roles & permissions](concepts/separation-of-duties.md) — role order, the dual-power gap, and how to download the roles document (PDF or Word).
 - **Something is broken** → [Troubleshooting](troubleshooting.md) or
   [Runbooks](runbooks/RUNBOOK-PROMOTE.md).
 - **Need the command list** → [CLI commands](reference/cli.md).

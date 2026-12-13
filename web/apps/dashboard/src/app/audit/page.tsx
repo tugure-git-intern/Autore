@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { AlertCircle, History } from "lucide-react";
+import { AlertCircle, FileDown, History } from "lucide-react";
+import Link from "next/link";
 import { AuditTimeline } from "@/components/audit/audit-timeline";
 import { useBahasa } from "@/components/bahasa-provider";
 import { useSinkronHalaman } from "@/components/app-shell";
@@ -73,6 +74,17 @@ export default function AuditPage() {
         title={t("audit.judul")}
         description={t("audit.deskripsi")}
         icon={History}
+        action={
+          // pintu masuk dokumen peran: satu tautan di halaman Audit, bukan item
+          // nav baru — halaman ini yang dibuka saat audit bertanya soal peran.
+          <Link
+            href="/peran"
+            className="flex items-center gap-2 rounded-lg border border-[var(--color-line)] bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-[var(--color-line)] dark:bg-transparent dark:text-gray-200 dark:hover:bg-[var(--bg-sidebar)]"
+          >
+            <FileDown className="h-4 w-4" />
+            {t("audit.dokumenPeran")}
+          </Link>
+        }
       />
 
       {/* Lembaran Konten Putih yang menyatu tanpa celah */}

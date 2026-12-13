@@ -31,6 +31,7 @@ pipeline punya definisi "lolos" yang berbeda. Autore menyamakan itu:
 - **Sudah punya repo** → [Menyambungkan repo yang ada](howto/connect.md).
 - **Sedang mengerjakan aplikasi?** → [Alur kerja harian](howto/daily-workflow.md) — akses, pemeriksaan lokal, gate staging, serah-terima QA.
 - **Butuh bukti rilis?** → [Bukti rilis](concepts/release-evidence.md) — ledger, digest, persetujuan, deployment, dan sumber audit.
+- **Audit menanyakan siapa yang boleh approve atau promote?** → [Peran & izin](concepts/separation-of-duties.md) — urutan peran, celah kuasa ganda, dan cara mengunduh dokumen peran (PDF atau Word).
 - **Sedang ada masalah** → [Pemecahan Masalah](troubleshooting.md) atau
   [Runbook](runbooks/RUNBOOK-PROMOTE.md).
 - **Butuh daftar perintah** → [Perintah CLI](reference/cli.md).

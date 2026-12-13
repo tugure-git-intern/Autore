@@ -101,6 +101,7 @@ nav:
       - Pipeline stages: concepts/pipeline.md
       - Health checks: concepts/health.md
       - Release evidence: concepts/release-evidence.md
+      - Roles & permissions: concepts/separation-of-duties.md
   - How-to:
       - Connect an existing repo: howto/connect.md
       - Dashboard and API: howto/dashboard.md

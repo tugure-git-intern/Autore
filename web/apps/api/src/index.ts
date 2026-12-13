@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 import { hatchActions, spawnAutore, type ActionResult, type Actions } from "./actions";
 import { loadDashboardStatus, runAutore, type RunAutore } from "./status";
 import { loadVersiCli } from "./version";
-import { roleAtLeast, roleFor, type ActivePayload, type BuktiRilis, type NotifikasiPayload, type RunsPayload, type SbomResult, type UsersSaveBody } from "@autore/contracts";
+import { roleAtLeast, roleFor, type ActivePayload, type BuktiRilis, type DokumenPeran, type NotifikasiPayload, type RunsPayload, type SbomResult, type UsersSaveBody } from "@autore/contracts";
 import { getRuns } from "./runs";
 import { getActive } from "./active";
 import { bacaBodyQuickStart, type HasilBaca } from "./quick-start";
@@ -16,6 +16,8 @@ import { bacaAllowlist, requireSession, type AuthApi, type SesiVars } from "./se
 import { bacaAudit, type BarisAuditLengkap } from "./audit";
 import { getNotifikasi } from "./notifikasi";
 import { getBuktiRilis } from "./bukti-rilis";
+import { getDokumenPeran } from "./peran";
+import { buatDocxPeran } from "./peran-docx";
 import { loadReleases, type ReleaseLoader } from "./releases";
 import { hatchApprovals, type ApprovalHandler, type HasilKeputusan } from "./release-approval";
 import {
@@ -31,6 +33,9 @@ import { isEnvironmentsSaveBody, isUsersSaveBody } from "@autore/contracts";
 
 /** Konsol di-polling 2 detik oleh halaman, jadi kuotanya sendiri (bukan 10/menit). */
 const BATAS_CONSOLE = 300;
+
+/** MIME resmi WordprocessingML; dipakai unduhan .docx dokumen peran. */
+const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
 /** Batas rate limit default 10/menit; test hermetik boleh menaikkannya lewat env. */
 const BATAS_RATE = (() => {
@@ -48,6 +53,9 @@ export type BuktiLoader = (
   id: string,
   dicetakOleh: string,
 ) => Promise<BuktiRilis | null>;
+
+/** Dokumen pemisahan peran: dibaca ulang tiap request, tanpa cache. */
+export type PeranLoader = (dicetakOleh: string) => Promise<DokumenPeran>;
 
 /**
  * Aksi (deploy/scan) membaca konfigurasi unit. Tanpa `AUTORE_WORKSPACE` aksi
@@ -233,6 +241,7 @@ export function createApp(
   lingkungan: LingkunganHandler = hatchLingkungan(),
   notifikasi: NotifikasiLoader = () => getNotifikasi(),
   bukti: BuktiLoader = (app, id, oleh) => getBuktiRilis(app, id, oleh),
+  peran: PeranLoader = (oleh) => getDokumenPeran(oleh),
 ) {
   const app = new Hono<{ Variables: SesiVars }>();
   const limiterConsole = rateLimit({ limit: BATAS_CONSOLE, windowMs: 60_000, now: clock });
@@ -309,6 +318,31 @@ export function createApp(
     } catch {
       return c.json({ error: "gagal menyusun bukti rilis" }, 502);
     }
+  });
+
+
+  // Dokumen pemisahan peran untuk audit: read-only, dibaca ulang tiap request
+  // (allowlist dan catatan audit tidak di-cache), dan tidak menyimpan berkas.
+  // Amplop `{ data, stale }` sama seperti endpoint dashboard lain.
+  app.use("/api/peran", requireSession(auth, "dev"));
+  app.use("/api/peran", rateLimiter);
+  app.get("/api/peran", async (c) => {
+    c.header("Cache-Control", "no-store");
+    return c.json({ data: await peran(c.get("sesi").login), stale: false });
+  });
+
+  // Berkas Word asli dari dokumen yang SAMA dengan halaman cetak; dibuat saat
+  // diminta, tidak pernah disimpan. Cap tanggal di nama berkas supaya dua
+  // unduhan di hari berbeda tidak saling menimpa di folder Unduhan.
+  app.use("/api/peran.docx", requireSession(auth, "dev"));
+  app.use("/api/peran.docx", rateLimiter);
+  app.get("/api/peran.docx", async (c) => {
+    const dokumen = await peran(c.get("sesi").login);
+    const stempel = new Date(clock()).toISOString().slice(0, 10);
+    c.header("Content-Type", DOCX_MIME);
+    c.header("Content-Disposition", `attachment; filename="dokumen-peran-audit-${stempel}.docx"`);
+    c.header("Cache-Control", "no-store");
+    return c.body(buatDocxPeran(dokumen), 200);
   });
 
 

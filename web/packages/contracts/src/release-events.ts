@@ -39,6 +39,8 @@ export type ReleaseEvent = {
   health?: string;
   health_url?: string;
   error?: string;
+  /** Versi aplikasi dari gerbang versi pipeline; event lama tidak punya. */
+  versi?: string;
 };
 
 export type ReleaseEventsPayload = {
@@ -84,7 +86,7 @@ export function isReleaseEvent(value: unknown): value is ReleaseEvent {
     ["id", "ts", "kind", "app", "environment", "request_id", "commit", "build_number"],
     ["actor", "digest", "image_ref", "deployment_id", "outcome", "active_before",
       "active_after", "health", "health_url", "error",
-      "commit_subject", "branch", "repo_url"],
+      "commit_subject", "branch", "repo_url", "versi"],
   )) {
     return false;
   }
@@ -92,7 +94,7 @@ export function isReleaseEvent(value: unknown): value is ReleaseEvent {
     (value.environment !== "staging" && value.environment !== "production") || !nonEmpty(value.request_id) ||
     !SHA.test(String(value.commit)) || !Number.isInteger(value.build_number)) return false;
   // Metadata commit opsional (event lama tidak punya); kalau ada harus teks berisi.
-  for (const key of ["commit_subject", "branch", "repo_url"] as const) {
+  for (const key of ["commit_subject", "branch", "repo_url", "versi"] as const) {
     if (value[key] !== undefined && !nonEmpty(value[key])) return false;
   }
   if (!["requested", "build_started", "digest_verified", "deploy_result", "build_failed",

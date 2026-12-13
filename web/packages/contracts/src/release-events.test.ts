@@ -143,6 +143,15 @@ describe("fold event release", () => {
     expect(isReleaseEvent(event({ branch: "" }))).toBe(false);
   });
 
+  it("versi aplikasi opsional: event lama tanpa versi tetap sah, teks kosong ditolak", () => {
+    expect(isReleaseEvent(event())).toBe(true);
+    expect(isReleaseEvent(event({ versi: "1.0.1" }))).toBe(true);
+    expect(isReleaseEvent(event({ versi: "   " }))).toBe(false);
+    const angka: ReleaseEvent & { versi: unknown } = event();
+    angka.versi = 7;
+    expect(isReleaseEvent(angka)).toBe(false);
+  });
+
   it("metadata commit terlipat ke release, event lama tetap null", () => {
     const tanpaMetadata = fold([event()]).releases[0]!;
     expect(tanpaMetadata.commit_subject).toBeNull();

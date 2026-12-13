@@ -28,6 +28,7 @@ after the service restarts, so pair a removal with `autore restart`.
 | Applications | per-app status, last pipeline, quick actions |
 | Runs | build history of the last 7 days |
 | Release evidence | ledger of promoted digests, approvals, deployments |
+| Notifications | every activity: builds, version changes, promotions, operator actions |
 | SBOM | dependencies of a built image |
 | Settings → Users & Roles | allowlist and roles, admin only |
 
@@ -47,6 +48,22 @@ The dashboard also refreshes itself: every 5 seconds while a pipeline runs, ever
 15 seconds when idle, and it stops entirely while the browser tab is hidden. A
 failed pull never replaces what is on screen; the last good data stays visible and
 the failure is reported.
+
+## Notifications
+
+The bell in the topbar (right group, left of Sync) opens **Notifications**: one feed
+of everything that happened — build results, version changes, promotions and
+rejections, and operator actions. Each row names the app, the actor, the version
+where relevant, and links to the page that shows more.
+
+The badge counts events newer than the last time you opened the page, and it is
+remembered per browser (localStorage), not per account: on a new machine the
+counter starts from scratch. The page itself lists the newest events, filterable by
+type, app, failures only, or free text.
+
+The feed is built from the ledger and the audit log that already exist — no extra
+database and no extra pipeline stage. The API caches its answer for 30 seconds, so
+the bell and the page can refresh often without hammering Jenkins.
 
 ## Appearance
 

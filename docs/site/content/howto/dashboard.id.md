@@ -28,6 +28,7 @@ setelah layanan di-restart, jadi pasangkan pencabutan dengan `autore restart`.
 | Applications | status tiap app, pipeline terakhir, aksi cepat |
 | Runs | riwayat build 7 hari terakhir |
 | Release evidence | ledger digest yang dipromosikan, persetujuan, deployment |
+| Notifikasi | semua aktivitas: build, perubahan versi, promosi, aksi operator |
 | SBOM | dependensi image hasil build |
 | Pengaturan → Pengguna & Role | daftar izin dan peran, hanya admin |
 
@@ -47,6 +48,22 @@ Dashboard juga menyegarkan sendiri: tiap 5 detik saat ada pipeline berjalan, tia
 15 detik saat sepi, dan berhenti total ketika tab browser disembunyikan. Data yang
 gagal ditarik tidak pernah menggantikan data lama di layar; layar tetap menampilkan
 yang terakhir berhasil sambil memberi tahu kegagalannya.
+
+## Notifikasi
+
+Lonceng di topbar (grup kanan, di kiri tombol Sinkronkan) membuka **Notifikasi**:
+satu feed berisi semua yang terjadi — hasil build, perubahan versi, promosi dan
+penolakan, serta aksi operator. Tiap baris menyebut aplikasi, pelakunya, versinya
+bila ada, dan menautkan ke halaman yang menampilkan detailnya.
+
+Badge menghitung kejadian yang lebih baru dari kunjungan terakhir Anda, dan
+diingat per peramban (localStorage), bukan per akun: di mesin baru hitungannya
+mulai dari nol. Halamannya sendiri menampilkan kejadian terbaru, bisa disaring
+per jenis, per aplikasi, hanya yang gagal, atau lewat pencarian bebas.
+
+Feed-nya disusun dari ledger dan audit log yang sudah ada — tanpa basis data baru
+dan tanpa stage pipeline tambahan. API-nya menyimpan jawabannya selama 30 detik,
+jadi lonceng dan halamannya boleh sering menyegarkan tanpa membebani Jenkins.
 
 ## Tampilan
 

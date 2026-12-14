@@ -300,6 +300,72 @@ describe("handler promosi production", () => {
     }
   });
 
+  /** Production dengan release berversi yang sudah aktif. */
+  function productionVersi(
+    build: number,
+    digest: string,
+    versi: string | undefined,
+  ): ReleaseEvent[] {
+    return [
+      ...disetujui(build, digest).map((item) => ({ ...item, versi })),
+      ev({
+        id: `deploy-prod-${build}`,
+        kind: "deploy_result",
+        environment: "production",
+        digest,
+        deployment_id: `dep-prod-${build}`,
+        outcome: "success",
+        active_before: null,
+        active_after: { deployment_id: `dep-prod-${build}`, digest },
+        build_number: build,
+        health: "ok",
+        versi,
+      }),
+    ];
+  }
+
+  it("R49 menolak promosi bila versi sama dengan production aktif (409)", async () => {
+    const h = handler([
+      ...productionVersi(1, DIGEST_2, "1.0.0"),
+      ...disetujui(2, DIGEST_1).map((item) => ({ ...item, versi: "1.0.0" })),
+    ]);
+    try {
+      const hasil = await h.hatch.promote(`${APP}:${COMMIT}:2`, orang("budi"));
+      expect(hasil).toMatchObject({ ok: false, status: 409 });
+      expect(hasil.ok === false && hasil.error).toContain("1.0.0");
+      expect(h.panggilan).toHaveLength(0);
+    } finally {
+      lepasSemuaKunci();
+    }
+  });
+
+  it("R50 meloloskan promosi bila versi naik dari production aktif", async () => {
+    const h = handler([
+      ...productionVersi(1, DIGEST_2, "1.0.0"),
+      ...disetujui(2, DIGEST_1).map((item) => ({ ...item, versi: "1.1.0" })),
+    ]);
+    try {
+      const hasil = await h.hatch.promote(`${APP}:${COMMIT}:2`, orang("budi"));
+      expect(hasil).toMatchObject({ ok: true, status: 202 });
+      expect(h.panggilan).toHaveLength(1);
+    } finally {
+      lepasSemuaKunci();
+    }
+  });
+
+  it("R51 release tanpa versi tetap boleh promosi (gerbang versi tidak memblokir)", async () => {
+    const h = handler([
+      ...productionVersi(1, DIGEST_2, "1.0.0"),
+      ...disetujui(2, DIGEST_1),
+    ]);
+    try {
+      const hasil = await h.hatch.promote(`${APP}:${COMMIT}:2`, orang("budi"));
+      expect(hasil).toMatchObject({ ok: true, status: 202 });
+    } finally {
+      lepasSemuaKunci();
+    }
+  });
+
   it("R45 kegagalan CLI jadi 502 dan tidak ada klaim sukses", async () => {
     const h = handler(disetujui(1, DIGEST_1), [], 1);
     try {

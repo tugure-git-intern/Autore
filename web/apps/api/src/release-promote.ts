@@ -4,6 +4,7 @@ import {
   type Deployment,
   type Environment,
   foldReleaseEvents,
+  type Release,
   isReleaseEvent,
   type ReleaseEvent,
 } from "@autore/contracts";
@@ -105,6 +106,25 @@ export function pathHealthPromosi(
   );
   if (!deployment) return PATH_HEALTH_BAWAAN;
   return pathHealthDariUrl(deployment.health_check_url);
+}
+
+/**
+ * Versi aplikasi yang sedang aktif di production, dibaca dari release pemilik
+ * deployment aktif. `null` kalau production belum pernah menerima deploy atau
+ * release-nya tidak merekam versi (event lama).
+ */
+function versiProduction(
+  production: Environment | null,
+  deployments: Deployment[],
+  releases: Release[],
+): string | null {
+  if (!production?.active_deployment_id) return null;
+  const aktif = deployments.find(
+    (item) => item.id === production.active_deployment_id,
+  );
+  if (!aktif) return null;
+  const pemilik = releases.find((item) => item.id === aktif.release_id);
+  return pemilik?.versi ?? null;
 }
 
 /** Production aktif sudah memakai digest ini: promosi tidak boleh mengulang. */
@@ -250,6 +270,22 @@ export function hatchPromote(deps: PromoteDeps = {}): PromoteHandler {
             ok: false,
             status: 409,
             error: `production ${app} sudah memakai digest ${digest}`,
+          };
+        }
+        // Versi yang sama dengan production berarti tidak ada yang berubah bagi
+        // pengguna: promosi ditolak, bukan diam-diam di-deploy ulang. Gerbang ini
+        // hanya berlaku kalau kedua sisi punya angka — app tanpa berkas versi atau
+        // production yang belum pernah menerima release berversi tetap boleh promosi.
+        const versiAktif = versiProduction(
+          production,
+          hasilFold.deployments,
+          hasilFold.releases,
+        );
+        if (versiAktif && release.versi && versiAktif === release.versi) {
+          return {
+            ok: false,
+            status: 409,
+            error: `versi ${release.versi} sudah aktif di production ${app}; naikkan versi sebelum promosi`,
           };
         }
         const konfigProd = konfig(app);

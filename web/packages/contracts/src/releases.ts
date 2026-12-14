@@ -37,6 +37,8 @@ export type Release = {
   commit_subject: string | null;
   branch: string | null;
   repo_url: string | null;
+  /** Versi aplikasi dari gerbang versi pipeline; null untuk event lama/tanpa versi. */
+  versi: string | null;
   /** Saat release mulai menunggu persetujuan (event staging sehat). */
   menunggu_sejak: string | null;
 };

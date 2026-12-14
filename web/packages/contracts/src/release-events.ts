@@ -162,6 +162,7 @@ function releaseAwal(event: ReleaseEvent): Release {
     commit_subject: event.commit_subject ?? null,
     branch: event.branch ?? null,
     repo_url: event.repo_url ?? null,
+    versi: event.versi?.trim() || null,
     menunggu_sejak: null,
   };
 }
@@ -270,6 +271,9 @@ export function foldReleaseEvents(
       commit_subject: release.commit_subject ?? event.commit_subject ?? null,
       branch: release.branch ?? event.branch ?? null,
       repo_url: release.repo_url ?? event.repo_url ?? null,
+      // Versi datang dari event mana pun (build_failed pun membawanya); nilai
+      // pertama yang tidak kosong menang, sama seperti metadata commit.
+      versi: release.versi ?? (event.versi?.trim() || null),
     };
     const staging = environments.get(`${event.app}:staging`)!;
 

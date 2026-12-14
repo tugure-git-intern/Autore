@@ -657,7 +657,7 @@ const ID = {
   "kerja.prDraft": "draft",
   "kerja.prKosong": "Tidak ada pull request terbuka.",
   "kerja.prBelumDikonfigurasi":
-    "Belum terhubung ke GitHub: isi GITHUB_TOKEN di web/.env untuk melihat PR terbuka.",
+    "Belum terhubung ke GitHub: isi ~/.config/autore/github.token untuk melihat PR terbuka.",
   "kerja.prGagal": "Pull request tidak bisa dibaca dari GitHub saat ini.",
   "kerja.catatan":
     "Penulis diambil dari penulis commit terakhir di repo, bukan akun login dashboard: satu commit oleh dua orang hanya tercatat atas nama penulis commit. Build yang belum pernah deploy tidak punya catatan commit, dan aplikasi yang belum mendeklarasikan versi tampil dengan tanda strip.",
@@ -1312,7 +1312,7 @@ const EN: Record<KunciTerjemah, string> = {
   "kerja.prDraft": "draft",
   "kerja.prKosong": "No open pull requests.",
   "kerja.prBelumDikonfigurasi":
-    "Not connected to GitHub: set GITHUB_TOKEN in web/.env to see open pull requests.",
+    "Not connected to GitHub: write ~/.config/autore/github.token to see open pull requests.",
   "kerja.prGagal": "Pull requests cannot be read from GitHub right now.",
   "kerja.catatan":
     "The author comes from the last commit in the repo, not from a dashboard login: one commit by two people is recorded under the commit author only. A build that never deployed has no commit note, and an app that has not declared a version shows a dash.",

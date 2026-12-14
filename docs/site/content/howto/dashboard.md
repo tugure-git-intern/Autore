@@ -38,8 +38,10 @@ after the service restarts, so pair a removal with `autore restart`.
 The Work recap page also lists open pull requests per app, so QA can see what a
 developer is working on before any build exists. The app is known from the
 repository URL the release ledger already records, so there is no second mapping
-to maintain. Data comes from the GitHub API, cached for one minute; it needs
-`GITHUB_TOKEN` in `web/.env` (read-only scope is enough). Without a token the
+to maintain. Data comes from the GitHub API, cached for one minute; it needs a
+read-only token in `~/.config/autore/github.token` (mode `0600`), not in
+`web/.env` — the repository tree is scanned for secrets before every commit.
+`GITHUB_TOKEN` in the service environment overrides the file. Without a token the
 block says it is not connected; if GitHub cannot be read, the page says so instead
 of showing an empty list. This is visibility only: a pull request never triggers a
 build.

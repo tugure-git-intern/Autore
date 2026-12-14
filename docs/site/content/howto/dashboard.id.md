@@ -38,8 +38,10 @@ setelah layanan di-restart, jadi pasangkan pencabutan dengan `autore restart`.
 Halaman Rekap kerja juga mendaftar pull request terbuka per app, supaya QA bisa
 melihat apa yang sedang dikerjakan developer sebelum ada build. App-nya diketahui
 dari URL repo yang sudah direkam ledger rilis, jadi tidak ada pemetaan kedua yang
-harus dirawat. Datanya dari GitHub API, di-cache satu menit, dan butuh
-`GITHUB_TOKEN` di `web/.env` (scope baca saja cukup). Tanpa token blok itu
+harus dirawat. Datanya dari GitHub API, di-cache satu menit, dan butuh token baca di
+`~/.config/autore/github.token` (mode `0600`), bukan di `web/.env` — pohon
+repo dipindai cari secret sebelum tiap commit. `GITHUB_TOKEN` di environment
+service menimpa berkas itu. Tanpa token blok itu
 mengatakan belum terhubung; kalau GitHub tidak bisa dibaca, halaman mengatakannya
 alih-alih menampilkan daftar kosong. Ini visibilitas saja: pull request tidak
 pernah memicu build.

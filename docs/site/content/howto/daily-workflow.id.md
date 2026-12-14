@@ -158,5 +158,9 @@ Dashboard dapat menampilkan tombol **Rollback Production** untuk akun QA, tetapi
 API juga menegakkan aturan dua orang: akun yang menyetujui rilis tidak dapat
 memicu promosinya — permintaan ditolak dengan `403`. Admin lain harus menjalankan
 langkah promosi, sehingga dua orang sudah meninjau rilis sebelum production
-berubah. Ikuti [Runbook Promote](../runbooks/RUNBOOK-PROMOTE.md) untuk prosedur
+berubah. API juga menolak promosi dengan `409` bila versi rilis sama dengan versi
+yang sedang aktif di production: angka yang sama berarti tidak ada yang berubah
+bagi pengguna, jadi naikkan versinya dulu. Aplikasi tanpa berkas versi, dan
+production yang belum pernah menerima rilis berversi, tidak dihalangi gerbang
+ini. Ikuti [Runbook Promote](../runbooks/RUNBOOK-PROMOTE.md) untuk prosedur
 sebenarnya dan prasyaratnya; halaman ini tidak menggantikannya.

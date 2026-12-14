@@ -154,6 +154,10 @@ Dashboard may show **Rollback Production** to QA accounts, but the API rejects Q
 The API also enforces a two-person rule: the account that approved the release
 cannot trigger its promotion — the request is rejected with `403`. A different
 admin must run the promote step, so two people have seen the release before
-production changes. Follow
+production changes. The API also rejects the promotion with `409` when the
+release version equals the version currently active in production: the same
+number means nothing changed for the user, so raise the version first. Apps
+without a version file, and productions that never received a versioned release,
+are not blocked by this gate. Follow
 the [Promote runbook](../runbooks/RUNBOOK-PROMOTE.md) for the actual procedure
 and its preconditions; this page does not replace it.

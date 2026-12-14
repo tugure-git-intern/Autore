@@ -52,7 +52,7 @@ The API is the policy boundary for dashboard actions. The CLI is the host/Jenkin
 2. Jenkins runs the ordered gates in [Pipeline stages](pipeline.md). A failed gate stops the build; applicable web and E2E gates run only when the app has a frontend.
 3. Jenkins builds and scans the image, generates its SBOM, pushes it to Nexus, verifies the remote digest, then deploys that digest to staging.
 4. After staging health is recorded, the release waits for a QA decision. The API appends approval or rejection to `release-state.json`; rejection requires a reason.
-5. A different `admin` promotes an approved release. The API checks that the release is still the active staging build and that its digest matches staging, then asks the CLI to trigger the separate Jenkins promote job. Jenkins rechecks approval and deploys the same digest to production; it does not rebuild the image.
+5. A different `admin` promotes an approved release. The API checks that the release is still the active staging build, that its digest matches staging, and that its version differs from the one active in production, then asks the CLI to trigger the separate Jenkins promote job. Jenkins rechecks approval and deploys the same digest to production; it does not rebuild the image.
 6. Rollback selects the latest healthy non-active deployment in the requested environment and deploys its recorded digest through a separate Jenkins job. The same path runs unattended: a per-app watchdog timer probes production every minute and requests that rollback after 3 consecutive health failures. See the [promote](../runbooks/RUNBOOK-PROMOTE.md) and [rollback](../runbooks/RUNBOOK-ROLLBACK.md) runbooks.
 
 ## Roles and release permissions

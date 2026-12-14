@@ -53,7 +53,7 @@ API adalah batas kebijakan untuk aksi dari dashboard. CLI adalah batas integrasi
 2. Jenkins menjalankan gate berurutan di [Tahap pipeline](pipeline.md). Satu gate gagal akan menghentikan build; gate web dan E2E yang relevan hanya berjalan jika aplikasi punya frontend.
 3. Jenkins membangun dan memindai image, membuat SBOM, mengirim image ke Nexus, memverifikasi digest remote, lalu men-deploy digest itu ke staging.
 4. Setelah health staging tercatat, rilis menunggu keputusan QA. API menambahkan keputusan approve atau reject ke `release-state.json`; penolakan wajib punya alasan.
-5. `admin` yang berbeda dari penyetuju mempromosikan rilis yang disetujui. API memastikan rilis masih merupakan build staging aktif dan digest-nya cocok dengan staging, lalu meminta CLI memicu job Jenkins promote terpisah. Jenkins memeriksa ulang approval dan men-deploy digest yang sama ke production; image tidak dibangun ulang.
+5. `admin` yang berbeda dari penyetuju mempromosikan rilis yang disetujui. API memastikan rilis masih merupakan build staging aktif, digest-nya cocok dengan staging, dan versinya berbeda dari versi yang aktif di production, lalu meminta CLI memicu job Jenkins promote terpisah. Jenkins memeriksa ulang approval dan men-deploy digest yang sama ke production; image tidak dibangun ulang.
 6. Rollback memilih deployment sehat terbaru yang bukan deployment aktif di environment tujuan, lalu men-deploy digest tercatatnya lewat job Jenkins terpisah. Jalur yang sama berjalan otomatis: timer watchdog per aplikasi mem-probe production tiap menit dan meminta rollback tersebut setelah 3 kegagalan health beruntun. Baca runbook [promote](../runbooks/RUNBOOK-PROMOTE.id.md) dan [rollback](../runbooks/RUNBOOK-ROLLBACK.id.md).
 
 ## Role dan izin rilis

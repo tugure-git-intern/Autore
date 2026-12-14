@@ -50,21 +50,63 @@ type PrApi = {
   user?: { login?: string } | null;
 };
 
+const URL_REMOTE = /^\s*url\s*=\s*(\S+)\s*$/;
+
 /**
- * Peta app → repo dari ledger. Ledger sudah merekam `repo_url` tiap event rilis,
- * jadi tidak ada konfigurasi kedua yang bisa basi. Event terbaru menang.
+ * Repo tiap app dari clone lokal di workspace (`<app>/.git/config`).
+ *
+ * Ledger saja tidak cukup: ia hanya merekam app yang SUDAH pernah build, jadi app
+ * yang sedang dikerjakan pertama kali - justru yang paling perlu dilihat QA -
+ * tidak punya entri. Clone lokal ada sejak app didaftarkan.
+ */
+function petaDariClone(
+  workspace: string,
+  hanyaApp?: (app: string) => boolean,
+): Map<string, { owner: string; repo: string }> {
+  const peta = new Map<string, { owner: string; repo: string }>();
+  let entri: string[];
+  try {
+    entri = readdirSync(workspace);
+  } catch {
+    return peta;
+  }
+  for (const app of entri) {
+    if (hanyaApp && !hanyaApp(app)) continue;
+    let config: string;
+    try {
+      config = readFileSync(join(workspace, app, ".git", "config"), "utf8");
+    } catch {
+      continue;
+    }
+    const baris = config.split("\n").find((isi) => URL_REMOTE.test(isi));
+    const url = baris?.match(URL_REMOTE)?.[1] ?? "";
+    const cocok = url.match(REPO_GITHUB);
+    if (!cocok) continue;
+    peta.set(app, { owner: cocok[1], repo: cocok[2] });
+  }
+  return peta;
+}
+
+/**
+ * Peta app → repo. Clone lokal jadi dasar (lengkap), ledger menimpanya (lebih baru
+ * kalau app pernah pindah repo). Keduanya sudah ada; tidak ada konfigurasi ketiga.
  */
 export function petaRepo(
   workspace: string,
   hanyaApp?: (app: string) => boolean,
 ): Map<string, { owner: string; repo: string }> {
   const peta = new Map<string, { owner: string; repo: string; ts: string }>();
+  for (const [app, isi] of petaDariClone(workspace, hanyaApp)) {
+    peta.set(app, { ...isi, ts: "" });
+  }
   const dir = join(workspace, NAMA_SEGMEN);
   let berkas: string[];
   try {
     berkas = readdirSync(dir).filter((nama) => nama.endsWith(".jsonl")).sort();
   } catch {
-    return new Map();
+    return new Map(
+      [...peta.entries()].map(([app, isi]) => [app, { owner: isi.owner, repo: isi.repo }]),
+    );
   }
   for (const nama of berkas) {
     let isi: string;

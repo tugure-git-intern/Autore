@@ -65,6 +65,42 @@ describe("peta app ke repo dari ledger", () => {
     expect(petaRepo(ws).get(APP)).toEqual({ owner: "MAliffadlan", repo: "cek" });
   });
 
+  it("clone lokal menutup app yang belum pernah build (belum ada di ledger)", () => {
+    const ws = workspace([]);
+    // `kol` sudah didaftarkan (clone ada) tapi belum pernah build: ledger kosong.
+    mkdirSync(join(ws, "kol", ".git"), { recursive: true });
+    writeFileSync(
+      join(ws, "kol", ".git", "config"),
+      '[remote "origin"]\n\turl = https://github.com/tugure-reasuransi/kol.git\n',
+      "utf8",
+    );
+    expect(petaRepo(ws).get("kol")).toEqual({ owner: "tugure-reasuransi", repo: "kol" });
+  });
+
+  it("ledger menang atas clone saat app pindah repo", () => {
+    const ws = workspace([
+      { app: APP, repo_url: REPO, ts: "2026-12-10T00:00:00Z" },
+    ]);
+    mkdirSync(join(ws, APP, ".git"), { recursive: true });
+    writeFileSync(
+      join(ws, APP, ".git", "config"),
+      '[remote "origin"]\n\turl = https://github.com/lama/cek.git\n',
+      "utf8",
+    );
+    expect(petaRepo(ws).get(APP)).toEqual({ owner: "MAliffadlan", repo: "cek" });
+  });
+
+  it("clone dengan remote bukan GitHub dilewati", () => {
+    const ws = workspace([]);
+    mkdirSync(join(ws, "lain", ".git"), { recursive: true });
+    writeFileSync(
+      join(ws, "lain", ".git", "config"),
+      '[remote "origin"]\n\turl = git@gitlab.com:a/b.git\n',
+      "utf8",
+    );
+    expect(petaRepo(ws).size).toBe(0);
+  });
+
   it("workspace tanpa folder release-state menghasilkan peta kosong, bukan error", () => {
     const kosong = mkdtempSync(join(tmpdir(), "autore-pr-"));
     expect(petaRepo(kosong).size).toBe(0);

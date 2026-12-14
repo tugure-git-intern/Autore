@@ -10,7 +10,7 @@ import { bacaTerakhirDibaca, fetchNotifikasi, hitungBelumDibaca } from "@/lib/no
  * dua penanda untuk satu angka hanya menambah tempat yang bisa basi. Endpoint-nya
  * sama dengan halamannya.
  */
-export function useBelumDibaca(intervalMs = 60_000): number {
+export function useBelumDibaca(intervalMs = 60_000, kunci = ""): number {
   const [belum, setBelum] = useState(0);
 
   useEffect(() => {
@@ -30,7 +30,10 @@ export function useBelumDibaca(intervalMs = 60_000): number {
       aktif = false;
       clearInterval(timer);
     };
-  }, [intervalMs]);
+    // `kunci` (pathname) memicu hitung ulang saat pindah halaman: membuka
+    // Notifikasi menandai semuanya terbaca, dan lencana harus ikut turun saat itu
+    // juga - bukan setelah poll berikutnya.
+  }, [intervalMs, kunci]);
 
   return belum;
 }

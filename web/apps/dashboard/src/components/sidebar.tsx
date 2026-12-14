@@ -98,7 +98,7 @@ export function Sidebar({ terbuka }: { terbuka: boolean }) {
   const menu = navItemsUntuk(role);
   // Angka notifikasi tinggal di sini, bukan di lonceng topbar: satu penanda untuk
   // satu angka, dan ia menempel pada menu yang membukanya.
-  const belumDibaca = useBelumDibaca();
+  const belumDibaca = useBelumDibaca(60_000, pathname);
   const { tone, label, pulse } = indikatorServer({ state, failed, loading });
 
   return (

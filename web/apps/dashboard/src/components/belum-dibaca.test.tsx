@@ -1,5 +1,6 @@
 import type { NotifikasiItem, NotifikasiPayload } from "@autore/contracts";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import * as klien from "@/lib/notifikasi-client";
@@ -60,6 +61,36 @@ describe("useBelumDibaca", () => {
     vi.spyOn(klien, "fetchNotifikasi").mockResolvedValue(payload(feed));
 
     render(<Uji />);
+
+    await waitFor(() => expect(screen.getByTestId("angka").textContent).toBe("0"));
+  });
+
+  it("kunci berubah memicu hitung ulang tanpa menunggu poll", async () => {
+    klien.simpanTerakhirDibaca("2026-12-13T10:10:00Z");
+    vi.spyOn(klien, "fetchNotifikasi").mockResolvedValue(payload(feed));
+
+    function Berpindah() {
+      const [kunci, setKunci] = useState("/kerja");
+      const belum = useBelumDibaca(60_000, kunci);
+      return (
+        <>
+          <span data-testid="angka">{belum}</span>
+          <button
+            data-testid="pindah"
+            onClick={() => {
+              // Membuka Notifikasi menandai semua terbaca; kunci berubah.
+              klien.simpanTerakhirDibaca("2026-12-13T10:18:00Z");
+              setKunci("/notifikasi");
+            }}
+          />
+        </>
+      );
+    }
+
+    render(<Berpindah />);
+    await waitFor(() => expect(screen.getByTestId("angka").textContent).toBe("1"));
+
+    fireEvent.click(screen.getByTestId("pindah"));
 
     await waitFor(() => expect(screen.getByTestId("angka").textContent).toBe("0"));
   });

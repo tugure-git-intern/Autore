@@ -24,6 +24,8 @@ SEGMEN = Path(os.environ.get("AUTORE_SEGMEN_DIR", str(WS / "release-state")))
 BACKUP = Path(os.environ.get("AUTORE_BACKUP_DIR", str(WS / "backup")))
 LOG = Path(os.environ.get("AUTORE_RETENTION_LOG", str(WS / "image-retention.log")))
 SIMPAN_HARI = int(os.environ.get("AUTORE_BACKUP_DAYS", "30"))
+# Salinan .bak-* dibuat tiap pemasangan, jadi dibatasi jumlahnya, bukan umurnya saja.
+SIMPAN_SALINAN = int(os.environ.get("AUTORE_BACKUP_KEEP", "5"))
 LOG_MAKS = int(os.environ.get("AUTORE_LOG_MAX_BYTES", str(1024 * 1024)))
 LOG_SIMPAN_HARI = int(os.environ.get("AUTORE_LOG_KEEP_DAYS", "90"))
 
@@ -97,6 +99,46 @@ def pangkas_backup(backup_dir, hari, simpan_hari=SIMPAN_HARI):
     return dihapus
 
 
+def pangkas_salinan(*direktori, hari, simpan_hari=SIMPAN_HARI, simpan_jumlah=SIMPAN_SALINAN):
+    """Hapus salinan `*.bak-*` per nama dasar, sisakan `simpan_jumlah` terbaru.
+
+    Skrip pemasangan menyimpan cadangan bertanda `.bak-<stempel>` di samping berkas
+    aslinya dan tidak ada yang pernah menghapusnya, jadi menumpuk cepat (169 berkas,
+    33 MB). Retensi berdasarkan umur saja tidak cukup: salinan dibuat jauh lebih
+    sering daripada sebulan sekali, sehingga hampir semuanya masih "muda".
+
+    Dua alasan hapus, cukup salah satu: berkas lebih tua dari `simpan_hari`, ATAU
+    bukan `simpan_jumlah` terbaru untuk nama dasarnya. Alasan kedua yang biasanya
+    bekerja - salinan dibuat tiap pemasangan, jadi semuanya masih "muda" dan
+    batas umur sendiri hampir tidak memangkas apa pun.
+    """
+    batas = hari - timedelta(days=simpan_hari)
+    dihapus = []
+    for akar in direktori:
+        akar = Path(akar)
+        if not akar.is_dir():
+            continue
+
+        per_nama = {}
+        for berkas in akar.glob("*.bak-*"):
+            dasar = berkas.name.split(".bak-")[0]
+            per_nama.setdefault(dasar, []).append(berkas)
+
+        for berkas_list in per_nama.values():
+            # Terbaru dulu; sisakan `simpan_jumlah` pertama.
+            berkas_list.sort(key=lambda b: b.stat().st_mtime, reverse=True)
+            for urutan, berkas in enumerate(berkas_list):
+                try:
+                    terlalu_tua = datetime.fromtimestamp(berkas.stat().st_mtime) < batas
+                    if urutan < simpan_jumlah and not terlalu_tua:
+                        continue
+                    berkas.unlink()
+                except OSError:
+                    continue
+                dihapus.append(berkas.name)
+    return dihapus
+
+
 def rotasi_log(log, hari, maks=LOG_MAKS):
     """Gzip log kalau lewat `maks`, lalu kosongkan log hidup. None kalau belum perlu."""
     if not log.exists() or log.stat().st_size <= maks:
@@ -164,6 +206,9 @@ def main():
     rotasi = rotasi_log(LOG, hari)
     baris.append(f"  rotasi log: {rotasi.name if rotasi else 'tidak perlu'}")
     baris.append(f"  pangkas rotasi: {len(pangkas_rotasi(LOG, hari))} berkas")
+    # Salinan .bak-* menumpuk tanpa batas kalau tidak ikut dipangkas di sini.
+    dipangkas_salinan = pangkas_salinan(WS, Path("/usr/local/lib/autore-ci"), hari=hari)
+    baris.append(f"  pangkas salinan .bak-*: {len(dipangkas_salinan)} berkas")
     print("\n".join(baris))
     return 0 if (hasil_ledger or hasil_segmen) else 1
 
@@ -250,6 +295,30 @@ def self_test():
         # Log kecil tidak dirotasi.
         log.write_bytes(b"kecil\n")
         assert rotasi_log(log, hari) is None
+
+        # Salinan .bak-*: yang tua dipangkas, yang muda dibiarkan, nama lain diabaikan.
+        tua_bak = akar / "environments.json.bak-20261001"
+        muda_bak = akar / "environments.json.bak-20261114"
+        lain = akar / "catatan.json"
+        for berkas, umur in ((tua_bak, 45), (muda_bak, 1), (lain, 45)):
+            berkas.write_text("{}")
+            stempel = (hari - timedelta(days=umur)).timestamp()
+            os.utime(berkas, (stempel, stempel))
+        # Tujuh salinan nama dasar sama; hanya 5 terbaru yang disimpan.
+        for i in range(7):
+            b = akar / f"app.bak-{i:02d}"
+            b.write_text("{}")
+            stempel = (hari - timedelta(days=i + 1)).timestamp()
+            os.utime(b, (stempel, stempel))
+        dihapus_bak = pangkas_salinan(akar, hari=hari)
+        # Alasan umur: salinan 45 hari dihapus walau cuma dua bersaudara.
+        assert "environments.json.bak-20261001" in dihapus_bak, dihapus_bak
+        assert muda_bak.exists()
+        # Berkas yang bukan salinan tidak disentuh.
+        assert lain.exists()
+        # Alasan jumlah: dari 7 salinan nama dasar app, 5 terbaru bertahan.
+        sisa_app = sorted(b.name for b in akar.glob("app.bak-*"))
+        assert sisa_app == ["app.bak-00", "app.bak-01", "app.bak-02", "app.bak-03", "app.bak-04"], sisa_app
 
     print("self-test ok")
 

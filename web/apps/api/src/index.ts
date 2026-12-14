@@ -38,11 +38,25 @@ const BATAS_CONSOLE = 300;
 /** MIME resmi WordprocessingML; dipakai unduhan .docx dokumen peran. */
 const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
-/** Batas rate limit default 10/menit; test hermetik boleh menaikkannya lewat env. */
-const BATAS_RATE = (() => {
+/**
+ * Batas per jenis kerja, bukan satu angka untuk semua endpoint.
+ *
+ * Sebelumnya sepuluh route berbagi satu ember 10/menit. Dashboard sendiri sudah
+ * memakai ~11/menit hanya untuk menganggur (tiap tab menarik halaman + lencana),
+ * jadi kuota habis oleh hal sepele lalu aksi tulis ikut terkunci - terbalik dari
+ * maksud limiter, yang justru menjaga Jenkins dari deploy beruntun.
+ *
+ * Aksi tulis tetap ketat karena memerintahkan Jenkins jalan; pembacaan dilonggarkan
+ * karena beban sebenarnya sudah ditahan cache 60 detik di server.
+ */
+const BATAS_TULIS = (() => {
   const nilai = Number.parseInt(process.env.AUTORE_RATE_LIMIT ?? "", 10);
   return Number.isInteger(nilai) && nilai > 0 ? nilai : 10;
 })();
+/** Baca: 30/menit cukup untuk 3 tab + klik; sisanya ditahan cache server. */
+const BATAS_BACA = 30;
+/** Scan SBOM memanggil Trivy: satu-satunya baca yang benar-benar mahal. */
+const BATAS_SCAN = 5;
 
 export type RunsLoader = () => Promise<{ data: RunsPayload; stale: boolean }>;
 export type ActiveLoader = () => Promise<{ data: ActivePayload; stale: boolean }>;
@@ -236,7 +250,10 @@ export function createApp(
   clock: () => number = () => Date.now(),
   audit: AuditLoader = (max = 100) => bacaAudit(max),
   releases: ReleaseLoader = (app) => loadReleases(app),
-  rateLimiter: MiddlewareHandler = rateLimit({ limit: BATAS_RATE, windowMs: 60_000, now: clock }),
+  // Tiap jenis punya instance sendiri: `rateLimit` menyimpan riwayat per instance,
+  // jadi satu instance bersama berarti satu ember untuk semua endpoint.
+  /** Ember aksi tulis; bisa disuntik tes dengan jam palsu. */
+  rateLimiter: MiddlewareHandler = rateLimit({ limit: BATAS_TULIS, windowMs: 60_000, now: clock }),
   approvals: ApprovalHandler = hatchApprovals(),
   rollback: RollbackHandler = hatchRollback(),
   promote: PromoteHandler = hatchPromote(),
@@ -250,6 +267,10 @@ export function createApp(
 ) {
   const app = new Hono<{ Variables: SesiVars }>();
   const limiterConsole = rateLimit({ limit: BATAS_CONSOLE, windowMs: 60_000, now: clock });
+  // Ember terpisah per jenis kerja: `rateLimit` menyimpan riwayat per instance,
+  // jadi satu instance bersama berarti satu kuota untuk semua endpoint.
+  const pembatasBaca = rateLimit({ limit: BATAS_BACA, windowMs: 60_000, now: clock });
+  const pembatasScan = rateLimit({ limit: BATAS_SCAN, windowMs: 60_000, now: clock });
 
 
   app.get("/healthz", (c) => c.json({ ok: true }));
@@ -329,7 +350,7 @@ export function createApp(
   // Rekap kerja per developer: read-only, cache 60 detik di loader karena
   // endpoint ini menembak Jenkins untuk seluruh riwayat yang masih disimpan.
   app.use("/api/kerja", requireSession(auth, "dev"));
-  app.use("/api/kerja", rateLimiter);
+  app.use("/api/kerja", pembatasBaca);
 
   app.get("/api/kerja", async (c) => {
     c.header("Cache-Control", "no-store");
@@ -340,7 +361,7 @@ export function createApp(
   // (allowlist dan catatan audit tidak di-cache), dan tidak menyimpan berkas.
   // Amplop `{ data, stale }` sama seperti endpoint dashboard lain.
   app.use("/api/peran", requireSession(auth, "dev"));
-  app.use("/api/peran", rateLimiter);
+  app.use("/api/peran", pembatasBaca);
   app.get("/api/peran", async (c) => {
     c.header("Cache-Control", "no-store");
     return c.json({ data: await peran(c.get("sesi").login), stale: false });
@@ -350,7 +371,7 @@ export function createApp(
   // diminta, tidak pernah disimpan. Cap tanggal di nama berkas supaya dua
   // unduhan di hari berbeda tidak saling menimpa di folder Unduhan.
   app.use("/api/peran.docx", requireSession(auth, "dev"));
-  app.use("/api/peran.docx", rateLimiter);
+  app.use("/api/peran.docx", pembatasBaca);
   app.get("/api/peran.docx", async (c) => {
     const dokumen = await peran(c.get("sesi").login);
     const stempel = new Date(clock()).toISOString().slice(0, 10);
@@ -436,7 +457,7 @@ export function createApp(
   // (timeout 30 detik), jadi route ini butuh sesi + limiter seperti aksi. Dashboard
   // memanggilnya same-origin dengan cookie sesi, jadi alur UI tidak berubah.
   app.use("/api/sbom/*", requireSession(auth, "dev"));
-  app.use("/api/sbom/*", rateLimiter);
+  app.use("/api/sbom/*", pembatasScan);
 
   app.get("/api/sbom/:app", async (c) => {
     c.header("Cache-Control", "no-store");
@@ -501,7 +522,7 @@ export function createApp(
 
   // Jejak audit memuat login dan email (PII), jadi butuh sesi walau read-only.
   app.use("/api/audit/log", requireSession(auth, "dev"));
-  app.use("/api/audit/log", rateLimiter);
+  app.use("/api/audit/log", pembatasBaca);
 
   app.get("/api/audit/log", async (c) => {
     c.header("Cache-Control", "no-store");
@@ -510,10 +531,10 @@ export function createApp(
   });
 
   // Feed notifikasi memuat login pelaku dan menembak Jenkins + ledger sekaligus:
-  // sesi wajib seperti riwayat lain. Limiternya sendiri karena halaman Notifikasi
-  // dan lonceng topbar menarik endpoint yang sama, sering hampir bersamaan.
+  // Sesi wajib seperti riwayat lain. Halaman Notifikasi dan lencana sidebar menarik
+  // endpoint yang sama hampir bersamaan; keduanya masuk ember baca.
   app.use("/api/notifikasi", requireSession(auth, "dev"));
-  app.use("/api/notifikasi", rateLimiter);
+  app.use("/api/notifikasi", pembatasBaca);
 
   app.get("/api/notifikasi", async (c) => {
     c.header("Cache-Control", "no-store");

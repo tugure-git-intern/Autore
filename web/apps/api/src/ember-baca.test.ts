@@ -1,0 +1,97 @@
+import { randomBytes } from "node:crypto";
+import { encode } from "@auth/core/jwt";
+import { describe, expect, it } from "vitest";
+
+import { createApp } from "./index";
+
+/**
+ * Satu ember untuk semua endpoint membuat kuota habis oleh pembacaan halaman,
+ * lalu aksi tulis ikut terkunci - terbalik dari maksud limiter, yang justru
+ * menjaga Jenkins dari deploy beruntun. Kontrak yang dijaga: ember baca, scan
+ * dan tulis terpisah.
+ */
+const SECRET = randomBytes(40).toString("hex");
+const AUTH = { secret: SECRET, allowed: ["alif"] as const };
+
+let cookieSah: string | undefined;
+async function cookie() {
+  cookieSah ??= `authjs.session-token=${await encode({
+    token: { login: "alif", sub: "1" },
+    secret: SECRET,
+    salt: "authjs.session-token",
+  })}`;
+  return cookieSah;
+}
+
+function siapkan(jam: { now: number }) {
+  return createApp(
+    (async () => ({ ok: true })) as never, // run
+    { deploy: async () => ({ ok: true }) } as never, // actions
+    async () => ({ data: { developers: [], tanpa_penulis: {}, total_build: 0 } as never, stale: false }), // runs
+    AUTH as never, // auth
+    async () => ({ data: {} as never, stale: false }), // active
+    (async () => ({ status: "belum_dikonfigurasi" })) as never, // sbom
+    () => jam.now, // clock
+    async () => [], // audit
+    (async () => []) as never, // releases
+    undefined, // rateLimiter (default: ember tulis)
+    undefined, // approvals
+    undefined, // rollback
+    undefined, // promote
+    undefined, // settings
+    undefined, // konsol
+    undefined, // lingkungan
+    async () => ({ data: { generated_at: "", items: [], ringkas: { hari_ini: 0, gagal: 0, versi_naik: 0 } } as never, stale: false }), // notifikasi
+    undefined, // bukti
+    async () => ({}) as never, // peran
+    async () => ({ data: {} as never, stale: false }), // kerja
+  );
+}
+
+const pukul = async (app: ReturnType<typeof siapkan>, jalur: string) =>
+  app.request(`http://localhost${jalur}`, { headers: { cookie: await cookie() } });
+
+describe("ember rate limit terpisah", () => {
+  it("pembacaan halaman tidak menghabiskan kuota aksi tulis", async () => {
+    const jam = { now: 1_000_000 };
+    const app = siapkan(jam);
+
+    // Dashboard menganggur: 30 pembacaan notifikasi dalam satu menit.
+    for (let i = 0; i < 30; i += 1) {
+      expect((await pukul(app, "/api/notifikasi")).status).toBe(200);
+    }
+
+    // Aksi tulis masih punya kuota penuh - inilah yang dulu ikut terkunci.
+    expect((await pukul(app, "/api/actions/deploy")).status).not.toBe(429);
+  });
+
+  it("pembacaan tetap punya batas sendiri", async () => {
+    const app = siapkan({ now: 2_000_000 });
+
+    for (let i = 0; i < 30; i += 1) {
+      expect((await pukul(app, "/api/notifikasi")).status).toBe(200);
+    }
+    // Ke-31 ditolak: batas baca 30/menit.
+    expect((await pukul(app, "/api/notifikasi")).status).toBe(429);
+  });
+
+  it("scan SBOM ember paling ketat karena memanggil Trivy", async () => {
+    const app = siapkan({ now: 3_000_000 });
+
+    for (let i = 0; i < 5; i += 1) {
+      expect((await pukul(app, "/api/sbom/cek")).status).not.toBe(429);
+    }
+    expect((await pukul(app, "/api/sbom/cek")).status).toBe(429);
+    // Pembacaan ringan tidak ikut termakan oleh scan.
+    expect((await pukul(app, "/api/notifikasi")).status).toBe(200);
+  });
+
+  it("aksi tulis tetap ketat: 10 per menit", async () => {
+    const app = siapkan({ now: 4_000_000 });
+
+    for (let i = 0; i < 10; i += 1) {
+      expect((await pukul(app, "/api/actions/deploy")).status).not.toBe(429);
+    }
+    expect((await pukul(app, "/api/actions/deploy")).status).toBe(429);
+  });
+});

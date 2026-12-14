@@ -8,6 +8,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
 import { bacaAudit, type BarisAuditLengkap } from "./audit";
+import { gabungKerja } from "./runs";
 
 const execFileAsync = promisify(execFile);
 
@@ -71,9 +72,13 @@ export async function getNotifikasi(
       jalankan(NOTIFIKASI_RELEASE_ARGS),
       audit(),
     ]);
+    // Event rilis sudah dibaca di sini, jadi menempelkan subjek commit + versi
+    // ke tiap build tidak menambah satu pun pemanggilan CLI.
+    const events = parseReleaseEvents(JSON.parse(releaseKeluar)).events;
+    const dasar = validateRuns(JSON.parse(runsKeluar));
     const data = susunNotifikasi({
-      runs: validateRuns(JSON.parse(runsKeluar)),
-      events: parseReleaseEvents(JSON.parse(releaseKeluar)).events,
+      runs: { ...dasar, runs: gabungKerja(dasar.runs, events) },
+      events,
       audit: baris.map((b) => ({
         ts: b.ts,
         login: b.login,

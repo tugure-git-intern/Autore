@@ -224,3 +224,43 @@ describe("validateNotifikasiPayload", () => {
     expect(payload.items.every(isNotifikasiItem)).toBe(true);
   });
 });
+
+describe("item build memakai kerja dari ledger", () => {
+  const sekarang = "2026-12-13T11:00:00Z";
+
+  it("subjek commit dipakai sebagai detail, dan versi ikut terisi", () => {
+    const payload = susunNotifikasi({
+      runs: {
+        ...RUNS,
+        runs: [
+          {
+            ...RUNS.runs[0]!,
+            commit_subject: "fix: perbaiki klaim ganda",
+            versi: "1.0.2",
+          },
+        ],
+      },
+      events: [],
+      audit: [],
+      sekarang,
+    });
+
+    const item = payload.items.find((i) => i.jenis === "build")!;
+    expect(item.judul).toBe("Build #76 lulus");
+    expect(item.detail).toBe("fix: perbaiki klaim ganda");
+    expect(item.versi).toBe("1.0.2");
+  });
+
+  it("build tanpa catatan rilis tetap memakai sha pendek, bukan judul kosong", () => {
+    const payload = susunNotifikasi({
+      runs: { ...RUNS, runs: [RUNS.runs[1]!] },
+      events: [],
+      audit: [],
+      sekarang,
+    });
+
+    const item = payload.items.find((i) => i.jenis === "build")!;
+    expect(item.detail).toBe("948bc5f");
+    expect(item.versi).toBe("");
+  });
+});

@@ -141,3 +141,20 @@ describe("getNotifikasi", () => {
     expect(jumlah).toBe(2);
   });
 });
+
+describe("feed build ikut membawa kerja dari ledger", () => {
+  it("subjek commit menempel pada item build, bukan hanya sha", async () => {
+    lupakanCacheNotifikasi();
+    const hasil = await getNotifikasi(
+      async (argv) =>
+        JSON.stringify(argv) === JSON.stringify(NOTIFIKASI_RUNS_ARGS) ? RUNS : RELEASE,
+      audit,
+      () => Date.parse("2026-12-13T11:00:00Z"),
+    );
+
+    const build = hasil.data.items.find((i) => i.jenis === "build")!;
+    // Build #76 ada di ledger sebagai deploy sukses dengan subjek ini.
+    expect(build.detail).toBe("chore: naikkan versi");
+    expect(build.versi).toBe("1.0.1");
+  });
+});

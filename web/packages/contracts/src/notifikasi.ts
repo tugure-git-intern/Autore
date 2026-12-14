@@ -170,8 +170,10 @@ function itemDariRun(run: RunsPayload["runs"][number]): NotifikasiItem {
     app: run.app,
     pelaku: run.author ?? "",
     judul: `Build #${run.number} ${petunjuk.judul}`,
-    detail: (run.commit_sha ?? "").slice(0, 7),
-    versi: "",
+    // Subjek commit menjelaskan "kerja apa"; sha hanya dipakai bila build itu
+    // belum punya catatan rilis. Bidangnya diisi API dari ledger.
+    detail: run.commit_subject?.trim() || (run.commit_sha ?? "").slice(0, 7),
+    versi: run.versi ?? "",
     versi_sebelum: "",
     hasil: petunjuk.hasil,
     tautan: "/pipeline",

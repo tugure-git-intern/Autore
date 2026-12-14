@@ -389,16 +389,19 @@ print(next((a.get("versi", "") for a in d.get("applications", []) if a.get("name
                         // semua tes tetap hijau dan image tetap masuk registry. Jalankan
                         // container di port sementara, tunggu health, lalu matikan.
                         env.FAILED_STAGE = '7. Trivy Final Image Scan & SBOM'
-                        def health = env.HEALTH_ENDPOINT ?: '/'
-                        def appPort = env.APP_PORT ?: '8000'
+                        // Nama sengaja berbeda dari appPort milik call(): scope Groovy
+                        // menolak variabel lokal bernama sama, dan build #522 gagal
+                        // kompilasi karena itu.
+                        def smokeHealth = env.HEALTH_ENDPOINT ?: '/'
+                        def smokeContainerPort = env.APP_PORT ?: '8000'
                         sh """
-                            export CONTAINER_PORT="${appPort}"
-                            export HEALTH_ENDPOINT="${health}"
+                            export CONTAINER_PORT="${smokeContainerPort}"
+                            export HEALTH_ENDPOINT="${smokeHealth}"
                             export SMOKE_TIMEOUT="30"
                             /usr/local/lib/autore-ci/ci-image-smoke.sh "${env.IMMUTABLE_IMAGE_TAG}"
                         """
                         record(status: 'running', stages: ['build'],
-                               logs: ["[smoke] image menjalankan ${health} sehat".toString()])
+                               logs: ["[smoke] image menjalankan ${smokeHealth} sehat".toString()])
                     }
                 }
             }

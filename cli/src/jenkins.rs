@@ -6,6 +6,13 @@ use std::process::{Command, Stdio};
 const PROMOTE_REPO: &str = "https://github.com/tugure-git-intern/Autore.git";
 const PROMOTE_BRANCH: &str = "main";
 
+/// Seberapa sering Jenkins memeriksa commit baru. Lima menit membuat commit
+/// menunggu sampai 5 menit sebelum terlihat; satu menit menekan itu ke bawah
+/// 60 detik dengan biaya satu `git ls-remote` per job per menit (~0,7 detik).
+/// Webhook GitHub belum bisa dipakai: Jenkins di VPS tidak terjangkau dari
+/// internet, dan pemicu ini tetap jadi jaring pengaman kalau webhook putus.
+const JADWAL_PINDAI_SCM: &str = "* * * * *";
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct JenkinsConfig {
     pub url: String,
@@ -184,9 +191,11 @@ fn render_job_xml(
         blok
     };
     let pemicu = if pemicu_scm {
-        "    <org.jenkinsci.plugins.workflow.job.properties.PipelineTriggersJobProperty>\n      <triggers>\n        <hudson.triggers.SCMTrigger>\n          <spec>H/5 * * * *</spec>\n          <ignorePostCommitHooks>false</ignorePostCommitHooks>\n        </hudson.triggers.SCMTrigger>\n      </triggers>\n    </org.jenkinsci.plugins.workflow.job.properties.PipelineTriggersJobProperty>\n"
+        format!(
+            "    <org.jenkinsci.plugins.workflow.job.properties.PipelineTriggersJobProperty>\n      <triggers>\n        <hudson.triggers.SCMTrigger>\n          <spec>{JADWAL_PINDAI_SCM}</spec>\n          <ignorePostCommitHooks>false</ignorePostCommitHooks>\n        </hudson.triggers.SCMTrigger>\n      </triggers>\n    </org.jenkinsci.plugins.workflow.job.properties.PipelineTriggersJobProperty>\n"
+        )
     } else {
-        ""
+        String::new()
     };
     format!(
         r#"<?xml version="1.1" encoding="UTF-8"?>
@@ -1068,6 +1077,22 @@ mod tests {
         fs::create_dir_all(&repo).unwrap();
         fs::write(repo.join("app.py"), "print('hai')\n").unwrap();
         (tmp, repo)
+    }
+
+    #[test]
+    fn job_pipeline_memeriksa_commit_tiap_menit() {
+        // Lima menit berarti commit bisa diam tak terlihat selama itu; tim minta
+        // rekap kerja sedekat mungkin dengan realtime, dan satu menit adalah
+        // jadwal tercepat yang masih didukung cron Jenkins.
+        let xml = render_pipeline_job_xml("https://github.com/x/y.git", "main");
+        assert!(
+            xml.contains("<spec>* * * * *</spec>"),
+            "jadwal pindai SCM harus tiap menit, dapat: {xml}"
+        );
+        assert!(
+            !xml.contains("H/5"),
+            "jadwal lama lima menit masih tertinggal di XML"
+        );
     }
 
     #[test]

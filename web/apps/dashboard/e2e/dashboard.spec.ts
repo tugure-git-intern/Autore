@@ -76,7 +76,7 @@ test.describe("Autore dashboard visual contract @1280x720", () => {
     await expect(page.getByRole("button", { name: "Keluar" })).toBeVisible();
   });
 
-  test("sidebar exposes seven destinations including Notifikasi, Keamanan, Audit Log and Console", async ({ page }) => {
+  test("sidebar exposes eight destinations including Rekap Kerja, Notifikasi, Keamanan, Audit Log and Console", async ({ page }) => {
     await page.goto("/");
     const sidebar = page.locator('aside nav[aria-label="Navigasi utama"]');
     await expect(sidebar).toBeVisible();
@@ -90,6 +90,7 @@ test.describe("Autore dashboard visual contract @1280x720", () => {
       "/",
       "/applications",
       "/pipeline",
+      "/kerja",
       "/notifikasi",
       "/security",
       "/audit",

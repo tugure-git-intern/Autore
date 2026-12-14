@@ -64,12 +64,21 @@ rute_rewrite() {
 }
 
 hidup() {
-  local host kode rute
+  local host kode rute daftar
   host="$(alamat)"
   [ -n "$host" ] || return 1
 
   kode="$(kode_http "$host" /login)"
   [ "$kode" = "200" ] || return 1
+
+  # Daftar kosong berarti grep gagal (berkas berubah bentuk) — bukan berarti
+  # "tidak ada rute yang perlu diperiksa". Gagal keras lebih baik daripada gerbang
+  # yang diam-diam berhenti memeriksa apa pun.
+  daftar="$(rute_rewrite)"
+  if [ -z "$daftar" ]; then
+    echo "tidak menemukan rute rewrite di $DASH/next.config.ts; gerbang tidak bisa memeriksa" >&2
+    return 1
+  fi
 
   while read -r rute; do
     [ -n "$rute" ] || continue
@@ -77,7 +86,7 @@ hidup() {
     case "$kode" in
       000|404|5??) echo "rute $rute menjawab $kode" >&2; return 1 ;;
     esac
-  done <<<"$(rute_rewrite)"
+  done <<<"$daftar"
   return 0
 }
 

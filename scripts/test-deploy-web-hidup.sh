@@ -54,9 +54,14 @@ SHIM
   (
     export PATH="${dir}/bin:${PATH}"
     export PORT=9120
+    export SKENARIO="${skenario}"
     # rute_rewrite dipakai apa adanya, tapi sumbernya diganti daftar tetap.
     eval "$(ambil | sed '/^rute_rewrite()/,/^}/d')"
-    rute_rewrite() { printf '%s\n' /api/version /api/kerja; }
+    rute_rewrite() {
+      # Skenario "kosong": meniru grep yang tidak menemukan apa pun.
+      [[ "${SKENARIO}" == "kosong" ]] && return 0
+      printf '%s\n' /api/version /api/kerja
+    }
     hidup
   ) >/dev/null 2>&1
   local kode=$?
@@ -74,6 +79,7 @@ cek "rute API 0 (mati) -> tidak hidup"        1 "$(jalankan "rute"   200 000)"
 cek "rute API 502 -> tidak hidup"             1 "$(jalankan "rute"   200 502)"
 cek "rute API 401 (butuh sesi) -> hidup"      0 "$(jalankan "rute"   200 401)"
 cek "rute API 307 -> hidup"                   0 "$(jalankan "rute"   200 307)"
+cek "daftar rute kosong -> tidak hidup"       1 "$(jalankan "kosong" 200 401)"
 
 echo
 if [[ "${gagal}" -eq 0 ]]; then

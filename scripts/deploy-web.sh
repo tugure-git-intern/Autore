@@ -42,12 +42,43 @@ alamat() {
   ss -ltnH "sport = :$PORT" 2>/dev/null | awk '{print $4}' | sed 's/:[^:]*$//' | head -1
 }
 
-# Proses menjawab = kode HTTP apa pun selain 000 (307 ke /login itu normal).
+# "Hidup" bukan sekadar ada yang mendengar di port: build yang lulus tetapi
+# kehilangan sebuah rute tetap menjawab, hanya dengan 404. Dulu `/api/kerja`
+# 404 padahal `next build` hijau (rewrite di next.config.ts kurang satu entri),
+# dan deploy tetap dinyatakan sukses. Jadi dua pemeriksaan:
+#   1. /login harus 200 — proses benar-benar melayani halaman.
+#   2. Rute API yang sudah ada harus menjawab, bukan 404/5xx. 401/403 sah
+#      (butuh sesi), 307 sah (redirect ke login).
+kode_http() {
+  curl -s -o /dev/null -w '%{http_code}' --max-time 3 "http://$1:$PORT$2" || true
+}
+
+# Daftar rute diambil dari next.config.ts, bukan ditulis di sini: rute yang
+# ditambah atau dihapus di sana otomatis ikut diperiksa, jadi tidak ada daftar
+# kedua yang bisa basi. Rute berpola (`:id`, `:path*`) dilewati karena butuh
+# nilai nyata dan bukan sumber bug "rewrite lupa didaftarkan".
+rute_rewrite() {
+  grep -oE 'source: "[^"]+"' "$DASH/next.config.ts" 2>/dev/null \
+    | sed 's/source: "//; s/"$//' \
+    | grep -v ':' || true
+}
+
 hidup() {
-  local host
+  local host kode rute
   host="$(alamat)"
   [ -n "$host" ] || return 1
-  [ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 3 "http://$host:$PORT/login" || true)" != "000" ]
+
+  kode="$(kode_http "$host" /login)"
+  [ "$kode" = "200" ] || return 1
+
+  while read -r rute; do
+    [ -n "$rute" ] || continue
+    kode="$(kode_http "$host" "$rute")"
+    case "$kode" in
+      000|404|5??) echo "rute $rute menjawab $kode" >&2; return 1 ;;
+    esac
+  done <<<"$(rute_rewrite)"
+  return 0
 }
 
 # Root tidak boleh: `$HOME` jadi /root, jadi REPO menunjuk pohon yang salah, dan

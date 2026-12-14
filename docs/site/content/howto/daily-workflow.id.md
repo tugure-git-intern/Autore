@@ -100,7 +100,7 @@ ke sana ditolak GitHub: perubahan harus masuk lewat pull request dengan jumlah
 review minimal yang diwajibkan (`autore kunci-repo` mengaturnya per repo; flagnya
 ada di [Sambungkan repo yang sudah ada](connect.id.md)). Kebiasaannya satu tugas
 satu branch — push branch, buka pull request, ambil review, merge ke `main`. Job
-Jenkins memantau branch itu tiap lima menit, jadi merge-nya sendiri yang memulai
+Jenkins memantau branch itu tiap menit, jadi merge-nya sendiri yang memulai
 build; tidak perlu memicu manual. Kenaikan versi tetap masuk staging dulu —
 production adalah promosi terpisah yang harus disetujui.
 

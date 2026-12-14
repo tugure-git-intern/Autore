@@ -87,7 +87,7 @@ autore quick-start --app-name demo-api --stack python --kode contoh
 `quick-start` does four things in order: writes the standard `Dockerfile` +
 `Jenkinsfile`, creates the GitHub repo, pushes, then registers the project in
 Jenkins. It stops there — **no build is triggered**. The first build runs
-automatically after your next push (Jenkins polls the repo every five minutes),
+automatically after your next push (Jenkins polls the repo every minute),
 or immediately when you run `autore deploy`.
 
 That is deliberate: a freshly created application has no code of its own yet, so

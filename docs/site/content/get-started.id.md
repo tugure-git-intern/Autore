@@ -87,7 +87,7 @@ autore quick-start --app-name demo-api --stack python --kode contoh
 `quick-start` melakukan empat hal berurutan: menulis `Dockerfile` + `Jenkinsfile`
 standar, membuat repo GitHub, push, lalu mendaftarkan project ke Jenkins. Sampai
 di situ saja — **build tidak dipicu**. Build pertama jalan otomatis setelah
-push berikutnya (Jenkins memeriksa repo tiap lima menit), atau langsung saat
+push berikutnya (Jenkins memeriksa repo tiap menit), atau langsung saat
 Anda menjalankan `autore deploy`.
 
 Ini disengaja: aplikasi yang baru dibuat belum punya kode sendiri, jadi tidak

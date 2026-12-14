@@ -98,7 +98,7 @@ it is rejected by GitHub: the change must arrive through a pull request with at
 least the required number of reviews (`autore kunci-repo` sets this per repo; the
 flags are in [Connect an existing repo](connect.md)). The habit is one task per
 branch — push the branch, open the pull request, take the review, merge into
-`main`. The Jenkins job polls that branch every five minutes, so the merge itself
+`main`. The Jenkins job polls that branch every minute, so the merge itself
 starts the build; no manual trigger needed. A version bump still lands in staging
 first — production is a separate, approved promotion.
 

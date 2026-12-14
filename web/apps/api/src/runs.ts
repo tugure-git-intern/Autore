@@ -15,6 +15,13 @@ const execFileAsync = promisify(execFile);
 /** Argumen tetap: tidak ada potongan dari permintaan HTTP yang masuk ke argv. */
 export const RUNS_ARGS = ["runs", "--json", "--days", "7", "--limit", "5"] as const;
 
+/**
+ * Jendela lebar untuk rekap kerja. Jenkins membuang build lama lewat
+ * `buildDiscarder 30`, jadi "semua" artinya semua yang masih disimpan; `--limit`
+ * besar hanya memastikan tidak ada yang terpotong oleh batas CLI.
+ */
+export const KERJA_RUNS_ARGS = ["runs", "--json", "--days", "36500", "--limit", "5000"] as const;
+
 const CACHE_MS = 60_000;
 const HARI_MS = 86_400_000;
 
@@ -24,13 +31,16 @@ export type RunRuns = (argv: readonly string[]) => Promise<string>;
 let lastGood: RunsPayload | undefined;
 let lastGoodAt = 0;
 
-async function runRunsCli(argv: readonly string[] = RUNS_ARGS): Promise<string> {
+/** Runner CLI mentah; dipakai ulang `kerja.ts` dengan argumen jendela lebar. */
+export async function runRunsCli(argv: readonly string[] = RUNS_ARGS): Promise<string> {
   const { stdout } = await execFileAsync(process.env.AUTORE_BIN || "autore", [...argv], {
     encoding: "utf8",
     env: process.env,
     shell: false,
     timeout: 15_000,
-    maxBuffer: 1024 * 1024,
+    // Rekap kerja meminta seluruh riwayat; array `daily` pada --days 36500 saja
+    // sudah 1,6 MB, jadi batas 1 MB bawaan Node memotongnya.
+    maxBuffer: 16 * 1024 * 1024,
   });
   return stdout;
 }
@@ -106,7 +116,7 @@ export function gabungKerja(
 let eventsCache: readonly ReleaseEvent[] | undefined;
 let eventsCacheAt = 0;
 
-async function bacaEventsTerCache(): Promise<readonly ReleaseEvent[]> {
+export async function bacaEventsTerCache(): Promise<readonly ReleaseEvent[]> {
   if (eventsCache && Date.now() - eventsCacheAt < CACHE_MS) return eventsCache;
   const events = await bacaEvents();
   eventsCache = events;

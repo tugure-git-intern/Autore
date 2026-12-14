@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 import { hatchActions, spawnAutore, type ActionResult, type Actions } from "./actions";
 import { loadDashboardStatus, runAutore, type RunAutore } from "./status";
 import { loadVersiCli } from "./version";
-import { roleAtLeast, roleFor, type ActivePayload, type BuktiRilis, type DokumenPeran, type NotifikasiPayload, type RunsPayload, type SbomResult, type UsersSaveBody } from "@autore/contracts";
+import { roleAtLeast, roleFor, type ActivePayload, type BuktiRilis, type DokumenPeran, type KerjaPayload, type NotifikasiPayload, type RunsPayload, type SbomResult, type UsersSaveBody } from "@autore/contracts";
 import { getRunsLengkap } from "./runs";
 import { getActive } from "./active";
 import { bacaBodyQuickStart, type HasilBaca } from "./quick-start";
@@ -17,6 +17,7 @@ import { bacaAudit, type BarisAuditLengkap } from "./audit";
 import { getNotifikasi } from "./notifikasi";
 import { getBuktiRilis } from "./bukti-rilis";
 import { getDokumenPeran } from "./peran";
+import { getKerja } from "./kerja";
 import { buatDocxPeran } from "./peran-docx";
 import { loadReleases, type ReleaseLoader } from "./releases";
 import { hatchApprovals, type ApprovalHandler, type HasilKeputusan } from "./release-approval";
@@ -56,6 +57,9 @@ export type BuktiLoader = (
 
 /** Dokumen pemisahan peran: dibaca ulang tiap request, tanpa cache. */
 export type PeranLoader = (dicetakOleh: string) => Promise<DokumenPeran>;
+
+/** Rekap kerja per developer: turunan riwayat build, tanpa berkas baru. */
+export type KerjaLoader = () => Promise<{ data: KerjaPayload; stale: boolean }>;
 
 /**
  * Aksi (deploy/scan) membaca konfigurasi unit. Tanpa `AUTORE_WORKSPACE` aksi
@@ -242,6 +246,7 @@ export function createApp(
   notifikasi: NotifikasiLoader = () => getNotifikasi(),
   bukti: BuktiLoader = (app, id, oleh) => getBuktiRilis(app, id, oleh),
   peran: PeranLoader = (oleh) => getDokumenPeran(oleh),
+  kerja: KerjaLoader = () => getKerja(),
 ) {
   const app = new Hono<{ Variables: SesiVars }>();
   const limiterConsole = rateLimit({ limit: BATAS_CONSOLE, windowMs: 60_000, now: clock });
@@ -320,6 +325,16 @@ export function createApp(
     }
   });
 
+
+  // Rekap kerja per developer: read-only, cache 60 detik di loader karena
+  // endpoint ini menembak Jenkins untuk seluruh riwayat yang masih disimpan.
+  app.use("/api/kerja", requireSession(auth, "dev"));
+  app.use("/api/kerja", rateLimiter);
+
+  app.get("/api/kerja", async (c) => {
+    c.header("Cache-Control", "no-store");
+    return c.json(await kerja());
+  });
 
   // Dokumen pemisahan peran untuk audit: read-only, dibaca ulang tiap request
   // (allowlist dan catatan audit tidak di-cache), dan tidak menyimpan berkas.

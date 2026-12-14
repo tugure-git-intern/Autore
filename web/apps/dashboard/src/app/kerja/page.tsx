@@ -1,0 +1,187 @@
+"use client";
+
+import { tanggalWib, type BarisKerja, type KerjaDeveloper } from "@autore/contracts";
+import { AlertCircle, GitBranch } from "lucide-react";
+import { useEffect, useState } from "react";
+
+import { useBahasa } from "@/components/bahasa-provider";
+import { StatusBadge, type AppStatus } from "@/components/status-badge";
+import { PageTabHeader } from "@/components/ui/page-tab-header";
+import { fetchKerja, type HasilKerja } from "@/lib/kerja-client";
+import { relativeTime } from "@/lib/format";
+
+/**
+ * Rekap kerja per developer: siapa mengerjakan build apa. Halaman pembaca —
+ * tidak menyimpan berkas, tidak menulis baris audit, tanpa cache klien.
+ *
+ * `penulis` berasal dari penulis commit terakhir, bukan akun login dashboard.
+ * Catatan kaki menyebut itu supaya halaman tidak dibaca sebagai absensi.
+ */
+
+const KEPALA =
+  "border-b border-gray-200 text-gray-500 dark:border-[var(--color-line)] dark:text-[var(--color-muted)]";
+const BARIS = "border-b border-gray-100 last:border-0 dark:border-[var(--color-line)]";
+const SEL_KEPALA = "py-1.5 pr-3 font-medium";
+
+const KARTU =
+  "rounded-xl border border-gray-200 bg-white p-5 shadow-sm dark:border-[var(--color-line)] dark:bg-[var(--bg-canvas)]";
+
+function Kosong({ teks }: { teks: string }) {
+  return <p className="text-xs text-gray-600 dark:text-[var(--color-muted)]">{teks}</p>;
+}
+
+function DaftarBaris({ baris }: { baris: readonly BarisKerja[] }) {
+  const { t, bahasa } = useBahasa();
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full border-collapse text-left text-xs">
+        <thead>
+          <tr className={KEPALA}>
+            <th className={SEL_KEPALA}>{t("kerja.kolomBuild")}</th>
+            <th className={SEL_KEPALA}>{t("kerja.kolomHasil")}</th>
+            <th className={SEL_KEPALA}>{t("kerja.kolomVersi")}</th>
+            <th className={SEL_KEPALA}>{t("kerja.kolomKerja")}</th>
+            <th className={SEL_KEPALA}>{t("kerja.kolomWaktu")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {baris.map((item) => (
+            <tr key={`${item.app}#${item.nomor}`} className={BARIS}>
+              <td className="whitespace-nowrap py-1.5 pr-3">
+                <a
+                  href={item.tautan || undefined}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="font-mono text-blue-600 hover:underline dark:text-blue-300"
+                >
+                  {item.app} #{item.nomor}
+                </a>
+              </td>
+              <td className="py-1.5 pr-3">
+                <StatusBadge status={item.status as AppStatus} />
+              </td>
+              <td className="whitespace-nowrap py-1.5 pr-3 font-mono">
+                {item.versi || "—"}
+              </td>
+              <td className="py-1.5 pr-3">
+                {item.detail || (
+                  <span className="text-gray-400 dark:text-[var(--color-muted)]">
+                    {t("kerja.tanpaDetail")}
+                  </span>
+                )}
+              </td>
+              <td className="whitespace-nowrap py-1.5 pr-3 text-gray-600 dark:text-[var(--color-muted)]">
+                <time dateTime={item.ts}>{relativeTime(item.ts, Date.now(), bahasa)}</time>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function Kartu({ dev }: { dev: KerjaDeveloper }) {
+  const { t } = useBahasa();
+  return (
+    <article className={KARTU}>
+      <header className="mb-3 flex flex-wrap items-baseline justify-between gap-2 border-b border-gray-200 pb-3 dark:border-[var(--color-line)]">
+        <div className="min-w-0">
+          <h2 className="truncate text-sm font-semibold">{dev.penulis}</h2>
+          <p className="mt-0.5 text-xs text-gray-600 dark:text-[var(--color-muted)]">
+            {t("kerja.ringkasDev")
+              .replace("{build}", String(dev.jumlah_build))
+              .replace("{app}", String(dev.jumlah_aplikasi))}
+          </p>
+        </div>
+        <div className="flex items-center gap-2 text-xs">
+          {dev.jumlah_gagal > 0 ? (
+            <span className="rounded bg-rose-100 px-1.5 py-0.5 font-medium text-rose-800 dark:bg-rose-950/60 dark:text-rose-200">
+              {t("kerja.gagalBadge").replace("{n}", String(dev.jumlah_gagal))}
+            </span>
+          ) : null}
+          {dev.versi.length > 0 ? (
+            <span className="font-mono text-gray-600 dark:text-[var(--color-muted)]">
+              {dev.versi.map((item) => `v${item.versi}`).join(" · ")}
+            </span>
+          ) : null}
+        </div>
+      </header>
+      <DaftarBaris baris={dev.baris} />
+    </article>
+  );
+}
+
+export default function KerjaPage() {
+  const { t } = useBahasa();
+  const [hasil, setHasil] = useState<HasilKerja | null>(null);
+
+  useEffect(() => {
+    let aktif = true;
+    fetchKerja().then((nilai) => {
+      if (aktif) setHasil(nilai);
+    });
+    return () => {
+      aktif = false;
+    };
+  }, []);
+
+  const kerja = hasil?.jenis === "ada" ? hasil.kerja : null;
+
+  return (
+    <div className="space-y-0">
+      <PageTabHeader
+        title={t("kerja.judul")}
+        description={t("kerja.deskripsi")}
+        icon={GitBranch}
+      />
+
+      <div className="space-y-4 rounded-b-xl bg-white p-5 pt-4 sm:rounded-b-2xl sm:p-6 dark:bg-[var(--bg-canvas)]">
+        {hasil === null ? (
+          <div className="h-40 animate-pulse rounded-xl bg-gray-100 dark:bg-[var(--bg-sidebar)]" />
+        ) : null}
+
+        {hasil?.jenis === "terlarang" ? <Kosong teks={t("kerja.terlarang")} /> : null}
+
+        {hasil?.jenis === "gagal" ? (
+          <div className="flex items-start gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800 dark:border-rose-900 dark:bg-rose-950/60 dark:text-rose-200">
+            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-rose-600 dark:text-rose-300" />
+            <div>
+              <p className="font-semibold">{t("kerja.gagalJudul")}</p>
+              <p className="mt-1 text-xs">{hasil.pesan || t("kerja.gagalUmum")}</p>
+            </div>
+          </div>
+        ) : null}
+
+        {kerja !== null ? (
+          <>
+            <p className="text-xs text-gray-600 dark:text-[var(--color-muted)]">
+              {t("kerja.ringkas")
+                .replace("{build}", String(kerja.total_build))
+                .replace("{dev}", String(kerja.developers.length))
+                .replace("{tanpa}", String(kerja.tanpa_penulis))}
+              {kerja.total_build > 0 ? (
+                <>
+                  {" · "}
+                  <span className="whitespace-nowrap">
+                    {tanggalWib(kerja.rentang.dari)} – {tanggalWib(kerja.rentang.sampai)}
+                  </span>
+                </>
+              ) : null}
+            </p>
+
+            {kerja.developers.length === 0 ? (
+              <Kosong teks={t("kerja.kosong")} />
+            ) : (
+              kerja.developers.map((dev) => <Kartu key={dev.penulis} dev={dev} />)
+            )}
+
+            <p className="border-t border-gray-200 pt-3 text-[11px] text-gray-600 dark:border-[var(--color-line)] dark:text-[var(--color-muted)]">
+              {t("kerja.catatan")}
+            </p>
+          </>
+        ) : null}
+      </div>
+    </div>
+  );
+}

@@ -1,5 +1,6 @@
 import {
   Bell,
+  GitBranch,
   History,
   LayoutDashboard,
   Layers,
@@ -26,6 +27,7 @@ const NAV_ITEMS = [
   { href: "/", kunci: "nav.dashboard", icon: LayoutDashboard },
   { href: "/applications", kunci: "nav.aplikasi", icon: Layers },
   { href: "/pipeline", kunci: "nav.pipeline", icon: Workflow },
+  { href: "/kerja", kunci: "nav.kerja", icon: GitBranch },
   { href: "/notifikasi", kunci: "nav.notifikasi", icon: Bell },
   { href: "/security", kunci: "nav.keamanan", icon: ShieldCheck },
   { href: "/audit", kunci: "nav.audit", icon: History },

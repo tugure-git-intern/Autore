@@ -381,6 +381,21 @@ print(next((a.get("versi", "") for a in d.get("applications", []) if a.get("name
                 when { expression { env.AUTORE_SCAFFOLD_ONLY != 'true' } }
                 steps {
                     script { env.FAILED_STAGE = '7. Trivy Final Image Scan & SBOM' }
+                    sh """
+                        mkdir -p dist
+                        /usr/local/bin/autore scan-image \
+                          --image "${env.IMMUTABLE_IMAGE_TAG}" \
+                          --severity HIGH,CRITICAL \
+                          --sbom-output dist/sbom.cdx.json
+                        if [ ! -f "dist/SHA256SUMS" ]; then
+                          (cd dist && sha256sum sbom.cdx.json > SHA256SUMS)
+                        fi
+                        # SBOM dibaca dashboard dari artifact Jenkins
+                        # (`dist/sbom.cdx.json` diarsipkan di bawah), bukan dari
+                        # filesystem runner: build berjalan di runner dengan
+                        # filesystem sendiri, jadi salinan apa pun ke jalur local
+                        # tidak terbaca oleh proses API.
+                    """
                     archiveArtifacts artifacts: 'dist/sbom.cdx.json', allowEmptyArchive: true
                     script {
                         // Image dibangun stage 6 dan didorong ke Nexus stage 9. Tanpa langkah

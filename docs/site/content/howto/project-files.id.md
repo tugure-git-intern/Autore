@@ -12,11 +12,12 @@ itulah yang membuat aplikasinya bisa dipasang, dan Jenkins membacanya di setiap 
 | `Dockerfile` | pipeline | **jangan** | Resep yang membungkus aplikasi. Tanpanya build berhenti di langkah pertama |
 | `Jenkinsfile` | pipeline | **jangan** | Menyimpan nama aplikasi, port, dan `healthPath`. Jenkins membacanya untuk menjalankan gate |
 | `.dockerignore` | pipeline | **jangan** | Menahan `.env`, kunci, dan sampah build agar tidak masuk ke image |
+| `VERSION` | pipeline | **jangan** | Versi aplikasi yang dibaca gerbang sebelum promosi production |
 | `.gitignore` | pipeline | **jangan** | Menahan sampah dan credential agar tidak masuk ke git |
 
 !!! tip "Pegangan sederhana"
     Kalau bukan kamu yang menulisnya, jangan dihapus. Ubah `app.py` dan `test_app.py`;
-    biarkan empat berkas pipeline apa adanya sampai kamu tahu persis akibat perubahannya.
+    biarkan lima berkas pipeline apa adanya sampai kamu tahu persis akibat perubahannya.
 
 ## Autore memindai dulu sebelum menulis
 

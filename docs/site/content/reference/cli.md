@@ -66,8 +66,10 @@ autore quick-start --app-name NAME --stack STACK [--kode contoh|kosong] [--org O
 autore connect   --repo OWNER/REPO [--branch BR] [--resume]
 ```
 
-`init` writes only `Dockerfile`, `Jenkinsfile`, and `.dockerignore`: no git
-repository, no GitHub repo, no Jenkins job. When the folder has no application code
+`init` writes only `Dockerfile`, `Jenkinsfile`, `.dockerignore`, and `VERSION`: no git
+repository, no GitHub repo, no Jenkins job. `VERSION` holds the starting version
+(`0.1.0`) read by the application version gate; existing files are never overwritten,
+so a repository that already declares its own version keeps it. When the folder has no application code
 yet, it asks once whether to also write a sample app whose `/health` route already
 answers (default yes); `--kode contoh` and `--kode kosong` answer that question
 without a prompt. Existing files are never overwritten.
@@ -102,7 +104,7 @@ All of the above accept `--deploy-port`, `--kunci ringan|penuh`, and
 
 | Command | What it touches |
 |---|---|
-| `init` | local files only: `Dockerfile`, `Jenkinsfile`, `.dockerignore` |
+| `init` | local files only: `Dockerfile`, `Jenkinsfile`, `.dockerignore`, `VERSION` |
 | `dev` | local + container on your laptop; GitHub & Jenkins stay manual |
 | `quick-start` | files, GitHub repo, push, Jenkins job (no build until you push) |
 | `connect` | clones an existing repo, then the same as `quick-start` |

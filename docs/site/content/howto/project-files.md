@@ -12,11 +12,12 @@ pipeline** — they are what makes the app deployable, and Jenkins reads them on
 | `Dockerfile` | pipeline | **no** | The recipe that wraps the app. Without it the build stops at the first step |
 | `Jenkinsfile` | pipeline | **no** | Holds the app name, the ports and `healthPath`. Jenkins reads it to run the gates |
 | `.dockerignore` | pipeline | **no** | Keeps `.env`, keys and build junk out of the image |
+| `VERSION` | pipeline | **no** | The app version the gate reads before a production promotion |
 | `.gitignore` | pipeline | **no** | Keeps junk and credentials out of git |
 
 !!! tip "Rule of thumb"
     If you did not write it, do not delete it. Edit `app.py` and `test_app.py`;
-    leave the four pipeline files alone until you know exactly what a change costs.
+    leave the five pipeline files alone until you know exactly what a change costs.
 
 ## Autore scans before it writes
 

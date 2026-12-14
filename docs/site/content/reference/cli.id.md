@@ -65,8 +65,10 @@ autore quick-start --app-name NAME --stack STACK [--kode contoh|kosong] [--org O
 autore connect   --repo OWNER/REPO [--branch BR] [--resume]
 ```
 
-`init` hanya menulis `Dockerfile`, `Jenkinsfile`, dan `.dockerignore`: tanpa
-repository git, tanpa repo GitHub, tanpa job Jenkins. Kalau folder belum berisi kode
+`init` hanya menulis `Dockerfile`, `Jenkinsfile`, `.dockerignore`, dan `VERSION`: tanpa
+repository git, tanpa repo GitHub, tanpa job Jenkins. `VERSION` berisi versi awal
+(`0.1.0`) yang dibaca gerbang versi aplikasi; berkas yang sudah ada tidak pernah
+ditimpa, jadi repo yang sudah punya versi sendiri tetap memakainya. Kalau folder belum berisi kode
 aplikasi, ia bertanya sekali apakah sekalian dibuatkan kode contoh yang route
 `/health`-nya sudah menjawab (bawaan: ya); `--kode contoh` dan `--kode kosong`
 menjawab pertanyaan itu tanpa prompt. Berkas yang sudah ada tidak pernah ditimpa.
@@ -102,7 +104,7 @@ Semua perintah di atas menerima `--deploy-port`, `--kunci ringan|penuh`, dan
 
 | Perintah | Menyentuh apa |
 |---|---|
-| `init` | hanya file lokal: `Dockerfile`, `Jenkinsfile`, `.dockerignore` |
+| `init` | hanya file lokal: `Dockerfile`, `Jenkinsfile`, `.dockerignore`, `VERSION` |
 | `dev` | lokal + container di laptop; GitHub & Jenkins tetap manual |
 | `quick-start` | file, repo GitHub, push, job Jenkins (belum build sampai Anda push) |
 | `connect` | clone repo yang sudah ada, lalu sama seperti `quick-start` |

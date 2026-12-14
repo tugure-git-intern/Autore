@@ -94,7 +94,7 @@ def call(Map config = [:]) {
                         def trusted = '/usr/local/lib/autore-ci'
                         def needed = ['ci-sonarqube-gate.sh', 'ci-sonarqube-app.sh', 'build-musl-release.sh',
                                       'ci-nexus-publish.sh', 'ci-deploy-by-digest.sh', 'notify-telegram.sh',
-                                      'ci-web-tests.sh', 'ci-web-e2e.sh', 'ci-cek-versi.py']
+                                      'ci-web-tests.sh', 'ci-web-e2e.sh', 'ci-image-smoke.sh', 'ci-cek-versi.py']
                         def missing = needed.findAll { name ->
                             sh(script: "test -x '${trusted}/${name}' && echo yes || echo no", returnStdout: true).trim() != 'yes'
                         }
@@ -381,22 +381,25 @@ print(next((a.get("versi", "") for a in d.get("applications", []) if a.get("name
                 when { expression { env.AUTORE_SCAFFOLD_ONLY != 'true' } }
                 steps {
                     script { env.FAILED_STAGE = '7. Trivy Final Image Scan & SBOM' }
-                    sh """
-                        mkdir -p dist
-                        /usr/local/bin/autore scan-image \
-                          --image "${env.IMMUTABLE_IMAGE_TAG}" \
-                          --severity HIGH,CRITICAL \
-                          --sbom-output dist/sbom.cdx.json
-                        if [ ! -f "dist/SHA256SUMS" ]; then
-                          (cd dist && sha256sum sbom.cdx.json > SHA256SUMS)
-                        fi
-                        # SBOM dibaca dashboard dari artifact Jenkins
-                        # (`dist/sbom.cdx.json` diarsipkan di bawah), bukan dari
-                        # filesystem runner: build berjalan di runner dengan
-                        # filesystem sendiri, jadi salinan apa pun ke jalur local
-                        # tidak terbaca oleh proses API.
-                    """
                     archiveArtifacts artifacts: 'dist/sbom.cdx.json', allowEmptyArchive: true
+                    script {
+                        // Image dibangun stage 6 dan didorong ke Nexus stage 9. Tanpa langkah
+                        // ini, tidak ada satu pun gerbang yang benar-benar MENJALANKAN image:
+                        // Dockerfile yang lupa menyalin berkas atau CMD yang salah membuat
+                        // semua tes tetap hijau dan image tetap masuk registry. Jalankan
+                        // container di port sementara, tunggu health, lalu matikan.
+                        env.FAILED_STAGE = '7. Trivy Final Image Scan & SBOM'
+                        def health = env.HEALTH_ENDPOINT ?: '/'
+                        def appPort = env.APP_PORT ?: '8000'
+                        sh """
+                            export CONTAINER_PORT="${appPort}"
+                            export HEALTH_ENDPOINT="${health}"
+                            export SMOKE_TIMEOUT="30"
+                            /usr/local/lib/autore-ci/ci-image-smoke.sh "${env.IMMUTABLE_IMAGE_TAG}"
+                        """
+                        record(status: 'running', stages: ['build'],
+                               logs: ["[smoke] image menjalankan ${health} sehat".toString()])
+                    }
                 }
             }
 

@@ -33,9 +33,11 @@ function Kosong({ teks }: { teks: string }) {
 function DaftarBaris({ baris }: { baris: readonly BarisKerja[] }) {
   const { t, bahasa } = useBahasa();
   return (
-    <div className="overflow-x-auto">
+    // Satu developer bisa punya puluhan build; tinggi dibatasi supaya lima kartu
+    // tetap terbaca, bukan satu halaman gulir raksasa. Datanya tidak dipotong.
+    <div className="max-h-80 overflow-auto">
       <table className="w-full border-collapse text-left text-xs">
-        <thead>
+        <thead className="sticky top-0 bg-white dark:bg-[var(--bg-canvas)]">
           <tr className={KEPALA}>
             <th className={SEL_KEPALA}>{t("kerja.kolomBuild")}</th>
             <th className={SEL_KEPALA}>{t("kerja.kolomHasil")}</th>

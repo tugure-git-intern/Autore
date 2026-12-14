@@ -20,6 +20,7 @@ const payload = {
         commit_subject: null,
         branch: null,
         repo_url: null,
+        versi: "1.0.0",
         menunggu_sejak: null,
       },
     ],

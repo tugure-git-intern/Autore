@@ -89,6 +89,79 @@ describe("KerjaPage", () => {
     expect(screen.getByText(/0 build · 0 developer · 0 tanpa penulis/)).toBeTruthy();
   });
 
+  it("menampilkan PR terbuka per aplikasi: apa yang dikerjakan dan di app mana", async () => {
+    const denganPr = susunKerja(
+      [run({ app: "cek", number: 62 })],
+      "2026-12-14T03:00:00.000Z",
+      [
+        {
+          app: "cek",
+          nomor: 12,
+          judul: "Fix login timeout",
+          penulis: "budi",
+          url: "https://github.com/MAliffadlan/cek/pull/12",
+          dibuat_pada: "2026-12-11T02:00:00.000Z",
+          draft: false,
+        },
+      ],
+      "ok",
+    );
+    vi.spyOn(klien, "fetchKerja").mockResolvedValue({ jenis: "ada", kerja: denganPr });
+
+    render(<KerjaPage />);
+
+    await waitFor(() => expect(screen.getByText("Fix login timeout")).toBeTruthy());
+    expect(screen.getByRole("heading", { name: "Pull request terbuka" })).toBeTruthy();
+    expect(screen.getByText("#12")).toBeTruthy();
+    expect(screen.getByText("budi")).toBeTruthy();
+  });
+
+  it("PR kosong dan PR tak terbaca dibedakan, bukan kotak merah", async () => {
+    vi.spyOn(klien, "fetchKerja").mockResolvedValue({
+      jenis: "ada",
+      kerja: susunKerja([run({ app: "cek", number: 62 })], "2026-12-14T03:00:00.000Z", [], "ok"),
+    });
+    const pertama = render(<KerjaPage />);
+    await waitFor(() =>
+      expect(screen.getByText("Tidak ada pull request terbuka.")).toBeTruthy(),
+    );
+    pertama.unmount();
+
+    vi.spyOn(klien, "fetchKerja").mockResolvedValue({
+      jenis: "ada",
+      kerja: susunKerja([run({ app: "cek", number: 62 })], "2026-12-14T03:00:00.000Z", [], "gagal"),
+    });
+    render(<KerjaPage />);
+    await waitFor(() =>
+      expect(
+        screen.getByText("Pull request tidak bisa dibaca dari GitHub saat ini."),
+      ).toBeTruthy(),
+    );
+  });
+
+  it("PR draft diberi penanda", async () => {
+    const draft = susunKerja(
+      [run({ app: "cek", number: 62 })],
+      "2026-12-14T03:00:00.000Z",
+      [
+        {
+          app: "cek",
+          nomor: 13,
+          judul: "WIP refactor",
+          penulis: "sari",
+          url: "https://github.com/MAliffadlan/cek/pull/13",
+          dibuat_pada: "2026-12-12T02:00:00.000Z",
+          draft: true,
+        },
+      ],
+      "ok",
+    );
+    vi.spyOn(klien, "fetchKerja").mockResolvedValue({ jenis: "ada", kerja: draft });
+
+    render(<KerjaPage />);
+    await waitFor(() => expect(screen.getByText("draft")).toBeTruthy());
+  });
+
   it("akun tanpa wewenang dan server rusak dibedakan", async () => {
     vi.spyOn(klien, "fetchKerja").mockResolvedValue({ jenis: "terlarang" });
     const pertama = render(<KerjaPage />);

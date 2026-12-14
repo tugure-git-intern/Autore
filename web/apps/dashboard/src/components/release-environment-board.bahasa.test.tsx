@@ -39,6 +39,7 @@ const releases: Release[] = [
     commit_subject: null,
     branch: null,
     repo_url: null,
+    versi: "1.0.0",
     menunggu_sejak: "2026-11-12T03:00:00.000Z",
   },
 ];

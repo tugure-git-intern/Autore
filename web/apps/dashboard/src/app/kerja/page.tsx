@@ -1,6 +1,11 @@
 "use client";
 
-import { tanggalWib, type BarisKerja, type KerjaDeveloper } from "@autore/contracts";
+import {
+  tanggalWib,
+  type BarisKerja,
+  type KerjaDeveloper,
+  type KerjaPayload,
+} from "@autore/contracts";
 import { AlertCircle, GitBranch } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -25,6 +30,76 @@ const SEL_KEPALA = "py-1.5 pr-3 font-medium";
 
 const KARTU =
   "rounded-xl border border-gray-200 bg-white p-5 shadow-sm dark:border-[var(--color-line)] dark:bg-[var(--bg-canvas)]";
+
+/**
+ * PR terbuka per aplikasi: jawaban "developer sedang mengerjakan apa, di app mana".
+ * Bukan daftar aktivitas — judul PR sudah menjelaskan pekerjaannya, dan repo di
+ * ledger sudah menentukan app-nya. Kosong dan "tak bisa membaca GitHub" dibedakan.
+ */
+function BlokPullRequest({ kerja }: { kerja: KerjaPayload }) {
+  const { t, bahasa } = useBahasa();
+  const pr = kerja.pull_requests;
+
+  if (kerja.pull_request_status === "belum_dikonfigurasi") {
+    return <Kosong teks={t("kerja.prBelumDikonfigurasi")} />;
+  }
+  if (kerja.pull_request_status === "gagal") {
+    return (
+      <p className="flex items-start gap-2 text-xs text-amber-700 dark:text-amber-300">
+        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+        {t("kerja.prGagal")}
+      </p>
+    );
+  }
+  if (pr.length === 0) return <Kosong teks={t("kerja.prKosong")} />;
+
+  return (
+    <div className="max-h-72 overflow-auto">
+      <table className="w-full border-collapse text-left text-xs">
+        <thead className="sticky top-0 bg-white dark:bg-[var(--bg-canvas)]">
+          <tr className={KEPALA}>
+            <th className={SEL_KEPALA}>{t("kerja.prKolomApp")}</th>
+            <th className={SEL_KEPALA}>{t("kerja.prKolomNomor")}</th>
+            <th className={SEL_KEPALA}>{t("kerja.prKolomJudul")}</th>
+            <th className={SEL_KEPALA}>{t("kerja.prKolomPenulis")}</th>
+            <th className={SEL_KEPALA}>{t("kerja.prKolomUmur")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {pr.map((item) => (
+            <tr key={`${item.app}#${item.nomor}`} className={BARIS}>
+              <td className="whitespace-nowrap py-1.5 pr-3 font-mono">{item.app}</td>
+              <td className="whitespace-nowrap py-1.5 pr-3 font-mono">
+                <a
+                  href={item.url || undefined}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-blue-600 hover:underline dark:text-blue-300"
+                >
+                  #{item.nomor}
+                </a>
+              </td>
+              <td className="py-1.5 pr-3">
+                {item.judul}
+                {item.draft ? (
+                  <span className="ml-2 rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-medium text-gray-700 dark:bg-[var(--bg-sidebar)] dark:text-[var(--color-muted)]">
+                    {t("kerja.prDraft")}
+                  </span>
+                ) : null}
+              </td>
+              <td className="whitespace-nowrap py-1.5 pr-3">{item.penulis || "—"}</td>
+              <td className="whitespace-nowrap py-1.5 pr-3 text-gray-600 dark:text-[var(--color-muted)]">
+                <time dateTime={item.dibuat_pada}>
+                  {relativeTime(item.dibuat_pada, Date.now(), bahasa)}
+                </time>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
 
 function Kosong({ teks }: { teks: string }) {
   return <p className="text-xs text-gray-600 dark:text-[var(--color-muted)]">{teks}</p>;
@@ -171,6 +246,18 @@ export default function KerjaPage() {
                 </>
               ) : null}
             </p>
+
+            <section className={KARTU}>
+              <header className="mb-3 flex flex-wrap items-baseline justify-between gap-2 border-b border-gray-200 pb-3 dark:border-[var(--color-line)]">
+                <div className="min-w-0">
+                  <h2 className="truncate text-sm font-semibold">{t("kerja.prJudul")}</h2>
+                  <p className="mt-0.5 text-xs text-gray-600 dark:text-[var(--color-muted)]">
+                    {t("kerja.prDeskripsi")}
+                  </p>
+                </div>
+              </header>
+              <BlokPullRequest kerja={kerja} />
+            </section>
 
             {kerja.developers.length === 0 ? (
               <Kosong teks={t("kerja.kosong")} />

@@ -13,7 +13,7 @@ import { STACK_SAH, type Stack } from "./quick-start";
 const NAMA_APP = /^[a-z0-9][a-z0-9_-]{0,62}$/;
 
 /** Hanya https github.com tanpa kredensial/path tambahan — sama dengan parse_repo_url di cli/src/connect.rs. */
-const REPO_GITHUB = /^https:\/\/github\.com\/([A-Za-z0-9._-]+)\/([A-Za-z0-9._-]+?)(?:\.git)?$/;
+export const REPO_GITHUB = /^https:\/\/github\.com\/([A-Za-z0-9._-]+)\/([A-Za-z0-9._-]+?)(?:\.git)?$/;
 
 /** Nama branch git yang aman dijadikan satu elemen argv. */
 const BRANCH_SAH = /^[A-Za-z0-9._/-]{1,100}$/;

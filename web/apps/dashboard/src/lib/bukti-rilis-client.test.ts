@@ -25,6 +25,7 @@ const release: Release = {
   commit_subject: "chore: naikkan versi",
   branch: "main",
   repo_url: "https://github.com/tugure-git-intern/cek-cek",
+  versi: "1.0.0",
   menunggu_sejak: "2026-12-13T10:20:00Z",
 };
 

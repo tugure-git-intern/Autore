@@ -7,6 +7,7 @@ import {
   runRunsCli,
 } from "./runs";
 import { susunKerja, type KerjaPayload, validateRuns } from "@autore/contracts";
+import { ambilPullRequest, type HasilPullRequest } from "./pull-request";
 
 const CACHE_MS = 60_000;
 
@@ -21,7 +22,7 @@ export function lupakanCacheKerja(): void {
 
 /** Payload kosong: halaman menampilkan "belum ada build", bukan angka karangan. */
 function kosong(now: number): KerjaPayload {
-  return susunKerja([], new Date(now).toISOString());
+  return susunKerja([], new Date(now).toISOString(), [], "gagal");
 }
 
 /**
@@ -37,6 +38,7 @@ export async function getKerja(
   runner: RunRuns = runRunsCli,
   events: BacaEvents = bacaEventsTerCache,
   now: () => number = Date.now,
+  pullRequest: () => Promise<HasilPullRequest> = () => ambilPullRequest(),
 ): Promise<{ data: KerjaPayload; stale: boolean }> {
   const cap = now();
   if (lastGood && cap - lastGoodAt < CACHE_MS) return { data: lastGood, stale: false };
@@ -50,7 +52,10 @@ export async function getKerja(
       // Ledger gagal dibaca bukan alasan rekap kosong: penulis tetap tampil,
       // hanya subjek commit dan versinya yang kosong.
     }
-    const data = susunKerja(kerja, new Date(cap).toISOString());
+    // PR terbuka: visibilitas untuk QA, bukan gerbang. Kegagalan GitHub tidak
+    // boleh menjatuhkan rekap kerja, jadi hasilnya dibaca sebagai data biasa.
+    const pr = await pullRequest();
+    const data = susunKerja(kerja, new Date(cap).toISOString(), pr.data, pr.status);
     lastGood = data;
     lastGoodAt = cap;
     return { data, stale: false };

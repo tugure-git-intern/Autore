@@ -37,8 +37,28 @@ export type KerjaDeveloper = {
   baris: BarisKerja[];
 };
 
+/** Satu PR terbuka dari GitHub, dipetakan ke aplikasi lewat `repo_url` di ledger. */
+export type PullRequestRingkas = {
+  app: string;
+  nomor: number;
+  judul: string;
+  penulis: string;
+  url: string;
+  dibuat_pada: string;
+  draft: boolean;
+};
+
+/**
+ * Hasil pembacaan GitHub. Tiga nilai sengaja dibedakan supaya halaman bisa
+ * membedakan "tidak ada PR" dari "tidak bisa membaca GitHub" — dua hal berbeda.
+ */
+export type StatusPullRequest = "ok" | "belum_dikonfigurasi" | "gagal";
+
 export type KerjaPayload = {
   generated_at: string;
+  /** PR terbuka per aplikasi; kosong kalau `pull_request_status` bukan "ok". */
+  pull_requests: PullRequestRingkas[];
+  pull_request_status: StatusPullRequest;
   /**
    * Rentang tanggal yang benar-benar ada di data — bukan angka jarak yang
    * dipatok. Kalau retensi Jenkins berubah, halaman ikut sendiri.
@@ -74,6 +94,8 @@ function versiPerAplikasi(baris: readonly BarisKerja[]): VersiAplikasi[] {
 export function susunKerja(
   runs: readonly RunRecord[],
   sekarang: string = new Date().toISOString(),
+  pullRequests: readonly PullRequestRingkas[] = [],
+  statusPullRequest: StatusPullRequest = "ok",
 ): KerjaPayload {
   const kelompok = new Map<string, BarisKerja[]>();
   let tanpaPenulis = 0;
@@ -119,6 +141,11 @@ export function susunKerja(
   const waktu = runs.map((run) => run.started_at).filter((ts) => ts !== "");
   return {
     generated_at: sekarang,
+    pull_requests: [...pullRequests].sort(
+      (kiri, kanan) =>
+        kiri.app.localeCompare(kanan.app) || kanan.nomor - kiri.nomor,
+    ),
+    pull_request_status: statusPullRequest,
     rentang: {
       dari: waktu.length > 0 ? waktu.reduce((a, b) => (a < b ? a : b)) : TANPA_TANGGAL,
       sampai: waktu.length > 0 ? waktu.reduce((a, b) => (a > b ? a : b)) : TANPA_TANGGAL,
@@ -179,15 +206,45 @@ function isKerjaDeveloper(value: unknown): value is KerjaDeveloper {
   );
 }
 
+function isPullRequestRingkas(value: unknown): value is PullRequestRingkas {
+  return (
+    hasKeys(value, ["app", "nomor", "judul", "penulis", "url", "dibuat_pada", "draft"]) &&
+    isString(value.app) &&
+    isCount(value.nomor) &&
+    isString(value.judul) &&
+    isString(value.penulis) &&
+    isString(value.url) &&
+    isString(value.dibuat_pada) &&
+    typeof value.draft === "boolean"
+  );
+}
+
+const STATUS_PR: readonly StatusPullRequest[] = ["ok", "belum_dikonfigurasi", "gagal"];
+
+function isStatusPullRequest(value: unknown): value is StatusPullRequest {
+  return typeof value === "string" && (STATUS_PR as readonly string[]).includes(value);
+}
+
 function isRentang(value: unknown): value is KerjaPayload["rentang"] {
   return hasKeys(value, ["dari", "sampai"]) && isString(value.dari) && isString(value.sampai);
 }
 
 export function isKerjaPayload(value: unknown): value is KerjaPayload {
   return (
-    hasKeys(value, ["generated_at", "rentang", "developers", "tanpa_penulis", "total_build"]) &&
+    hasKeys(value, [
+      "generated_at",
+      "rentang",
+      "developers",
+      "tanpa_penulis",
+      "total_build",
+      "pull_requests",
+      "pull_request_status",
+    ]) &&
     isString(value.generated_at) &&
     isRentang(value.rentang) &&
+    Array.isArray(value.pull_requests) &&
+    value.pull_requests.every(isPullRequestRingkas) &&
+    isStatusPullRequest(value.pull_request_status) &&
     Array.isArray(value.developers) &&
     value.developers.every(isKerjaDeveloper) &&
     isCount(value.tanpa_penulis) &&

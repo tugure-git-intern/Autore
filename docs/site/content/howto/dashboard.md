@@ -28,9 +28,21 @@ after the service restarts, so pair a removal with `autore restart`.
 | Applications | per-app status, last pipeline, quick actions |
 | Runs | build history of the last 7 days |
 | Release evidence | ledger of promoted digests, approvals, deployments |
+| Work recap | builds per commit author, plus open pull requests per app: what is being worked on and where |
 | Notifications | every activity: builds, version changes, promotions, operator actions |
 | SBOM | dependencies of a built image |
 | Settings → Users & Roles | allowlist and roles, admin only |
+
+## Open pull requests on the Work recap page
+
+The Work recap page also lists open pull requests per app, so QA can see what a
+developer is working on before any build exists. The app is known from the
+repository URL the release ledger already records, so there is no second mapping
+to maintain. Data comes from the GitHub API, cached for one minute; it needs
+`GITHUB_TOKEN` in `web/.env` (read-only scope is enough). Without a token the
+block says it is not connected; if GitHub cannot be read, the page says so instead
+of showing an empty list. This is visibility only: a pull request never triggers a
+build.
 
 ## The Sync button
 

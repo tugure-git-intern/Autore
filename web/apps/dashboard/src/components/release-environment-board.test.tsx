@@ -46,6 +46,7 @@ const releases: Release[] = [
     commit_subject: null,
     branch: null,
     repo_url: null,
+    versi: "1.0.0",
     menunggu_sejak: null,
   },
 ];
@@ -101,6 +102,7 @@ describe("ReleaseEnvironmentBoard", () => {
       commit_subject: "perbaiki login pelanggan",
       branch: "main",
       repo_url: "https://github.com/tugure-git-intern/tes-testing.git",
+      versi: "1.0.0",
       menunggu_sejak: "2026-11-17T04:00:00Z",
     }];
     render(

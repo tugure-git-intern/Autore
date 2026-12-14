@@ -112,8 +112,8 @@ describe("KerjaPage", () => {
 
     await waitFor(() => expect(screen.getByText("Fix login timeout")).toBeTruthy());
     expect(screen.getByRole("heading", { name: "Pull request terbuka" })).toBeTruthy();
-    expect(screen.getByText("#12")).toBeTruthy();
-    expect(screen.getByText("budi")).toBeTruthy();
+    expect(screen.getByText(/#12/)).toBeTruthy();
+    expect(screen.getByText(/budi/)).toBeTruthy();
   });
 
   it("PR kosong dan PR tak terbaca dibedakan, bukan kotak merah", async () => {
@@ -179,6 +179,8 @@ describe("KerjaPage", () => {
     ]);
     expect(screen.getByText("Tambah endpoint klaim")).toBeTruthy();
     expect(screen.queryByText("Aplikasi")).toBeNull();
+    // Satu-satunya <thead> yang tersisa milik tabel build developer, bukan blok PR.
+    expect(container.querySelectorAll("details thead")).toHaveLength(0);
   });
 
   it("PR draft diberi penanda", async () => {

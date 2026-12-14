@@ -3234,10 +3234,11 @@ mod tests {
 
         assert_eq!(project_dir, tmp.path().join("klaim-api"));
         assert!(git_created);
-        assert_eq!(files.len(), 3);
+        assert_eq!(files.len(), 4, "Dockerfile, Jenkinsfile, .dockerignore, VERSION");
         assert!(project_dir.join("Dockerfile").exists());
         assert!(project_dir.join("Jenkinsfile").exists());
         assert!(project_dir.join(".dockerignore").exists());
+        assert!(project_dir.join("VERSION").exists(), "scaffold harus menulis VERSION");
         assert!(hook_path.exists());
         assert!(hooks::is_hook_installed(&project_dir));
 

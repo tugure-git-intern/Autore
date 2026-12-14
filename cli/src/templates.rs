@@ -441,6 +441,7 @@ pub fn ensure_missing_pipeline_files_dengan_health(
             render_jenkinsfile_dengan_health(cfg, staging_port, health_path),
         ),
         (".dockerignore", render_dockerignore().to_string()),
+        (BERKAS_VERSI, format!("{VERSI_AWAL}\n")),
     ];
     let mut created = Vec::new();
     for (name, content) in targets {
@@ -555,6 +556,7 @@ pub fn generate_project_files_dengan_health(
     let dockerfile_path = output_dir.join("Dockerfile");
     let jenkinsfile_path = output_dir.join("Jenkinsfile");
     let dockerignore_path = output_dir.join(".dockerignore");
+    let versi_path = output_dir.join(BERKAS_VERSI);
     let targets = [
         (&dockerfile_path, render_dockerfile(cfg)),
         (
@@ -562,6 +564,7 @@ pub fn generate_project_files_dengan_health(
             render_jenkinsfile_dengan_health(cfg, staging_port, health_path),
         ),
         (&dockerignore_path, render_dockerignore().to_string()),
+        (&versi_path, format!("{VERSI_AWAL}\n")),
     ];
 
     if !force {
@@ -580,8 +583,22 @@ pub fn generate_project_files_dengan_health(
             .map_err(|e| format!("Gagal menulis '{}': {}", path.display(), e))?;
     }
 
-    Ok(vec![dockerfile_path, jenkinsfile_path, dockerignore_path])
+    Ok(vec![
+        dockerfile_path,
+        jenkinsfile_path,
+        dockerignore_path,
+        versi_path,
+    ])
 }
+
+/// Versi awal aplikasi baru. Gerbang versi membaca berkas `VERSION`; tanpa berkas
+/// ini aplikasi lahir tanpa versi dan gerbangnya dilaporkan "dilewati", jadi
+/// promosi production tidak pernah punya angka untuk dibandingkan. Ditulis sebagai
+/// bagian scaffold supaya setiap aplikasi baru langsung punya versi.
+pub const VERSI_AWAL: &str = "0.1.0";
+
+/// Nama berkas versi yang dibaca `scripts/ci-cek-versi.py` dan `cli/src/pindai.rs`.
+pub const BERKAS_VERSI: &str = "VERSION";
 
 /// Kode contoh minimal yang langsung bisa dibuka (endpoint `/` + `/health`).
 /// Isinya sama dengan yang dipakai sandbox, jadi satu sumber kebenaran.
@@ -795,6 +812,60 @@ mod tests {
     use crate::scanner::scan_directory;
     use tempfile::TempDir;
 
+    /// Aplikasi baru harus lahir dengan berkas versi: tanpa itu gerbang versi
+    /// dilaporkan "dilewati" dan promosi production tidak punya angka pembanding.
+    #[test]
+    fn scaffold_menulis_berkas_versi() {
+        let tmp = TempDir::new().unwrap();
+        let cfg = InitConfig {
+            app_name: "uji-versi".into(),
+            stack: TechStack::Python,
+            app_port: 8000,
+            deploy_port: 8081,
+        };
+        let dibuat = generate_project_files_dengan_health(
+            &cfg,
+            tmp.path(),
+            false,
+            8084,
+            PATH_HEALTH_BAWAAN,
+        )
+        .unwrap();
+
+        let versi = tmp.path().join(BERKAS_VERSI);
+        assert!(versi.is_file(), "scaffold tidak membuat {BERKAS_VERSI}");
+        assert!(dibuat.contains(&versi), "berkas versi tidak dilaporkan sebagai dibuat");
+        assert_eq!(
+            std::fs::read_to_string(&versi).unwrap().trim(),
+            VERSI_AWAL,
+            "isi berkas versi bukan {VERSI_AWAL}"
+        );
+    }
+
+    /// `VERSION` yang sudah ada milik pengguna tidak boleh ditimpa: repo yang
+    /// di-`connect` membawa versinya sendiri.
+    #[test]
+    fn berkas_versi_lama_tidak_ditimpa() {
+        let tmp = TempDir::new().unwrap();
+        let versi = tmp.path().join(BERKAS_VERSI);
+        std::fs::write(&versi, "9.8.7\n").unwrap();
+
+        let cfg = InitConfig {
+            app_name: "uji-versi-lama".into(),
+            stack: TechStack::Python,
+            app_port: 8000,
+            deploy_port: 8081,
+        };
+        ensure_missing_pipeline_files_dengan_health(&cfg, tmp.path(), 8084, PATH_HEALTH_BAWAAN)
+            .unwrap();
+
+        assert_eq!(
+            std::fs::read_to_string(&versi).unwrap().trim(),
+            "9.8.7",
+            "VERSION milik repo ditimpa scaffold"
+        );
+    }
+
     #[test]
     fn aplikasi_lama_diarahkan_ke_connect_bukan_ditimpa() {
         let dir = TempDir::new().unwrap();
@@ -878,7 +949,8 @@ mod tests {
             created,
             vec![
                 tmp.path().join("Jenkinsfile"),
-                tmp.path().join(".dockerignore")
+                tmp.path().join(".dockerignore"),
+                tmp.path().join(BERKAS_VERSI),
             ]
         );
         assert_eq!(
@@ -903,6 +975,7 @@ mod tests {
             ("Dockerfile", "custom dockerfile\n"),
             ("Jenkinsfile", "custom jenkinsfile\n"),
             (".dockerignore", "custom dockerignore\n"),
+            (BERKAS_VERSI, "7.6.5\n"),
         ];
         for (name, value) in contents {
             fs::write(tmp.path().join(name), value).unwrap();
@@ -930,7 +1003,10 @@ mod tests {
 
         let created = ensure_missing_pipeline_files(&cfg, tmp.path(), 8084).unwrap();
 
-        assert_eq!(created, vec![tmp.path().join("Dockerfile")]);
+        assert_eq!(
+            created,
+            vec![tmp.path().join("Dockerfile"), tmp.path().join(BERKAS_VERSI)]
+        );
         assert_eq!(
             fs::read_to_string(tmp.path().join("Jenkinsfile")).unwrap(),
             "custom jenkinsfile\n"
@@ -1235,7 +1311,7 @@ mod tests {
                 deploy_port: 8081,
             };
             let created = generate_project_files(&cfg, tmp.path()).unwrap();
-            assert_eq!(created.len(), 3);
+            assert_eq!(created.len(), 4, "Dockerfile, Jenkinsfile, .dockerignore, VERSION");
             let contoh = tulis_kode_contoh(tmp.path(), stack).unwrap();
             assert!(
                 !contoh.is_empty(),

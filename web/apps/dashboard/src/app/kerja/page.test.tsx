@@ -139,6 +139,48 @@ describe("KerjaPage", () => {
     );
   });
 
+  it("PR dikelompokkan per aplikasi, bukan tabel datar lintas app", async () => {
+    const duaApp = susunKerja(
+      [run({ app: "cek", number: 62 })],
+      "2026-12-14T03:00:00.000Z",
+      [
+        {
+          app: "cek",
+          nomor: 12,
+          judul: "Fix login timeout",
+          penulis: "budi",
+          url: "https://github.com/MAliffadlan/cek/pull/12",
+          dibuat_pada: "2026-12-11T02:00:00.000Z",
+          draft: false,
+        },
+        {
+          app: "kol",
+          nomor: 7,
+          judul: "Tambah endpoint klaim",
+          penulis: "sari",
+          url: "https://github.com/tugure-reasuransi/kol/pull/7",
+          dibuat_pada: "2026-12-12T02:00:00.000Z",
+          draft: false,
+        },
+      ],
+      "ok",
+    );
+    vi.spyOn(klien, "fetchKerja").mockResolvedValue({ jenis: "ada", kerja: duaApp });
+
+    const { container } = render(<KerjaPage />);
+    await waitFor(() => expect(screen.getByText("Fix login timeout")).toBeTruthy());
+
+    // Satu <details> per aplikasi: app jadi judul, PR-nya isi. Tabel lama tidak ada.
+    const grup = container.querySelectorAll("details");
+    expect(grup).toHaveLength(2);
+    expect([...grup].map((el) => el.querySelector("summary")?.textContent ?? "")).toEqual([
+      expect.stringContaining("cek"),
+      expect.stringContaining("kol"),
+    ]);
+    expect(screen.getByText("Tambah endpoint klaim")).toBeTruthy();
+    expect(screen.queryByText("Aplikasi")).toBeNull();
+  });
+
   it("PR draft diberi penanda", async () => {
     const draft = susunKerja(
       [run({ app: "cek", number: 62 })],

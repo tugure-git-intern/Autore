@@ -53,50 +53,68 @@ function BlokPullRequest({ kerja }: { kerja: KerjaPayload }) {
   }
   if (pr.length === 0) return <Kosong teks={t("kerja.prKosong")} />;
 
+  // Dikelompokkan per aplikasi: pertanyaan QA "developer lagi di app mana", jadi
+  // app yang jadi judul dan PR-nya jadi isi. `<details>` native — bisa dibuka-tutup
+  // tanpa state React dan tanpa halaman baru.
+  const perApp = new Map<string, typeof pr>();
+  for (const item of pr) {
+    const daftar = perApp.get(item.app);
+    if (daftar) daftar.push(item);
+    else perApp.set(item.app, [item]);
+  }
+
   return (
-    <div className="max-h-72 overflow-auto">
-      <table className="w-full border-collapse text-left text-xs">
-        <thead className="sticky top-0 bg-white dark:bg-[var(--bg-canvas)]">
-          <tr className={KEPALA}>
-            <th className={SEL_KEPALA}>{t("kerja.prKolomApp")}</th>
-            <th className={SEL_KEPALA}>{t("kerja.prKolomNomor")}</th>
-            <th className={SEL_KEPALA}>{t("kerja.prKolomJudul")}</th>
-            <th className={SEL_KEPALA}>{t("kerja.prKolomPenulis")}</th>
-            <th className={SEL_KEPALA}>{t("kerja.prKolomUmur")}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {pr.map((item) => (
-            <tr key={`${item.app}#${item.nomor}`} className={BARIS}>
-              <td className="whitespace-nowrap py-1.5 pr-3 font-mono">{item.app}</td>
-              <td className="whitespace-nowrap py-1.5 pr-3 font-mono">
-                <a
-                  href={item.url || undefined}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-blue-600 hover:underline dark:text-blue-300"
-                >
-                  #{item.nomor}
-                </a>
-              </td>
-              <td className="py-1.5 pr-3">
-                {item.judul}
-                {item.draft ? (
-                  <span className="ml-2 rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-medium text-gray-700 dark:bg-[var(--bg-sidebar)] dark:text-[var(--color-muted)]">
-                    {t("kerja.prDraft")}
-                  </span>
-                ) : null}
-              </td>
-              <td className="whitespace-nowrap py-1.5 pr-3">{item.penulis || "—"}</td>
-              <td className="whitespace-nowrap py-1.5 pr-3 text-gray-600 dark:text-[var(--color-muted)]">
-                <time dateTime={item.dibuat_pada}>
-                  {relativeTime(item.dibuat_pada, Date.now(), bahasa)}
-                </time>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <div className="divide-y divide-gray-100 dark:divide-[var(--color-line)]">
+      {[...perApp.entries()].map(([app, daftar]) => (
+        <details key={app} className="group py-2" open>
+          <summary className="flex cursor-pointer list-none items-baseline gap-2 text-xs">
+            <span className="font-mono font-medium">{app}</span>
+            <span className="rounded bg-blue-100 px-1.5 py-0.5 text-[10px] font-medium text-blue-800 dark:bg-blue-950/60 dark:text-blue-200">
+              {t("kerja.prJumlah").replace("{n}", String(daftar.length))}
+            </span>
+          </summary>
+          <table className="mt-2 w-full border-collapse text-left text-xs">
+            <thead>
+              <tr className={KEPALA}>
+                <th className={SEL_KEPALA}>{t("kerja.prKolomNomor")}</th>
+                <th className={SEL_KEPALA}>{t("kerja.prKolomJudul")}</th>
+                <th className={SEL_KEPALA}>{t("kerja.prKolomPenulis")}</th>
+                <th className={SEL_KEPALA}>{t("kerja.prKolomUmur")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {daftar.map((item) => (
+                <tr key={item.nomor} className={BARIS}>
+                  <td className="whitespace-nowrap py-1.5 pr-3 font-mono">
+                    <a
+                      href={item.url || undefined}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-blue-600 hover:underline dark:text-blue-300"
+                    >
+                      #{item.nomor}
+                    </a>
+                  </td>
+                  <td className="py-1.5 pr-3">
+                    {item.judul}
+                    {item.draft ? (
+                      <span className="ml-2 rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-medium text-gray-700 dark:bg-[var(--bg-sidebar)] dark:text-[var(--color-muted)]">
+                        {t("kerja.prDraft")}
+                      </span>
+                    ) : null}
+                  </td>
+                  <td className="whitespace-nowrap py-1.5 pr-3">{item.penulis || "—"}</td>
+                  <td className="whitespace-nowrap py-1.5 pr-3 text-gray-600 dark:text-[var(--color-muted)]">
+                    <time dateTime={item.dibuat_pada}>
+                      {relativeTime(item.dibuat_pada, Date.now(), bahasa)}
+                    </time>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </details>
+      ))}
     </div>
   );
 }

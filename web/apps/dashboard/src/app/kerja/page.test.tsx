@@ -170,17 +170,20 @@ describe("KerjaPage", () => {
     const { container } = render(<KerjaPage />);
     await waitFor(() => expect(screen.getByText("Fix login timeout")).toBeTruthy());
 
-    // Satu <details> per aplikasi: app jadi judul, PR-nya isi. Tabel lama tidak ada.
-    const grup = container.querySelectorAll("details");
-    expect(grup).toHaveLength(2);
-    expect([...grup].map((el) => el.querySelector("summary")?.textContent ?? "")).toEqual([
-      expect.stringContaining("cek"),
-      expect.stringContaining("kol"),
-    ]);
-    expect(screen.getByText("Tambah endpoint klaim")).toBeTruthy();
+    // Judul PR langsung terlihat: tidak ada yang perlu diklik untuk menemuinya.
+    expect(screen.getByText("Tambah endpoint klaim")).toBeVisible();
     expect(screen.queryByText("Aplikasi")).toBeNull();
-    // Satu-satunya <thead> yang tersisa milik tabel build developer, bukan blok PR.
-    expect(container.querySelectorAll("details thead")).toHaveLength(0);
+
+    // Blok PR bukan tabel, dan tidak ada daftar terlipat yang menyembunyikan judul.
+    const blok = container.querySelector("section");
+    expect(blok?.querySelector("table")).toBeNull();
+    expect(blok?.querySelector("details")).toBeNull();
+
+    // Nama app muncul sekali per kelompok, bukan diulang tiap baris.
+    const labelApp = [...(blok?.querySelectorAll("li > span.font-mono") ?? [])]
+      .map((el) => el.textContent ?? "")
+      .filter((teks) => teks !== "");
+    expect(labelApp).toEqual(["cek", "kol"]);
   });
 
   it("PR draft diberi penanda", async () => {

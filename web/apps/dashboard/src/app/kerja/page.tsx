@@ -53,54 +53,44 @@ function BlokPullRequest({ kerja }: { kerja: KerjaPayload }) {
   }
   if (pr.length === 0) return <Kosong teks={t("kerja.prKosong")} />;
 
-  // Dikelompokkan per aplikasi: pertanyaan QA "developer lagi di app mana". App jadi
-  // baris yang dibuka-tutup, PR-nya daftar di dalamnya - bukan tabel berheader.
-  // Tiga tabel berheader di satu halaman terbaca sebagai dinding angka.
-  const perApp = new Map<string, typeof pr>();
-  for (const item of pr) {
-    const daftar = perApp.get(item.app);
-    if (daftar) daftar.push(item);
-    else perApp.set(item.app, [item]);
-  }
-
+  // Satu baris per PR, judul lebih dulu: judul itulah jawaban "sedang benerin apa".
+  // Nama app tampil sekali per kelompok di kolom kiri supaya tidak diulang tiap
+  // baris. Tidak ada tabel dan tidak ada yang perlu diklik - daftar terlipat
+  // menyembunyikan justru hal yang dicari QA.
   return (
-    <div className="divide-y divide-gray-100 dark:divide-[var(--color-line)]">
-      {[...perApp.entries()].map(([app, daftar]) => (
-        <details key={app} className="py-1">
-          <summary className="cursor-pointer py-2 text-sm">
-            <span className="font-mono font-medium">{app}</span>
-            <span className="ml-2 text-xs text-gray-500 dark:text-[var(--color-muted)]">
-              {t("kerja.prJumlah").replace("{n}", String(daftar.length))}
+    <ul className="space-y-2.5">
+      {pr.map((item, i) => {
+        const appPertama = i === 0 || pr[i - 1].app !== item.app;
+        return (
+          <li key={`${item.app}#${item.nomor}`} className="flex gap-3">
+            <span className="w-28 shrink-0 truncate pt-px font-mono text-[11px] text-gray-500 dark:text-[var(--color-muted)]">
+              {appPertama ? item.app : ""}
             </span>
-          </summary>
-          <ul className="mb-2 space-y-2 pl-6">
-            {daftar.map((item) => (
-              <li key={item.nomor}>
-                <a
-                  href={item.url || undefined}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-sm text-blue-700 hover:underline dark:text-blue-300"
-                >
-                  {item.judul}
-                </a>
-                {item.draft ? (
-                  <span className="ml-2 rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-medium text-gray-700 dark:bg-[var(--bg-sidebar)] dark:text-[var(--color-muted)]">
-                    {t("kerja.prDraft")}
-                  </span>
-                ) : null}
-                <p className="mt-0.5 text-[11px] text-gray-600 dark:text-[var(--color-muted)]">
-                  #{item.nomor} · {item.penulis || "—"} ·{" "}
-                  <time dateTime={item.dibuat_pada}>
-                    {relativeTime(item.dibuat_pada, Date.now(), bahasa)}
-                  </time>
-                </p>
-              </li>
-            ))}
-          </ul>
-        </details>
-      ))}
-    </div>
+            <span className="min-w-0 flex-1">
+              <a
+                href={item.url || undefined}
+                target="_blank"
+                rel="noreferrer"
+                className="text-sm leading-snug text-blue-700 hover:underline dark:text-blue-300"
+              >
+                {item.judul}
+              </a>
+              {item.draft ? (
+                <span className="ml-2 rounded bg-gray-100 px-1.5 py-0.5 align-middle text-[10px] font-medium text-gray-700 dark:bg-[var(--bg-sidebar)] dark:text-[var(--color-muted)]">
+                  {t("kerja.prDraft")}
+                </span>
+              ) : null}
+              <span className="mt-0.5 block text-[11px] text-gray-600 dark:text-[var(--color-muted)]">
+                #{item.nomor} · {item.penulis || "—"} ·{" "}
+                <time dateTime={item.dibuat_pada}>
+                  {relativeTime(item.dibuat_pada, Date.now(), bahasa)}
+                </time>
+              </span>
+            </span>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 

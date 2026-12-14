@@ -6,6 +6,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const nav = vi.hoisted(() => ({ pathname: "/" }));
 vi.mock("next/navigation", () => ({ usePathname: () => nav.pathname }));
 vi.mock("next-auth/react", () => ({ signOut: vi.fn() }));
+// Sidebar membaca angka notifikasi; tes ini tidak menguji itu, dan request
+// jaringan sungguhan akan menggantung.
+vi.mock("@/lib/notifikasi-client", async (asal) => {
+  const asli = await asal<typeof import("@/lib/notifikasi-client")>();
+  return {
+    ...asli,
+    fetchNotifikasi: vi.fn().mockResolvedValue({ generated_at: "", items: [], ringkas: { hari_ini: 0, gagal: 0, versi_naik: 0 } }),
+  };
+});
 
 import type { ApiStatusResponse, RunsPayload, ActivePayload } from "@/lib/contracts";
 import type { SessionUser } from "@/lib/current-user";

@@ -9,6 +9,7 @@ import { useCurrentUser, useStatus } from "./app-shell";
 import type { KunciTerjemah } from "@/lib/i18n";
 import { useBahasa } from "./bahasa-provider";
 import { isActiveHref, navItemsUntuk } from "./nav-items";
+import { useBelumDibaca } from "./belum-dibaca";
 
 /**
  * `NEXT_PUBLIC_APP_VERSION` disuntik `next.config.ts` dari `cli/Cargo.toml`
@@ -95,6 +96,9 @@ export function Sidebar({ terbuka }: { terbuka: boolean }) {
   const { t } = useBahasa();
   const { versi, sumber } = useVersiCli();
   const menu = navItemsUntuk(role);
+  // Angka notifikasi tinggal di sini, bukan di lonceng topbar: satu penanda untuk
+  // satu angka, dan ia menempel pada menu yang membukanya.
+  const belumDibaca = useBelumDibaca();
   const { tone, label, pulse } = indikatorServer({ state, failed, loading });
 
   return (
@@ -158,7 +162,16 @@ export function Sidebar({ terbuka }: { terbuka: boolean }) {
               }`}
             >
               <Icon className="h-4 w-4" aria-hidden="true" />
-              {t(kunci)}
+              <span className="min-w-0 flex-1 truncate">{t(kunci)}</span>
+              {href === "/notifikasi" && belumDibaca > 0 ? (
+                <span
+                  data-testid="lencana-notifikasi"
+                  aria-label={t("notif.belumDibaca").replace("{n}", String(belumDibaca))}
+                  className="inline-flex min-w-[20px] shrink-0 items-center justify-center rounded-full bg-rose-600 px-1.5 text-[10px] font-semibold leading-4 text-white"
+                >
+                  {belumDibaca > 99 ? "99+" : belumDibaca}
+                </span>
+              ) : null}
             </Link>
           );
         })}

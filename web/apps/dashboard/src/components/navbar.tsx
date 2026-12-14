@@ -4,7 +4,6 @@ import { Menu, RefreshCw } from "lucide-react";
 import type { SessionUser } from "@/lib/current-user";
 import { AppearanceMenu } from "./appearance-menu";
 import { useBahasa } from "./bahasa-provider";
-import { LoncengNotifikasi } from "./lonceng-notifikasi";
 import { UserMenu } from "./user-menu";
 
 export function Navbar({
@@ -66,7 +65,6 @@ export function Navbar({
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-0">
-          <LoncengNotifikasi />
           <button
             type="button"
             onClick={onSync}

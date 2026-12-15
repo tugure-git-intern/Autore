@@ -37,6 +37,8 @@ function rilisPekerjaan(pekerjaan: PekerjaanCommit, entri: AuditEntry[]): RilisK
     if (
       baris.action === "promote" &&
       baris.target === pekerjaan.app &&
+      // Wajib production: promosi staging untuk versi yang sama bukan bukti naik rilis.
+      baris.lingkungan === "production" &&
       baris.exit === 0 &&
       baris.versi === pekerjaan.versi
     ) {

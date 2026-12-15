@@ -137,6 +137,40 @@ describe("blok Rilis di laci Rekap Kerja", () => {
     expect(screen.getByText(/disetujui ryusicode/)).toBeTruthy();
   });
 
+  it("promosi staging untuk versi yang sama bukan bukti naik production", async () => {
+    vi.spyOn(klien, "fetchKerja").mockResolvedValue({ jenis: "ada", kerja: KERJA });
+    vi.spyOn(auditKlien, "fetchAuditLog").mockResolvedValue({
+      total: 1,
+      data: [
+        {
+          ts: "2026-12-14T02:30:00.000Z",
+          login: "andrian",
+          email: "andrian@tugu-re.com",
+          action: "promote",
+          target: "cek-cek",
+          exit: 0,
+          lingkungan: "staging",
+          versi: "1.0.1",
+          penyetuju: "ryusicode",
+        },
+      ],
+    });
+
+    render(<KerjaPage />);
+
+    await waitFor(() =>
+      expect(
+        screen.getAllByTestId("kerja-baris").some((el) => el.textContent?.includes("cek-cek")),
+      ).toBe(true),
+    );
+    const baris = screen.getAllByTestId("kerja-baris").find((el) => el.textContent?.includes("cek-cek"));
+    if (!baris) throw new Error("baris cek-cek tidak ditemukan");
+    fireEvent.click(baris);
+
+    await waitFor(() => expect(screen.getAllByText(/VERSION|1\.0\.1/).length).toBeGreaterThan(0));
+    expect(screen.queryByText(/→ production/)).toBeNull();
+  });
+
   it("tidak menampilkan blok Rilis kalau promosinya untuk versi lain", async () => {
     vi.spyOn(klien, "fetchKerja").mockResolvedValue({ jenis: "ada", kerja: KERJA });
     vi.spyOn(auditKlien, "fetchAuditLog").mockResolvedValue({

@@ -124,6 +124,17 @@ describe("ReleaseEnvironmentBoard", () => {
     vi.useRealTimers();
   });
 
+  it("tombol Bukti menunjuk halaman bukti, bukan JSON mentah", () => {
+    render(
+      <ReleaseEnvironmentBoard releases={releases} environments={environments} deployments={deployments} />,
+    );
+
+    expect(screen.getByRole("link", { name: "Bukti" })).toHaveAttribute(
+      "href",
+      "/bukti-rilis?app=app-1&release=rel-1",
+    );
+  });
+
   it("umurPersetujuan membulatkan menit, jam, dan hari", () => {
     const awal = "2026-11-17T04:00:00Z";
     const jam = Date.parse(awal) + 3 * 60 * 60 * 1000;

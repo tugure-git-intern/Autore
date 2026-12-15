@@ -9,9 +9,18 @@ export type HasilBukti =
   | { jenis: "tidak-ada" }
   | { jenis: "gagal"; pesan: string };
 
-/** Satu-satunya tempat alamat bukti ditulis; dipakai halaman dan tautan panel. */
+/** Alamat data mentah (JSON) untuk satu rilis. Dipakai pembaca halaman. */
 export function alamatBukti(app: string, idRilis: string): string {
   return `/api/releases/${encodeURIComponent(idRilis)}/bukti?app=${encodeURIComponent(app)}`;
+}
+
+/**
+ * Alamat halaman bukti yang dibaca manusia. Tombol di panel rilis menunjuk ke
+ * sini: yang dibutuhkan saat audit adalah dokumennya, bukan JSON mentah.
+ * Endpoint `alamatBukti` tetap hidup untuk konsumen mesin.
+ */
+export function alamatHalamanBukti(app: string, idRilis: string): string {
+  return `/bukti-rilis?app=${encodeURIComponent(app)}&release=${encodeURIComponent(idRilis)}`;
 }
 
 /**

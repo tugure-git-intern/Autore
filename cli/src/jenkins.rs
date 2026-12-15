@@ -1,3 +1,5 @@
+use clap::{Args, Subcommand};
+use colored::Colorize;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -1018,6 +1020,367 @@ pub fn hapus_job(cfg: &JenkinsConfig, job_name: &str) -> Result<bool, String> {
     result
 }
 
+// ---------------------------------------------------------------------------
+// Job build cabang (multibranch)
+//
+// Cabang yang belum direview tidak boleh menempati jalur rilis. Job ini hanya
+// membangun cabang yang **punya PR**, dan `vars/autorePipeline.groovy` sudah
+// menghentikan build cabang sebelum push Nexus & deploy. Job pipeline utama
+// (branch tetap `main`) tidak diubah sama sekali.
+// ---------------------------------------------------------------------------
+
+/// Id kredensial GitHub di Jenkins. Dibuat otomatis dari token GitHub milik
+/// Autore kalau belum ada, supaya admin tidak perlu menempel token manual.
+pub const ID_KREDENSIAL_GITHUB: &str = "github-autore";
+
+/// Seberapa sering Jenkins memindai cabang & PR di GitHub. Dua menit cukup untuk
+/// melihat cabang baru, tapi tetap jauh dari batas API GitHub (5.000 permintaan
+/// per jam per token). Pinjaman cepat ini hanya untuk job cabang; job utama
+/// tetap memindai `git ls-remote` tiap menit (`JADWAL_PINDAI_SCM`).
+const JADWAL_PINDAI_CABANG: &str = "H/2 * * * *";
+const DETIK_PINDAI_CABANG: u32 = 120;
+
+#[derive(Subcommand)]
+pub enum Aksi {
+    /// Buat/perbarui job build cabang (multibranch) untuk satu aplikasi
+    Cabang(CabangArgs),
+}
+
+#[derive(Args)]
+pub struct CabangArgs {
+    /// Nama aplikasi; job pipeline utamanya harus sudah ada di Jenkins
+    pub app: String,
+
+    /// Cetak hasil sebagai JSON (dipakai alat lain)
+    #[arg(long)]
+    pub json: bool,
+}
+
+/// Ringkasan job cabang yang baru dibuat/diperbarui.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InfoJobCabang {
+    pub job: String,
+    pub url: String,
+    pub repo: String,
+}
+
+pub fn jalankan(aksi: Aksi) -> i32 {
+    match aksi {
+        Aksi::Cabang(args) => {
+            let Some(cfg) = load_config_from(&default_config_path()) else {
+                eprintln!(
+                    "{} Jenkins belum disiapkan ({}) — jalankan `autore connect` dulu.",
+                    "!".red().bold(),
+                    default_config_path().display()
+                );
+                return 1;
+            };
+            match daftarkan_job_cabang(&cfg, &args.app) {
+                Ok(info) if args.json => {
+                    println!(
+                        "{{\"job\":\"{}\",\"url\":\"{}\",\"repo\":\"{}\"}}",
+                        info.job, info.url, info.repo
+                    );
+                    0
+                }
+                Ok(info) => {
+                    println!(
+                        "{} Job cabang '{}' siap: {}",
+                        "OK".green().bold(),
+                        info.job,
+                        info.url
+                    );
+                    println!("   repo   : {}", info.repo);
+                    println!("   hanya cabang yang punya PR yang dibangun.");
+                    println!("   build cabang berhenti di tahap 8: tanpa push Nexus, tanpa deploy.");
+                    0
+                }
+                Err(pesan) => {
+                    eprintln!("{} {pesan}", "!".red().bold());
+                    1
+                }
+            }
+        }
+    }
+}
+
+/// Nama job cabang untuk sebuah aplikasi. Nama job utama tidak berubah, jadi
+/// dashboard & ledger tetap membaca job yang sama seperti sebelumnya.
+pub fn nama_job_cabang(app: &str) -> String {
+    format!("{app}-cabang")
+}
+
+/// Pisahkan owner & repo dari URL GitHub. Repo non-GitHub ditolak: job cabang
+/// memakai API GitHub untuk tahu cabang mana yang punya PR, dan itu tidak ada di
+/// git remote biasa.
+pub fn owner_dan_repo(url: &str) -> Result<(String, String), String> {
+    let bersih = crate::github::tanpa_kredensial(url);
+    let Some((_, sisa)) = bersih.split_once("github.com") else {
+        return Err(format!(
+            "Job cabang hanya untuk repo GitHub; '{url}' bukan repo GitHub."
+        ));
+    };
+    let sisa = sisa
+        .trim_start_matches(|c| c == ':' || c == '/')
+        .trim_end_matches(".git");
+    let mut bagian = sisa.split('/');
+    match (bagian.next(), bagian.next()) {
+        (Some(owner), Some(repo)) if !owner.is_empty() && !repo.is_empty() => {
+            Ok((owner.to_string(), repo.to_string()))
+        }
+        _ => Err(format!("URL repo '{url}' tidak memuat owner/repo.")),
+    }
+}
+
+/// Ambil URL repo dari config.xml job yang sudah ada.
+pub fn ambil_url_repo_dari_xml(xml: &str) -> Option<String> {
+    let mulai = xml.find("<url>")? + "<url>".len();
+    let sisa = &xml[mulai..];
+    let akhir = sisa.find("</url>")?;
+    let url = sisa[..akhir].trim();
+    if url.is_empty() {
+        None
+    } else {
+        Some(url.to_string())
+    }
+}
+
+/// XML job multibranch: sumber GitHub, hanya cabang yang punya PR.
+pub fn render_multibranch_job_xml(git_url: &str, kredensial: &str) -> Result<String, String> {
+    let (owner, repo) = owner_dan_repo(git_url)?;
+    let id_sumber = format!("autore-{}", repo);
+    Ok(format!(
+        r#"<?xml version="1.1" encoding="UTF-8"?>
+<org.jenkinsci.plugins.workflow.multibranch.WorkflowMultiBranchProject plugin="workflow-multibranch">
+  <actions/>
+  <description>Autore: build cabang yang punya PR. Build + pindai + tes saja — tanpa push Nexus dan tanpa deploy. Job ini dibuat oleh `autore jenkins cabang`.</description>
+  <properties/>
+  <folderViews class="jenkins.branch.MultiBranchProjectViewHolder" plugin="branch-api">
+    <owner class="org.jenkinsci.plugins.workflow.multibranch.WorkflowMultiBranchProject" reference="../.."/>
+  </folderViews>
+  <healthMetrics/>
+  <icon class="jenkins.branch.MetadataActionFolderIcon" plugin="branch-api">
+    <owner class="org.jenkinsci.plugins.workflow.multibranch.WorkflowMultiBranchProject" reference="../.."/>
+  </icon>
+  <orphanedItemStrategy class="com.cloudbees.hudson.plugins.folder.computed.DefaultOrphanedItemStrategy" plugin="cloudbees-folder">
+    <pruneDeadBranches>true</pruneDeadBranches>
+    <daysToKeep>14</daysToKeep>
+    <numToKeep>10</numToKeep>
+    <abortBuilds>false</abortBuilds>
+  </orphanedItemStrategy>
+  <triggers>
+    <com.cloudbees.hudson.plugins.folder.computed.PeriodicFolderTrigger>
+      <spec>{jadwal}</spec>
+      <interval>{interval}</interval>
+    </com.cloudbees.hudson.plugins.folder.computed.PeriodicFolderTrigger>
+  </triggers>
+  <disabled>false</disabled>
+  <sources class="jenkins.branch.MultiBranchProject$BranchSourceList" plugin="branch-api">
+    <data>
+      <jenkins.branch.BranchSource>
+        <source class="org.jenkinsci.plugins.github_branch_source.GitHubSCMSource" plugin="github-branch-source">
+          <id>{id_sumber}</id>
+          <apiUri>https://api.github.com</apiUri>
+          <credentialsId>{kredensial}</credentialsId>
+          <repoOwner>{owner}</repoOwner>
+          <repository>{repo}</repository>
+          <traits>
+            <org.jenkinsci.plugins.github_branch_source.BranchDiscoveryTrait>
+              <strategyId>2</strategyId>
+            </org.jenkinsci.plugins.github_branch_source.BranchDiscoveryTrait>
+          </traits>
+        </source>
+        <strategy class="jenkins.branch.DefaultBranchPropertyStrategy">
+          <properties class="empty-list"/>
+        </strategy>
+      </jenkins.branch.BranchSource>
+    </data>
+    <owner class="org.jenkinsci.plugins.workflow.multibranch.WorkflowMultiBranchProject" reference="../.."/>
+  </sources>
+  <factory class="org.jenkinsci.plugins.workflow.multibranch.WorkflowBranchProjectFactory" plugin="workflow-multibranch">
+    <owner class="org.jenkinsci.plugins.workflow.multibranch.WorkflowMultiBranchProject" reference="../.."/>
+    <scriptPath>Jenkinsfile</scriptPath>
+  </factory>
+</org.jenkinsci.plugins.workflow.multibranch.WorkflowMultiBranchProject>
+"#,
+        id_sumber = xml_escape(&id_sumber),
+        kredensial = xml_escape(kredensial),
+        owner = xml_escape(&owner),
+        repo = xml_escape(&repo),
+        jadwal = JADWAL_PINDAI_CABANG,
+        interval = DETIK_PINDAI_CABANG * 1000,
+    ))
+}
+
+/// Buat/perbarui job cabang untuk satu aplikasi, berdasarkan repo job utamanya.
+pub fn daftarkan_job_cabang(cfg: &JenkinsConfig, app: &str) -> Result<InfoJobCabang, String> {
+    if !crate::connect::nama_sah(app) {
+        return Err("Nama aplikasi tidak sah".to_string());
+    }
+    let repo = baca_repo_job(cfg, app)?;
+    let kredensial = pastikan_kredensial_github(cfg)?;
+    let job = nama_job_cabang(app);
+    let xml = render_multibranch_job_xml(&repo, &kredensial)?;
+    let url = daftarkan_job(cfg, &job, &xml, "cabang")?;
+    Ok(InfoJobCabang { job, url, repo })
+}
+
+/// URL repo yang dipakai job utama aplikasi. Dibaca dari XML job, jadi tidak ada
+/// daftar repo kedua yang bisa jadi basi.
+fn baca_repo_job(cfg: &JenkinsConfig, app: &str) -> Result<String, String> {
+    let base = normalize_jenkins_url(&cfg.url)?;
+    let url = format!("{base}/job/{app}/config.xml");
+    let user_cfg = format!("user = \"{}:{}\"\n", cfg.user, cfg.token);
+    let (code, body) = curl_with_stdin_config(
+        &[
+            "-sS",
+            "--max-time",
+            "15",
+            "-w",
+            "\n__HTTP_CODE__:%{http_code}",
+            "--config",
+            "-",
+            &url,
+        ],
+        &user_cfg,
+    )?;
+    if code == 401 || code == 403 {
+        return Err(pesan_tolak_jenkins(cfg));
+    }
+    if code == 404 {
+        return Err(format!(
+            "Job '{app}' belum ada di Jenkins — daftarkan aplikasinya dulu (`autore connect`)."
+        ));
+    }
+    if code != 200 {
+        return Err(format!("Gagal membaca job '{app}' (HTTP {code})."));
+    }
+    let xml = body.split("\n__HTTP_CODE__:").next().unwrap_or("");
+    ambil_url_repo_dari_xml(xml)
+        .ok_or_else(|| format!("Job '{app}' tidak menyimpan URL repo Git."))
+}
+
+/// Pastikan Jenkins punya kredensial GitHub untuk memindai cabang & PR. Kalau
+/// belum ada, kredensial dibuat dari token GitHub yang sudah dipakai Autore.
+fn pastikan_kredensial_github(cfg: &JenkinsConfig) -> Result<String, String> {
+    let base = normalize_jenkins_url(&cfg.url)?;
+    let user_cfg = format!("user = \"{}:{}\"\n", cfg.user, cfg.token);
+    let cek_url = format!("{base}/credentials/store/system/domain/_/api/json?tree=credentials%5Bid%5D");
+    let (code, body) = curl_with_stdin_config(
+        &[
+            "-sS",
+            "--max-time",
+            "15",
+            "-w",
+            "\n__HTTP_CODE__:%{http_code}",
+            "--config",
+            "-",
+            &cek_url,
+        ],
+        &user_cfg,
+    )?;
+    if code == 401 || code == 403 {
+        return Err(pesan_tolak_jenkins(cfg));
+    }
+    if code != 200 {
+        return Err(format!(
+            "Gagal memeriksa kredensial Jenkins (HTTP {code})."
+        ));
+    }
+    if body.contains(&format!("\"{ID_KREDENSIAL_GITHUB}\"")) {
+        return Ok(ID_KREDENSIAL_GITHUB.to_string());
+    }
+
+    let token = crate::github::resolve_token().ok_or(
+        "Token GitHub belum tersimpan (buat di ~/.config/autore/github.token) — \
+         job cabang butuh token untuk memindai cabang & PR."
+            .to_string(),
+    )?;
+    let login = crate::github::whoami(&token)?;
+    let xml = format!(
+        r#"<com.cloudbees.plugins.credentials.impl.UsernamePasswordCredentialsImpl>
+  <scope>GLOBAL</scope>
+  <id>{id}</id>
+  <description>Autore: token GitHub untuk job build cabang</description>
+  <username>{user}</username>
+  <password>{token}</password>
+</com.cloudbees.plugins.credentials.impl.UsernamePasswordCredentialsImpl>"#,
+        id = ID_KREDENSIAL_GITHUB,
+        user = xml_escape(&login),
+        token = xml_escape(&token),
+    );
+
+    let tmp_dir = dir_sementara("autore-jk-kredensial");
+    fs::create_dir_all(&tmp_dir).map_err(|e| format!("Gagal menyiapkan direktori sementara: {e}"))?;
+    let cookie_jar = tmp_dir.join("cookies.txt");
+    let xml_file = tmp_dir.join("credentials.xml");
+    fs::write(&xml_file, &xml).map_err(|e| format!("Gagal menulis XML kredensial: {e}"))?;
+
+    let hasil = (|| -> Result<u16, String> {
+        let jar_str = cookie_jar.to_string_lossy().to_string();
+        let xml_str = xml_file.to_string_lossy().to_string();
+        let crumb_url = format!("{base}/crumbIssuer/api/json");
+        let (crumb_code, crumb_body) = curl_with_stdin_config(
+            &[
+                "-sS",
+                "--max-time",
+                "15",
+                "-c",
+                &jar_str,
+                "-w",
+                "\n__HTTP_CODE__:%{http_code}",
+                "--config",
+                "-",
+                &crumb_url,
+            ],
+            &user_cfg,
+        )?;
+        if crumb_code == 401 || crumb_code == 403 {
+            return Err(pesan_tolak_jenkins(cfg));
+        }
+        let crumb_header = if crumb_code == 200 {
+            extract_crumb_pair(&crumb_body).map(|(k, v)| format!("{k}: {v}"))
+        } else {
+            None
+        };
+
+        let post_url = format!("{base}/credentials/store/system/domain/_/createCredentials");
+        let data_arg = format!("@{xml_str}");
+        let mut args = vec![
+            "-sS",
+            "--max-time",
+            "20",
+            "-b",
+            &jar_str,
+            "-X",
+            "POST",
+            "-H",
+            "Content-Type: application/xml; charset=UTF-8",
+            "--data-binary",
+            &data_arg,
+        ];
+        if let Some(ref h) = crumb_header {
+            args.push("-H");
+            args.push(h);
+        }
+        args.extend_from_slice(&["-w", "\n__HTTP_CODE__:%{http_code}", "--config", "-", &post_url]);
+
+        let (code, body) = curl_with_stdin_config(&args, &user_cfg)?;
+        if code != 200 && code != 302 {
+            return Err(format!(
+                "Gagal membuat kredensial GitHub di Jenkins (HTTP {code}): {}",
+                body.lines().next().unwrap_or("")
+            ));
+        }
+        Ok(code)
+    })();
+
+    let _ = fs::remove_dir_all(&tmp_dir);
+    hasil?;
+    Ok(ID_KREDENSIAL_GITHUB.to_string())
+}
+
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1699,5 +2062,53 @@ mod tests {
             !rekaman.iter().any(|baris| baris.starts_with("POST")),
             "{rekaman:?}"
         );
+    }
+
+    /// Job cabang memakai sumber GitHub (bukan git remote biasa) supaya Jenkins
+    /// tahu cabang mana yang punya PR; `strategyId` 2 = hanya cabang ber-PR.
+    #[test]
+    fn job_cabang_memakai_sumber_github_dan_hanya_cabang_ber_pr() {
+        let xml = render_multibranch_job_xml("https://github.com/MAliffadlan/cek-cek.git", "github-autore")
+            .expect("XML job cabang");
+        assert!(xml.contains("WorkflowMultiBranchProject"), "{xml}");
+        assert!(xml.contains("<repoOwner>MAliffadlan</repoOwner>"), "{xml}");
+        assert!(xml.contains("<repository>cek-cek</repository>"), "{xml}");
+        assert!(xml.contains("<strategyId>2</strategyId>"), "{xml}");
+        assert!(xml.contains("<credentialsId>github-autore</credentialsId>"), "{xml}");
+        assert!(xml.contains("<scriptPath>Jenkinsfile</scriptPath>"), "{xml}");
+        assert!(xml.contains("<spec>H/2 * * * *</spec>"), "{xml}");
+    }
+
+    /// Token di URL repo tidak boleh ikut tercetak ke konfigurasi Jenkins.
+    #[test]
+    fn job_cabang_membersihkan_kredensial_dari_url() {
+        let (owner, repo) = owner_dan_repo("https://x-access-token:rahasia@github.com/o/r.git")
+            .expect("owner/repo");
+        assert_eq!((owner.as_str(), repo.as_str()), ("o", "r"));
+    }
+
+    #[test]
+    fn job_cabang_menolak_repo_bukan_github() {
+        for url in ["https://gitlab.com/a/b.git", "https://github.com/owner", ""] {
+            assert!(
+                render_multibranch_job_xml(url, "github-autore").is_err(),
+                "{url} seharusnya ditolak"
+            );
+        }
+    }
+
+    #[test]
+    fn url_repo_diambil_dari_config_xml_job() {
+        let xml = r#"<flow-definition><definition><scm class="hudson.plugins.git.GitSCM"><userRemoteConfigs><hudson.plugins.git.UserRemoteConfig><url>https://github.com/x/y.git</url></hudson.plugins.git.UserRemoteConfig></userRemoteConfigs></scm></definition></flow-definition>"#;
+        assert_eq!(
+            ambil_url_repo_dari_xml(xml).as_deref(),
+            Some("https://github.com/x/y.git")
+        );
+        assert_eq!(ambil_url_repo_dari_xml("<flow-definition/>"), None);
+    }
+
+    #[test]
+    fn nama_job_cabang_tidak_menyentuh_job_utama() {
+        assert_eq!(nama_job_cabang("cek-cek"), "cek-cek-cabang");
     }
 }

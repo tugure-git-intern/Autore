@@ -1463,6 +1463,12 @@ enum Commands {
         #[command(subcommand)]
         aksi: port::Aksi,
     },
+
+    /// Jenkins: job build cabang (multibranch) untuk cabang yang punya PR
+    Jenkins {
+        #[command(subcommand)]
+        aksi: jenkins::Aksi,
+    },
 }
 
 #[derive(Subcommand)]
@@ -2312,6 +2318,8 @@ fn execute_command(
         Commands::Ledger { aksi } => ledger::jalankan(aksi),
 
         Commands::Port { aksi } => port::jalankan(aksi),
+
+        Commands::Jenkins { aksi } => jenkins::jalankan(aksi),
 
         Commands::Status { json } => {
             // Satu sumber: apa yang ditulis pipeline (serve) + registry + docker.

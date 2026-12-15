@@ -14,6 +14,14 @@ def call(Map config = [:]) {
         throw new IllegalArgumentException(
             'Deploy production tidak diizinkan dari pipeline build; pakai job <app>-promote setelah release disetujui admin.')
     }
+    // Job cabang (multibranch): build dari cabang BERHENTI sebelum push Nexus & deploy.
+    // Cabang belum direview, jadi ia tidak boleh menyentuh staging/production, tidak
+    // menulis status aplikasi (jangan sampai menimpa build main di dashboard), dan tidak
+    // mengirim notifikasi rilis. env.BRANCH_NAME hanya diisi job multibranch; job
+    // pipeline biasa (satu cabang tetap) tetap berjalan persis seperti sebelumnya.
+    def namaCabang = (env.BRANCH_NAME ?: '').trim()
+    def buildCabang = namaCabang && namaCabang != 'main'
+
     def dockerfileDir = config.dockerfileDir ?: '.'
     def sonarProjectKey = config.sonarProjectKey ?: (appName == 'autore-dummy' ? 'autore-cli' : appName)
     def sonarCreds = config.sonarCredentialsId ?: 'sonarqube-token'
@@ -38,6 +46,11 @@ def call(Map config = [:]) {
     // Best-effort: gangguan tulis dashboard tidak boleh menggagalkan pipeline keamanan.
     // Hanya preflight di stage 1 yang mem-fail-kan build (binary belum dipasang).
     def record = { Map m ->
+        if (buildCabang) {
+            // Tanpa tulisan ke dashboard-status.json: build cabang bukan rilis, dan
+            // status aplikasi dipakai gerbang versi + panel pipeline.
+            return 0
+        }
         def parts = ["AUTORE_WORKSPACE=${q(workspace)}", autoreBin, 'pipeline', 'record', '--status', m.status]
         if (appReported) { parts += ['--app', q(appReported)] }
         if (m.reset) { parts << '--reset' }
@@ -430,7 +443,9 @@ print(next((a.get("versi", "") for a in d.get("applications", []) if a.get("name
             }
 
             stage('9. Push to Nexus & Verify Remote Digest') {
-                when { expression { env.AUTORE_SCAFFOLD_ONLY != 'true' } }
+                // Build cabang berhenti di tahap 8: tidak ada image yang dipush, tidak ada
+                // staging/production yang disentuh, dan ledger rilis tetap bersih.
+                when { expression { env.AUTORE_SCAFFOLD_ONLY != 'true' && !buildCabang } }
                 steps {
                     script { env.FAILED_STAGE = '9. Push to Nexus & Verify Remote Digest' }
                     withCredentials([usernamePassword(credentialsId: nexusCreds, usernameVariable: 'NEXUS_USER', passwordVariable: 'NEXUS_PASS')]) {
@@ -470,7 +485,9 @@ print(next((a.get("versi", "") for a in d.get("applications", []) if a.get("name
             }
 
             stage('10. Deploy by Verified Digest') {
-                when { expression { env.AUTORE_SCAFFOLD_ONLY != 'true' } }
+                // Build cabang berhenti di tahap 8: tidak ada image yang dipush, tidak ada
+                // staging/production yang disentuh, dan ledger rilis tetap bersih.
+                when { expression { env.AUTORE_SCAFFOLD_ONLY != 'true' && !buildCabang } }
                 steps {
                     script { env.FAILED_STAGE = '10. Deploy by Verified Digest' }
                     sh '''
@@ -515,7 +532,9 @@ print(next((a.get("versi", "") for a in d.get("applications", []) if a.get("name
         post {
             always {
                 script {
-                    if (env.AUTORE_SCAFFOLD_ONLY == 'true') {
+                    if (buildCabang) {
+                        echo "POST-ALWAYS: build cabang '${namaCabang}' selesai (${currentBuild.currentResult}) — tanpa push Nexus, tanpa deploy, tanpa status aplikasi."
+                    } else if (env.AUTORE_SCAFFOLD_ONLY == 'true') {
                         // Aplikasi baru tanpa kode: jangan tandai gagal dan jangan lapor
                         // apa pun ke dashboard. Panel aplikasi tetap "Menunggu kode
                         // pertama" karena tidak ada rilis yang dibuat.

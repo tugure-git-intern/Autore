@@ -3,10 +3,10 @@
 import type { JenisNotifikasi, NotifikasiItem } from "@autore/contracts";
 import { Hammer, MousePointerClick, Rocket, Search, SearchX, Tag, type LucideIcon } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { useBahasa } from "@/components/bahasa-provider";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
-import { inisial, relativeTime } from "@/lib/format";
+import { hariLokal, inisial, relativeTime, tanggalPanjang } from "@/lib/format";
 import type { KunciTerjemah } from "@/lib/i18n";
 import {
   daftarAppNotifikasi,
@@ -116,12 +116,36 @@ export function DaftarNotifikasi({ items }: DaftarNotifikasiProps) {
         </div>
       ) : (
         <ul className="space-y-2">
-          {tersaring.map((item) => {
+          {tersaring.map((item, idx) => {
             const info = INFO_JENIS[item.jenis];
             const hasil = HASIL_TONE[item.hasil];
+            // Feed datang urut waktu, jadi pemisah hari cukup dipasang saat hari
+            // kejadian berbeda dari kejadian sebelumnya.
+            const hari = hariLokal(item.ts, Date.now());
+            const hariSebelumnya =
+              idx > 0 ? hariLokal(tersaring[idx - 1].ts, Date.now()) : null;
+            const labelHari =
+              hari === null || hariSebelumnya?.kunci === hari.kunci
+                ? null
+                : hari.selisihHari === 0
+                  ? t("notif.hariIni")
+                  : hari.selisihHari === 1
+                    ? t("notif.kemarin")
+                    : tanggalPanjang(item.ts, bahasa);
             return (
-              <li
-                key={item.id}
+              <Fragment key={item.id}>
+                {labelHari ? (
+                  <li
+                    data-testid="notif-pemisah-hari"
+                    className="flex items-center gap-3 pt-2 first:pt-0"
+                  >
+                    <span className="text-[11px] font-semibold uppercase tracking-wide text-gray-500 dark:text-[var(--color-muted)]">
+                      {labelHari}
+                    </span>
+                    <span aria-hidden="true" className="h-px flex-1 bg-gray-200 dark:bg-[var(--color-line)]" />
+                  </li>
+                ) : null}
+                <li
                 className="flex items-start gap-3 rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-[var(--color-line)] dark:bg-[var(--bg-canvas)]"
               >
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-gray-200 bg-gray-50 text-[#2E406B] dark:border-[var(--color-line)] dark:bg-[var(--bg-sidebar)] dark:text-[var(--color-ink)]">
@@ -170,7 +194,8 @@ export function DaftarNotifikasi({ items }: DaftarNotifikasiProps) {
                     </Link>
                   </div>
                 </div>
-              </li>
+                </li>
+              </Fragment>
             );
           })}
         </ul>

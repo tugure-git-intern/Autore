@@ -94,3 +94,33 @@ export function inisial(nama: string): string {
 export function dash(value: string | null | undefined): string {
   return value && value.trim() ? value : "—";
 }
+
+/**
+ * Kunci hari LOKAL (Y-M-D) + selisih hari dari `now`, untuk memisah feed per hari.
+ * Kunci dipakai pembanding antar kejadian; `selisihHari` memberi tahu pemanggil
+ * apakah labelnya "Hari ini"/"Kemarin" atau tanggal panjang.
+ */
+export function hariLokal(
+  iso: string,
+  now: number = Date.now(),
+): { kunci: string; selisihHari: number } | null {
+  const waktu = Date.parse(iso);
+  if (Number.isNaN(waktu)) return null;
+  const d = new Date(waktu);
+  const tengahMalam = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  return {
+    kunci: `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`,
+    selisihHari: Math.round((tengahMalam(new Date(now)) - tengahMalam(d)) / 86_400_000),
+  };
+}
+
+/** Tanggal panjang untuk pemisah hari yang lebih tua dari kemarin. */
+export function tanggalPanjang(iso: string, bahasa: Bahasa = BAHASA_BAWAAN): string {
+  const waktu = Date.parse(iso);
+  if (Number.isNaN(waktu)) return "—";
+  return new Intl.DateTimeFormat(bahasa === "en" ? "en-GB" : "id-ID", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+  }).format(new Date(waktu));
+}

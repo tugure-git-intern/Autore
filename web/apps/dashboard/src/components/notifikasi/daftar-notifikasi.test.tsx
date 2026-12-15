@@ -88,4 +88,33 @@ describe("DaftarNotifikasi", () => {
     render(<DaftarNotifikasi items={ITEMS} />);
     expect(screen.getByText(/Menampilkan 3 kejadian terbaru/)).toBeTruthy();
   });
+
+  it("memisah feed per hari", () => {
+    // Tengah hari aman: mundur 24 jam dari tengah hari selalu jatuh di hari
+    // kalender sebelumnya, sedangkan mundur 1 jam tidak akan menyeberang.
+    const siang = new Date();
+    siang.setHours(12, 0, 0, 0);
+    const hariLalu = (n: number) => new Date(siang.getTime() - n * 86_400_000).toISOString();
+
+    render(
+      <DaftarNotifikasi
+        items={[
+          item({ id: "a", ts: hariLalu(0) }),
+          item({ id: "b", ts: hariLalu(1) }),
+          item({ id: "c", ts: hariLalu(5) }),
+        ]}
+      />,
+    );
+
+    expect(screen.getAllByText("Hari ini").length).toBe(1);
+    expect(screen.getAllByText("Kemarin").length).toBe(1);
+    // Tiga hari -> tiga pemisah, urut, label lama pakai tanggal panjang.
+    const pemisah = screen.getAllByTestId("notif-pemisah-hari");
+    expect(pemisah.length).toBe(3);
+    expect(pemisah[0].textContent).toContain("Hari ini");
+    expect(pemisah[1].textContent).toContain("Kemarin");
+    expect(pemisah[2].textContent).not.toContain("Kemarin");
+    // Pemisah hari menambah baris, bukan menggantikan kejadian.
+    expect(screen.getAllByRole("link").length).toBe(3);
+  });
 });

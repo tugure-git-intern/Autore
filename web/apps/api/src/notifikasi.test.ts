@@ -53,7 +53,7 @@ const RELEASE = JSON.stringify({
 });
 
 const audit = async () => [
-  { ts: "2026-12-13T09:00:00Z", login: "maliffadlan", email: "", action: "scan", target: "cek-cek", exit: 0, lingkungan: "" },
+  { ts: "2026-12-13T09:00:00Z", login: "maliffadlan", email: "", action: "scan", target: "cek-cek", exit: 0, lingkungan: "", versi: "", penyetuju: "" },
 ];
 
 describe("getNotifikasi", () => {

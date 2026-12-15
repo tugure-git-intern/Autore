@@ -753,7 +753,7 @@ describe("GET /api/audit/log", () => {
   it("mengembalikan riwayat jejak audit dalam format JSON dan total", async () => {
     const { createApp } = await freshApp();
     const auditData = [
-      { ts: "2026-11-08T05:00:00.000Z", login: "MAliffadlan", email: "m@tugu.com", action: "deploy", target: "tes-web", exit: 0, lingkungan: "" },
+      { ts: "2026-11-08T05:00:00.000Z", login: "MAliffadlan", email: "m@tugu.com", action: "deploy", target: "tes-web", exit: 0, lingkungan: "", versi: "", penyetuju: "" },
     ];
     const app = createApp(
       async () => "{}",

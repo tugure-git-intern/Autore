@@ -14,6 +14,8 @@ function barisAudit(
     target: "cek-cek",
     exit: 0,
     lingkungan: "",
+    versi: "",
+    penyetuju: "",
     ...isi,
   };
 }

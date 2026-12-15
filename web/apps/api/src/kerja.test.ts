@@ -125,14 +125,14 @@ describe("getKerja", () => {
         return new Map([
           [
             "829d4e01fbd60268c45edccdb77a5ba5e40cb0f2",
-            [{ status: "diubah" as const, berkas: "VERSION" }],
+            [{ status: "diubah" as const, berkas: "VERSION", tambah: 1, hapus: 1 }],
           ],
         ]);
       },
     );
 
     expect(hasil.data.developers[0].pekerjaan[0].perubahan).toEqual([
-      { status: "diubah", berkas: "VERSION" },
+      { status: "diubah", berkas: "VERSION", tambah: 1, hapus: 1 },
     ]);
   });
 

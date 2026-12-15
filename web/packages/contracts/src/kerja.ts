@@ -27,6 +27,10 @@ type Baris = {
 export type PerubahanBerkas = {
   status: "ditambah" | "diubah" | "dihapus" | "dinamai";
   berkas: string;
+  /** Baris ditambah menurut git; `null` kalau git tak menghitungnya (berkas biner). */
+  tambah: number | null;
+  /** Baris dihapus menurut git; `null` kalau git tak menghitungnya (berkas biner). */
+  hapus: number | null;
 };
 
 /** Daftar perubahan per SHA commit; SHA yang tidak ada di peta berarti tidak terbaca. */
@@ -268,12 +272,19 @@ function isVersiAplikasi(value: unknown): value is VersiAplikasi {
   return hasKeys(value, ["app", "versi"]) && isString(value.app) && isString(value.versi);
 }
 
+/** Baris hitungan git: angka, atau `null` untuk berkas biner. */
+function isBaris(value: unknown): value is number | null {
+  return value === null || isCount(value);
+}
+
 function isPerubahanBerkas(value: unknown): value is PerubahanBerkas {
   return (
-    hasKeys(value, ["status", "berkas"]) &&
+    hasKeys(value, ["status", "berkas", "tambah", "hapus"]) &&
     isString(value.status) &&
     (STATUS_PERUBAHAN as readonly string[]).includes(value.status) &&
-    isString(value.berkas)
+    isString(value.berkas) &&
+    isBaris(value.tambah) &&
+    isBaris(value.hapus)
   );
 }
 

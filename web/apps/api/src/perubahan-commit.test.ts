@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { bacaPerubahan, type ExecGit, uraiPerubahan } from "./perubahan-commit";
+import { bacaPerubahan, type ExecGit, uraiAngkaBaris, uraiPerubahan } from "./perubahan-commit";
 
 const KELUARAN = [
   "\u0001aaa111",
@@ -18,7 +18,7 @@ const KELUARAN = [
  * untuk sha yang dikenalnya (`sah` null = semua dikenali), dan `log --no-walk`
  * hanya mengembalikan blok commit yang diminta, bukan seluruh keluaran.
  */
-function execPalsu(keluaran: string, sah: readonly string[] | null = null): ExecGit {
+function blokPer(keluaran: string): Map<string, string[]> {
   const blok = new Map<string, string[]>();
   for (const baris of keluaran.split("\n")) {
     if (baris.startsWith("\u0001")) {
@@ -28,6 +28,16 @@ function execPalsu(keluaran: string, sah: readonly string[] | null = null): Exec
     const terakhir = [...blok.values()].pop();
     if (terakhir && baris !== "") terakhir.push(baris);
   }
+  return blok;
+}
+
+function execPalsu(
+  keluaran: string,
+  sah: readonly string[] | null = null,
+  numstat = "",
+): ExecGit {
+  const blok = blokPer(keluaran);
+  const blokAngka = blokPer(numstat);
 
   return async (_cwd, args, masukan) => {
     if (args[0] === "cat-file") {
@@ -38,10 +48,12 @@ function execPalsu(keluaran: string, sah: readonly string[] | null = null): Exec
         .map((sha) => (sah === null || sah.includes(sha) ? `${sha} commit 12` : `${sha} missing`))
         .join("\n");
     }
+    const angka = args.includes("--numstat");
+    const sumber = angka ? blokAngka : blok;
     return args
       .slice(4)
-      .filter((sha) => blok.has(sha))
-      .map((sha) => [`\u0001${sha}`, ...(blok.get(sha) ?? [])].join("\n"))
+      .filter((sha) => sumber.has(sha))
+      .map((sha) => [`\u0001${sha}`, ...(sumber.get(sha) ?? [])].join("\n"))
       .join("\n");
   };
 }
@@ -50,18 +62,18 @@ describe("uraiPerubahan", () => {
   it("membaca status dan nama berkas, termasuk penggantian nama", () => {
     const peta = uraiPerubahan(KELUARAN);
     expect(peta.get("aaa111")).toEqual([
-      { status: "diubah", berkas: "VERSION" },
-      { status: "ditambah", berkas: "server.py" },
+      { status: "diubah", berkas: "VERSION", tambah: null, hapus: null },
+      { status: "ditambah", berkas: "server.py", tambah: null, hapus: null },
     ]);
     expect(peta.get("bbb222")).toEqual([
-      { status: "dinamai", berkas: "baru.py" },
-      { status: "dihapus", berkas: "hapus.py" },
+      { status: "dinamai", berkas: "baru.py", tambah: null, hapus: null },
+      { status: "dihapus", berkas: "hapus.py", tambah: null, hapus: null },
     ]);
   });
 
   it("mengabaikan baris yang bukan status berkas", () => {
     const peta = uraiPerubahan(["\u0001aaa111", "M\tVERSION", "sampah tanpa tab", "X\taneh"].join("\n"));
-    expect(peta.get("aaa111")).toEqual([{ status: "diubah", berkas: "VERSION" }]);
+    expect(peta.get("aaa111")).toEqual([{ status: "diubah", berkas: "VERSION", tambah: null, hapus: null }]);
   });
 
   it("commit tanpa perubahan tetap ada dengan daftar kosong", () => {
@@ -77,12 +89,12 @@ describe("bacaPerubahan", () => {
       () => "/ws",
     );
     expect(peta.get("aaa111")).toEqual([
-      { status: "diubah", berkas: "VERSION" },
-      { status: "ditambah", berkas: "server.py" },
+      { status: "diubah", berkas: "VERSION", tambah: null, hapus: null },
+      { status: "ditambah", berkas: "server.py", tambah: null, hapus: null },
     ]);
     expect(peta.get("bbb222")).toEqual([
-      { status: "dinamai", berkas: "baru.py" },
-      { status: "dihapus", berkas: "hapus.py" },
+      { status: "dinamai", berkas: "baru.py", tambah: null, hapus: null },
+      { status: "dihapus", berkas: "hapus.py", tambah: null, hapus: null },
     ]);
   });
 
@@ -125,5 +137,67 @@ describe("bacaPerubahan", () => {
     };
     await bacaPerubahan(new Map([["cek", ["aaa111"]]]), exec, () => "/ws");
     expect(panggilan).toEqual(["cat-file"]);
+  });
+});
+
+describe("uraiAngkaBaris", () => {
+  it("membaca jumlah baris ditambah/dihapus per berkas", () => {
+    const peta = uraiAngkaBaris(
+      ["\u0001aaa111", "1\t2\tVERSION", "38\t0\tDockerfile"].join("\n"),
+    );
+    expect([...(peta.get("aaa111") ?? [])]).toEqual([
+      ["VERSION", { tambah: 1, hapus: 2 }],
+      ["Dockerfile", { tambah: 38, hapus: 0 }],
+    ]);
+  });
+
+  it("berkas biner ditandai kosong, bukan nol baris", () => {
+    const peta = uraiAngkaBaris(["\u0001aaa111", "-\t-\tlogo.png"].join("\n"));
+    expect(peta.get("aaa111")?.get("logo.png")).toEqual({ tambah: null, hapus: null });
+  });
+
+  it("baris tanpa tab ketiga diabaikan", () => {
+    const peta = uraiAngkaBaris(["\u0001aaa111", "sampah"].join("\n"));
+    expect(peta.get("aaa111")?.size).toBe(0);
+  });
+});
+
+describe("bacaPerubahan dengan angka baris", () => {
+  const NUMSTAT = [
+    "\u0001aaa111",
+    "1\t1\tVERSION",
+    "-\t-\tlogo.png",
+    "12\t0\tserver.py",
+    "\u0001bbb222",
+    "0\t7\thapus.py",
+  ].join("\n");
+
+  it("menempelkan angka baris ke berkas yang cocok", async () => {
+    const peta = await bacaPerubahan(
+      new Map([["cek", ["aaa111", "bbb222"]]]),
+      execPalsu(KELUARAN, null, NUMSTAT),
+      () => "/ws",
+    );
+    expect(peta.get("aaa111")).toEqual([
+      { status: "diubah", berkas: "VERSION", tambah: 1, hapus: 1 },
+      { status: "ditambah", berkas: "server.py", tambah: 12, hapus: 0 },
+    ]);
+    expect(peta.get("bbb222")).toEqual([
+      { status: "dinamai", berkas: "baru.py", tambah: null, hapus: null },
+      { status: "dihapus", berkas: "hapus.py", tambah: 0, hapus: 7 },
+    ]);
+  });
+
+  it("numstat gagal tidak menghapus daftar berkasnya", async () => {
+    const exec: ExecGit = async (cwd, args, masukan) => {
+      if (args[0] === "cat-file") return (masukan ?? "").trim().split("\n").map((s) => `${s} commit 1`).join("\n");
+      if (args.includes("--numstat")) throw new Error("numstat tak didukung");
+      return execPalsu(KELUARAN)(cwd, args, masukan);
+    };
+    const peta = await bacaPerubahan(new Map([["cek", ["aaa111"]]]), exec, () => "/ws");
+    expect(peta.get("aaa111")).toEqual([
+      { status: "diubah", berkas: "VERSION", tambah: null, hapus: null },
+      { status: "ditambah", berkas: "server.py", tambah: null, hapus: null },
+    ]);
   });
 });

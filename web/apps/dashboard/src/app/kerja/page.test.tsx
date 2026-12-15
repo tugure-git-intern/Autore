@@ -256,8 +256,8 @@ describe("KerjaPage", () => {
         [
           "aaa",
           [
-            { status: "diubah" as const, berkas: "VERSION" },
-            { status: "ditambah" as const, berkas: "server.py" },
+            { status: "diubah" as const, berkas: "VERSION", tambah: 1, hapus: 1 },
+            { status: "ditambah" as const, berkas: "server.py", tambah: 12, hapus: 0 },
           ],
         ],
       ]),
@@ -277,6 +277,11 @@ describe("KerjaPage", () => {
     fireEvent.click(screen.getByRole("button", { name: /Lihat perubahan/ }));
     expect(screen.getByText("VERSION")).toBeTruthy();
     expect(screen.getByText("server.py")).toBeTruthy();
+
+    // Angka baris tiap berkas + totalnya sekali di baris pekerjaan.
+    expect(screen.getByText("+12")).toBeTruthy();
+    expect(screen.getByText("−1")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /\+13 −1/ })).toBeTruthy();
   });
 
   it("pekerjaan tanpa rincian memberi keterangan, bukan tombol", async () => {
@@ -298,6 +303,8 @@ describe("KerjaPage", () => {
     const berkas = Array.from({ length: 7 }, (_, i) => ({
       status: "diubah" as const,
       berkas: `berkas${i}.py`,
+      tambah: 1,
+      hapus: 0,
     }));
     const kerja = susunKerja(
       [run({ app: "cek", number: 116, commit_sha: "aaa", commit_subject: "fix: bersih-bersih" })],
@@ -315,6 +322,8 @@ describe("KerjaPage", () => {
     expect(screen.getByText("berkas4.py")).toBeTruthy();
     expect(screen.queryByText("berkas5.py")).toBeNull();
     expect(screen.getByText("+2 berkas lain")).toBeTruthy();
+    // Lima berkas yang tampil masing-masing membawa angkanya sendiri.
+    expect(screen.getAllByText("−0")).toHaveLength(5);
 
     fireEvent.click(screen.getByText("+2 berkas lain"));
     expect(screen.getByText("berkas6.py")).toBeTruthy();

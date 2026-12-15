@@ -112,11 +112,11 @@ describe("susunKerja", () => {
       "2026-12-15T00:00:00.000Z",
       [],
       "ok",
-      new Map([["aaa", [{ status: "diubah" as const, berkas: "VERSION" }]]]),
+      new Map([["aaa", [{ status: "diubah" as const, berkas: "VERSION", tambah: 1, hapus: 1 }]]]),
     );
 
     expect(hasil.developers[0].pekerjaan[0].perubahan).toEqual([
-      { status: "diubah", berkas: "VERSION" },
+      { status: "diubah", berkas: "VERSION", tambah: 1, hapus: 1 },
     ]);
   });
 
@@ -126,7 +126,7 @@ describe("susunKerja", () => {
       "2026-12-15T00:00:00.000Z",
       [],
       "ok",
-      new Map([["lain", [{ status: "diubah" as const, berkas: "VERSION" }]]]),
+      new Map([["lain", [{ status: "diubah" as const, berkas: "VERSION", tambah: 1, hapus: 1 }]]]),
     );
 
     expect(hasil.developers[0].pekerjaan[0].perubahan).toEqual([]);
@@ -204,7 +204,7 @@ describe("susunKerja", () => {
       "2026-12-15T00:00:00.000Z",
       [],
       "ok",
-      new Map([["aaa", [{ status: "diubah" as const, berkas: "VERSION" }]]]),
+      new Map([["aaa", [{ status: "diubah" as const, berkas: "VERSION", tambah: 1, hapus: 1 }]]]),
     );
     const rusak = {
       ...sah,
@@ -214,7 +214,7 @@ describe("susunKerja", () => {
           pekerjaan: [
             {
               ...sah.developers[0].pekerjaan[0],
-              perubahan: [{ status: "diubah_diam_diam", berkas: "VERSION" }],
+              perubahan: [{ status: "diubah_diam_diam", berkas: "VERSION", tambah: 1, hapus: 1 }],
             },
           ],
         },

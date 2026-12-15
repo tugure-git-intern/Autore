@@ -45,9 +45,19 @@ const STATUS_GIT: Record<string, PerubahanBerkas["status"]> = {
   C: "dinamai",
 };
 
+/** Jumlah baris satu berkas; `null` kalau git menulis `-` (berkas biner). */
+export type AngkaBaris = { tambah: number | null; hapus: number | null };
+
+/** Git menulis `-` untuk berkas biner; itu bukan nol baris, jadi dibiarkan kosong. */
+function angkaAtauNull(teks: string): number | null {
+  return /^\d+$/.test(teks) ? Number(teks) : null;
+}
+
 /**
  * `git log --name-status` menulis `A\tberkas`, `M\tberkas`, atau
  * `R100\tlama\tbaru`; untuk penggantian nama yang dipakai nama barunya.
+ * Angka barisnya belum ada di sini — itu tugas `uraiAngkaBaris` dari `--numstat`,
+ * karena git tidak mau menulis kedua bagian itu dalam satu panggilan.
  */
 export function uraiPerubahan(keluaran: string): Map<string, PerubahanBerkas[]> {
   const peta = new Map<string, PerubahanBerkas[]>();
@@ -64,7 +74,26 @@ export function uraiPerubahan(keluaran: string): Map<string, PerubahanBerkas[]> 
     if (bagian.length < 2) continue;
     const status = STATUS_GIT[bagian[0].slice(0, 1)];
     if (!status) continue;
-    sekarang.push({ status, berkas: bagian[bagian.length - 1] });
+    sekarang.push({ status, berkas: bagian[bagian.length - 1], tambah: null, hapus: null });
+  }
+  return peta;
+}
+
+/** Angka baris per SHA per berkas, dari `git log --numstat`: `<tambah>\t<hapus>\t<berkas>`. */
+export function uraiAngkaBaris(keluaran: string): Map<string, Map<string, AngkaBaris>> {
+  const peta = new Map<string, Map<string, AngkaBaris>>();
+  let sekarang: Map<string, AngkaBaris> | undefined;
+
+  for (const baris of keluaran.split("\n")) {
+    if (baris.startsWith("\u0001")) {
+      sekarang = new Map();
+      peta.set(baris.slice(1).trim(), sekarang);
+      continue;
+    }
+    if (!sekarang) continue;
+    const [tambah, hapus, ...berkas] = baris.split("\t");
+    if (berkas.length === 0) continue;
+    sekarang.set(berkas.join("\t"), { tambah: angkaAtauNull(tambah), hapus: angkaAtauNull(hapus) });
   }
   return peta;
 }
@@ -111,7 +140,27 @@ export async function bacaPerubahan(
         "--format=%x01%H",
         ...ada,
       ]);
-      for (const [sha, perubahan] of uraiPerubahan(keluaran)) peta.set(sha, perubahan);
+      // Angka baris itu pelengkap: kalau panggilan numstat-nya gagal (git tua, repo
+      // rusak), daftar berkasnya jangan ikut hilang — biarkan angkanya kosong.
+      let angka = new Map<string, Map<string, AngkaBaris>>();
+      try {
+        angka = uraiAngkaBaris(
+          await git(dir, ["log", "--no-walk", "--numstat", "--format=%x01%H", ...ada]),
+        );
+      } catch {
+        // sengaja ditelan; lihat catatan di atas.
+      }
+      for (const [sha, perubahan] of uraiPerubahan(keluaran)) {
+        const perBerkas = angka.get(sha);
+        peta.set(
+          sha,
+          perubahan.map((item) => ({
+            ...item,
+            tambah: perBerkas?.get(item.berkas)?.tambah ?? null,
+            hapus: perBerkas?.get(item.berkas)?.hapus ?? null,
+          })),
+        );
+      }
     });
 
   await Promise.allSettled(tugas);

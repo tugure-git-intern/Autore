@@ -33,6 +33,22 @@ const SEL_KEPALA = "py-1.5 pr-3 font-medium";
 /** Berapa berkas yang tampil sebelum daftarnya dipendekkan jadi "+n berkas lain". */
 const BATAS_BERKAS = 5;
 
+/**
+ * Jumlah baris ditambah/dihapus satu pekerjaan. `null` kalau git tidak menghitung
+ * satu berkas pun (mis. cuma ada berkas biner) — lebih baik tidak menampilkan
+ * angka daripada menulis "+0 −0" yang terlihat seperti informasi.
+ */
+function totalBaris(perubahan: readonly PerubahanBerkas[]): { tambah: number; hapus: number } | null {
+  if (!perubahan.some((item) => item.tambah !== null || item.hapus !== null)) return null;
+  return perubahan.reduce(
+    (jumlah, item) => ({
+      tambah: jumlah.tambah + (item.tambah ?? 0),
+      hapus: jumlah.hapus + (item.hapus ?? 0),
+    }),
+    { tambah: 0, hapus: 0 },
+  );
+}
+
 /** Nama jenis perubahan yang tampil di rincian; tabel, bukan rangkaian if. */
 const LABEL_STATUS: Record<PerubahanBerkas["status"], KunciTerjemah> = {
   ditambah: "kerja.statusDitambah",
@@ -120,11 +136,18 @@ function DaftarPerubahan({ pekerjaan, id }: { pekerjaan: PekerjaanCommit; id: st
   return (
     <ul id={id} className="space-y-0.5 py-2 font-mono text-[11px]">
       {tampil.map((item) => (
-        <li key={`${item.status}:${item.berkas}`} className="flex gap-2">
+        <li key={`${item.status}:${item.berkas}`} className="flex items-baseline gap-2">
           <span className="w-20 shrink-0 text-gray-500 dark:text-[var(--color-muted)]">
             {t(LABEL_STATUS[item.status])}
           </span>
-          <span className="min-w-0 break-all">{item.berkas}</span>
+          <span className="min-w-0 flex-1 break-all">{item.berkas}</span>
+          {item.tambah !== null || item.hapus !== null ? (
+            // Rata kanan + angka tabular: kolomnya sejajar, jadi enak dibandingkan.
+            <span className="shrink-0 tabular-nums">
+              <span className="text-emerald-600 dark:text-emerald-400">+{item.tambah ?? 0}</span>{" "}
+              <span className="text-rose-600 dark:text-rose-400">−{item.hapus ?? 0}</span>
+            </span>
+          ) : null}
         </li>
       ))}
       {sisa > 0 ? (
@@ -175,6 +198,7 @@ function DaftarPekerjaan({ pekerjaan }: { pekerjaan: readonly PekerjaanCommit[] 
           {pekerjaan.map((item) => {
             const idRincian = `rincian-${item.kunci.replace(/[^a-zA-Z0-9]/g, "-")}`;
             const dibuka = terbuka.includes(item.kunci);
+            const total = totalBaris(item.perubahan);
             return (
               <Fragment key={item.kunci}>
                 <tr className={BARIS}>
@@ -216,6 +240,7 @@ function DaftarPekerjaan({ pekerjaan }: { pekerjaan: readonly PekerjaanCommit[] 
                         {dibuka ? t("kerja.sembunyikanPerubahan") : t("kerja.lihatPerubahan")}
                         {" · "}
                         {t("kerja.jumlahBerkas").replace("{n}", String(item.perubahan.length))}
+                        {total ? ` · +${total.tambah} −${total.hapus}` : ""}
                       </button>
                     ) : (
                       <span className="ml-2 text-[11px] text-gray-400 dark:text-[var(--color-muted)]">
@@ -235,7 +260,7 @@ function DaftarPekerjaan({ pekerjaan }: { pekerjaan: readonly PekerjaanCommit[] 
                     <td colSpan={2} className="pb-2">
                       {/* Garis di kiri bikin rincian terbaca sebagai isi baris di atasnya,
                           bukan baris tabel baru. */}
-                      <div className="ml-1 border-l-2 border-gray-200 pl-3 dark:border-[var(--border)]">
+                      <div className="ml-1 max-w-md border-l-2 border-gray-200 pl-3 dark:border-[var(--border)]">
                         <DaftarPerubahan pekerjaan={item} id={idRincian} />
                       </div>
                     </td>

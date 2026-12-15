@@ -1,4 +1,5 @@
 mod active;
+mod cabang;
 mod admin;
 mod connect;
 mod console;
@@ -1469,6 +1470,12 @@ enum Commands {
         #[command(subcommand)]
         aksi: jenkins::Aksi,
     },
+
+    /// Build cabang (PR): daftar cabang yang dibangun, terpisah dari jalur rilis
+    Cabang {
+        #[command(subcommand)]
+        aksi: cabang::Aksi,
+    },
 }
 
 #[derive(Subcommand)]
@@ -2320,6 +2327,8 @@ fn execute_command(
         Commands::Port { aksi } => port::jalankan(aksi),
 
         Commands::Jenkins { aksi } => jenkins::jalankan(aksi),
+
+        Commands::Cabang { aksi } => cabang::jalankan(aksi),
 
         Commands::Status { json } => {
             // Satu sumber: apa yang ditulis pipeline (serve) + registry + docker.

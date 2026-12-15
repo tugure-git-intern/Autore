@@ -1,17 +1,19 @@
 "use client";
 
-import type { ReactNode } from "react";
-import { ArrowLeft, Boxes, ExternalLink } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { ArrowLeft, Boxes, ChevronRight, ExternalLink } from "lucide-react";
 import { ActionButton } from "@/components/actions/action-button";
 import { useBahasa } from "@/components/bahasa-provider";
 import { ReleasePanel } from "@/components/release-panel";
 import { StatusBadge, type AppStatus } from "@/components/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
+import { Laci } from "@/components/ui/laci";
 import { type ActivePipeline, type ApplicationRecord, type DashboardStatus, type RunRecord } from "@/lib/contracts";
 import { dash } from "@/lib/format";
 import { formatDuration, relativeTime, shortSha } from "@/lib/format";
 import { cocokPipeline } from "@/lib/pilih-app";
+import { RincianCommit } from "./rincian-commit";
 import { WorkspacePipeline } from "./workspace-pipeline";
 
 const MAKS_RUN = 5;
@@ -53,6 +55,8 @@ export function AppDetail({
   onSelesai?: () => void;
 }) {
   const { bahasa, t, tf } = useBahasa();
+  // Build yang lacinya sedang dibuka; `null` = tertutup.
+  const [rincian, setRincian] = useState<RunRecord | null>(null);
   const riwayat = runs.filter((run) => run.app === app.id).slice(0, MAKS_RUN);
   const sedangAktif = aktif.filter((baris) => baris.app === app.id);
   const cocok = cocokPipeline(pipeline, app, applications);
@@ -170,12 +174,14 @@ export function AppDetail({
               <li
                 key={`${run.app}#${run.number}`}
                 data-testid="detail-run-row"
-                className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm"
+                onClick={() => setRincian(run)}
+                className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm hover:bg-gray-50 dark:hover:bg-[var(--bg-canvas)]"
               >
                 <a
                   href={run.url}
                   target="_blank"
                   rel="noreferrer"
+                  onClick={(e) => e.stopPropagation()}
                   className="font-medium text-blue-600 hover:underline dark:text-blue-300"
                 >
                   #{run.number}
@@ -194,6 +200,16 @@ export function AppDetail({
                 <span className="text-gray-500 dark:text-[var(--color-muted)]">
                   {relativeTime(run.started_at, Date.now(), bahasa)}
                 </span>
+                {/* Klik baris juga membuka laci; tombol ini jalan masuk untuk
+                    keyboard, karena `li` bukan elemen yang bisa difokus. */}
+                <button
+                  type="button"
+                  onClick={() => setRincian(run)}
+                  className="ml-auto inline-flex items-center gap-1 rounded-md border border-gray-200 px-2 py-1 text-xs text-gray-600 hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-[var(--color-line)] dark:text-[var(--color-ink)] dark:hover:bg-[var(--bg-sidebar)]"
+                >
+                  {t("laci.buka")}
+                  <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
               </li>
             ))}
           </ul>
@@ -262,6 +278,15 @@ export function AppDetail({
           ) : null}
         </Card>
       ) : null}
+
+      <Laci
+        buka={rincian !== null}
+        judul={t("laci.judul")}
+        labelTutup={t("laci.tutup")}
+        onTutup={() => setRincian(null)}
+      >
+        {rincian ? <RincianCommit run={rincian} /> : null}
+      </Laci>
     </div>
   );
 }

@@ -70,7 +70,7 @@ describe("useBelumDibaca", () => {
     vi.spyOn(klien, "fetchNotifikasi").mockResolvedValue(payload(feed));
 
     function Berpindah() {
-      const [kunci, setKunci] = useState("/kerja");
+      const [kunci, setKunci] = useState("/pipeline");
       const belum = useBelumDibaca(60_000, kunci);
       return (
         <>

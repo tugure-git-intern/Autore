@@ -1,7 +1,9 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
+import type { KerjaPayload } from "@/lib/contracts";
 import type { ActivePipeline, ApplicationRecord, DashboardStatus, RunRecord } from "@/lib/contracts";
 import { BahasaProvider } from "@/components/bahasa-provider";
+import * as klien from "@/lib/kerja-client";
 import { AppDetail } from "./app-detail";
 
 const app: ApplicationRecord = {
@@ -257,4 +259,54 @@ test("build tanpa catatan rilis tidak mengarang versi maupun subjek", () => {
   // Strip, bukan "tanpa versi" — halaman ini tidak tahu versinya, bukan tahu kosong.
   expect(screen.getAllByText("—").length).toBeGreaterThan(0);
   expect(screen.queryByText(/chore:/)).toBeNull();
+});
+
+const KERJA: KerjaPayload = {
+  generated_at: "2026-11-03T11:00:00Z",
+  pull_requests: [],
+  pull_request_status: "ok",
+  rentang: { dari: "2026-11-03T10:00:00Z", sampai: "2026-11-03T10:00:00Z" },
+  developers: [
+    {
+      penulis: "MAliffadlan <maliffadlan@users.noreply.github.com>",
+      jumlah_build: 1,
+      jumlah_aplikasi: 1,
+      jumlah_gagal: 0,
+      versi: [{ app: "portal-klaim", versi: "1.2.3" }],
+      pekerjaan: [
+        {
+          kunci: "portal-klaim:aaaaaaa1",
+          sha: "aaaaaaa1",
+          app: "portal-klaim",
+          judul: "fix: perbaiki klaim",
+          versi: "1.2.3",
+          ts: "2026-11-03T10:00:00Z",
+          nomor: 12,
+          tautan: "https://jenkins.local:8080/job/portal-klaim/12/",
+          status: "passed",
+          jumlah_build: 1,
+          jumlah_gagal: 0,
+          perubahan: [{ status: "diubah", berkas: "app.py", tambah: 3, hapus: 1 }],
+        },
+      ],
+    },
+  ],
+  tanpa_penulis: 0,
+  total_build: 1,
+};
+
+test("klik baris riwayat membuka laci rincian perubahan, dan bisa ditutup", async () => {
+  vi.spyOn(klien, "fetchKerja").mockResolvedValue({ jenis: "ada", kerja: KERJA });
+  gambar({ runs: [run({ commit_subject: "fix: perbaiki klaim" })] });
+
+  fireEvent.click(screen.getByTestId("detail-run-row"));
+
+  const laci = await screen.findByRole("dialog", { name: "Rincian perubahan" });
+  expect(within(laci).getByText("fix: perbaiki klaim")).toBeVisible();
+  await waitFor(() => expect(within(laci).getByText("app.py")).toBeVisible());
+
+  fireEvent.click(within(laci).getByRole("button", { name: "Tutup" }));
+  // Laci tertutup tetap ada di DOM (supaya animasinya jalan) tapi disembunyikan
+  // dari pembaca layar, jadi queryByRole tidak lagi menemukannya.
+  expect(screen.queryByRole("dialog", { name: "Rincian perubahan" })).toBeNull();
 });

@@ -90,7 +90,6 @@ test.describe("Autore dashboard visual contract @1280x720", () => {
       "/",
       "/applications",
       "/pipeline",
-      "/kerja",
       "/notifikasi",
       "/security",
       "/audit",

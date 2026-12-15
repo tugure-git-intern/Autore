@@ -35,6 +35,61 @@ const deploy = (environment: "staging" | "production", actor?: string) => ({
 const STAGING = deploy("staging");
 const keluaran = (events: unknown[]): string => JSON.stringify({ version: 1, events });
 
+describe("getBuktiRilis: perjalanan versi", () => {
+  const PRODUKSI = deploy("production");
+  const APPROVE = {
+    id: "cek-cek-76-approved",
+    ts: "2026-12-13T10:25:00Z",
+    kind: "approved",
+    app: "cek-cek",
+    environment: "staging",
+    request_id: "web-ryusicode",
+    commit: COMMIT,
+    build_number: 76,
+    actor: "ryusicode",
+  };
+
+  it("merangkai staging, persetujuan, dan production dari satu versi", async () => {
+    const hasil = await getBuktiRilis(
+      "cek-cek",
+      ID_RILIS,
+      "tugure-git-intern",
+      async () => keluaran([STAGING, APPROVE, PRODUKSI]),
+      async () => [],
+      // Production wajib terkonfigurasi, kalau tidak fold menolak deploy production.
+      () => ({
+        productionTarget: "127.0.0.1:8154",
+        productionDeployPort: 8154,
+        productionContainerPort: 3000,
+      }),
+    );
+
+    expect(hasil?.perjalanan?.langkah.map((l) => `${l.lingkungan}:${l.kind}`)).toEqual([
+      "staging:deploy_result",
+      "staging:approved",
+      "production:deploy_result",
+    ]);
+  });
+
+  it("tetap satu panggilan CLI walau perjalanan butuh event build lain", async () => {
+    let panggilan = 0;
+    const hasil = await getBuktiRilis(
+      "cek-cek",
+      ID_RILIS,
+      "tugure-git-intern",
+      async () => {
+        panggilan += 1;
+        return keluaran([STAGING, PRODUKSI]);
+      },
+      async () => [],
+      () => ({ productionTarget: null, productionDeployPort: null, productionContainerPort: null }),
+    );
+
+    expect(panggilan).toBe(1);
+    expect(hasil?.perjalanan?.langkah).toHaveLength(2);
+  });
+});
+
 describe("getBuktiRilis", () => {
   it("mengembalikan null saat rilis itu tidak ada di ledger", async () => {
     const hasil = await getBuktiRilis(

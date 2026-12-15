@@ -1,0 +1,192 @@
+import { describe, expect, it } from "vitest";
+
+import { PELAKU_TIDAK_TERCATAT } from "./pelaku-audit";
+import { isPerjalananRilis, susunPerjalananRilis } from "./perjalanan-rilis";
+import type { ReleaseEvent } from "./release-events";
+
+const COMMIT = "829d4e01fbd60268c45edccdb77a5ba5e40cb0f2";
+const DIGEST = `sha256:${"a".repeat(64)}`;
+
+const event = (
+  ubah: Partial<ReleaseEvent> & Pick<ReleaseEvent, "id" | "ts" | "kind">,
+): ReleaseEvent => ({
+  app: "cek-cek",
+  environment: "staging",
+  request_id: "web-ryusicode",
+  commit: COMMIT,
+  build_number: 2,
+  ...ubah,
+});
+
+// Bentuk nyata dari ledger Des: staging sehat, lalu approve (tanpa `versi`,
+// karena ditulis sebelum gerbang versi ada), lalu promosi production.
+const STAGING = event({
+  id: "cek-cek-2-deploy-staging",
+  ts: "2026-12-07T03:30:00Z",
+  kind: "deploy_result",
+  versi: "1.0.1",
+  outcome: "success",
+  digest: DIGEST,
+  deployment_id: "cek-cek-2",
+});
+
+const APPROVE = event({
+  id: "cek-cek-2-approved",
+  ts: "2026-12-07T03:39:41Z",
+  kind: "approved",
+  actor: "ryusicode",
+});
+
+const PRODUKSI = event({
+  id: "cek-cek-2-deploy-production",
+  ts: "2026-12-09T16:11:53Z",
+  kind: "deploy_result",
+  environment: "production",
+  versi: "1.0.1",
+  outcome: "success",
+  digest: DIGEST,
+  deployment_id: "cek-cek-2",
+});
+
+describe("susunPerjalananRilis", () => {
+  it("merangkai staging, persetujuan, lalu production sesuai waktu", () => {
+    const hasil = susunPerjalananRilis({
+      app: "cek-cek",
+      kunci: { versi: "1.0.1", commit: COMMIT },
+      events: [PRODUKSI, APPROVE, STAGING],
+      audit: [],
+    });
+
+    expect(hasil).not.toBeNull();
+    expect(hasil!.langkah.map((l) => `${l.lingkungan}:${l.kind}`)).toEqual([
+      "staging:deploy_result",
+      "staging:approved",
+      "production:deploy_result",
+    ]);
+    expect(hasil!.langkah[1]!.pelaku).toBe("ryusicode");
+  });
+
+  it("versi yang baru di staging tidak punya langkah production", () => {
+    const hasil = susunPerjalananRilis({
+      app: "cek-cek",
+      kunci: { versi: "1.0.1", commit: COMMIT },
+      events: [STAGING],
+      audit: [],
+    });
+
+    expect(hasil!.langkah.map((l) => l.lingkungan)).toEqual(["staging"]);
+  });
+
+  it("build yang sama dilaporkan dua kali jadi satu langkah", () => {
+    const ulang = { ...STAGING, ts: "2026-12-07T03:31:00Z" };
+    const hasil = susunPerjalananRilis({
+      app: "cek-cek",
+      kunci: { versi: "1.0.1", commit: COMMIT },
+      events: [STAGING, ulang],
+      audit: [],
+    });
+
+    expect(hasil!.langkah).toHaveLength(1);
+    expect(hasil!.langkah_total).toBe(1);
+  });
+
+  it("rilis tanpa versi dikelompokkan per commit, bukan mencampur commit lain", () => {
+    const lain = { ...STAGING, commit: "f".repeat(40), versi: undefined };
+    const hasil = susunPerjalananRilis({
+      app: "cek-cek",
+      kunci: { versi: "", commit: COMMIT },
+      events: [{ ...STAGING, versi: undefined }, lain],
+      audit: [],
+    });
+
+    expect(hasil!.langkah).toHaveLength(1);
+    expect(hasil!.commit).toBe(COMMIT);
+  });
+
+  it("pelaku diambil dari catatan audit saat ledger tidak merekam actor", () => {
+    const tanpaActor = { ...APPROVE, actor: undefined };
+    const hasil = susunPerjalananRilis({
+      app: "cek-cek",
+      kunci: { versi: "1.0.1", commit: COMMIT },
+      events: [tanpaActor],
+      audit: [
+        {
+          ts: "2026-12-07T03:39:41.239Z",
+          login: "ryusicode",
+          action: "approve",
+          target: "cek-cek",
+          lingkungan: "staging",
+        },
+      ],
+    });
+
+    expect(hasil!.langkah[0]!.pelaku).toBe("ryusicode");
+  });
+
+  it("pelaku yang benar-benar tidak ada ditulis apa adanya, tidak ditebak", () => {
+    const hasil = susunPerjalananRilis({
+      app: "cek-cek",
+      kunci: { versi: "1.0.1", commit: COMMIT },
+      events: [{ ...APPROVE, actor: undefined }],
+      audit: [],
+    });
+
+    expect(hasil!.langkah[0]!.pelaku).toBe(PELAKU_TIDAK_TERCATAT);
+  });
+
+  it("aplikasi lain tidak ikut terbawa", () => {
+    const hasil = susunPerjalananRilis({
+      app: "cek-cek",
+      kunci: { versi: "1.0.1", commit: COMMIT },
+      events: [STAGING, { ...PRODUKSI, app: "aplikasi-lain" }],
+      audit: [],
+    });
+
+    expect(hasil!.langkah.map((l) => l.lingkungan)).toEqual(["staging"]);
+  });
+
+  it("rollback tampil sebagai langkah sendiri, langkah sebelumnya tetap ada", () => {
+    const rollback = event({
+      id: "cek-cek-2-rollback",
+      ts: "2026-12-09T17:00:00Z",
+      kind: "deploy_result",
+      environment: "production",
+      versi: "1.0.1",
+      outcome: "rolled_back",
+      error: "kembali ke versi sebelumnya",
+    });
+    const hasil = susunPerjalananRilis({
+      app: "cek-cek",
+      kunci: { versi: "1.0.1", commit: COMMIT },
+      events: [STAGING, PRODUKSI, rollback],
+      audit: [],
+    });
+
+    expect(hasil!.langkah.map((l) => l.outcome)).toEqual(["success", "success", "rolled_back"]);
+    expect(hasil!.langkah[2]!.catatan).toBe("kembali ke versi sebelumnya");
+  });
+
+  it("tanpa versi maupun commit tidak mengarang perjalanan", () => {
+    const hasil = susunPerjalananRilis({
+      app: "cek-cek",
+      kunci: { versi: "", commit: "" },
+      events: [STAGING],
+      audit: [],
+    });
+
+    expect(hasil).toBeNull();
+  });
+
+  it("validator menerima hasil sendiri dan menolak bentuk asing", () => {
+    const hasil = susunPerjalananRilis({
+      app: "cek-cek",
+      kunci: { versi: "1.0.1", commit: COMMIT },
+      events: [STAGING],
+      audit: [],
+    });
+
+    expect(isPerjalananRilis(hasil)).toBe(true);
+    expect(isPerjalananRilis({ app: "cek-cek", versi: "1.0.1" })).toBe(false);
+    expect(isPerjalananRilis(null)).toBe(false);
+  });
+});

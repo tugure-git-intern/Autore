@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 
 import { useBahasa } from "@/components/bahasa-provider";
+import type { KunciTerjemah } from "@/lib/i18n";
 import { PageTabHeader } from "@/components/ui/page-tab-header";
 import type { BuktiRilis } from "@autore/contracts";
 import { fetchBuktiRilis, type HasilBukti } from "@/lib/bukti-rilis-client";
@@ -15,6 +16,22 @@ import { fetchBuktiRilis, type HasilBukti } from "@/lib/bukti-rilis-client";
  * tidak menulis baris audit, dan tidak punya cache — tiap kunjungan membaca
  * ledger terbaru supaya angka "dicetak pada" tidak menyesatkan.
  */
+
+/** `kind` langkah perjalanan -> kunci kamus; deploy punya hasil sendiri di bawah. */
+const LABEL_LANGKAH: Partial<Record<string, KunciTerjemah>> = {
+  deploy_result: "bukti.aksiDeploy",
+  approved: "bukti.aksiApprove",
+  rejected: "bukti.aksiReject",
+  build_failed: "bukti.aksiBuildGagal",
+};
+
+/** `outcome` dari ledger -> kalimat; nilai asing ditulis apa adanya. */
+const LABEL_HASIL: Partial<Record<string, KunciTerjemah>> = {
+  success: "bukti.hasilSukses",
+  rolled_back: "bukti.hasilRollback",
+  failed_no_active: "bukti.hasilGagalTidakAdaAktif",
+  rollback_failed: "bukti.hasilRollbackGagal",
+};
 
 const LABEL_AKSI = {
   approve: "bukti.aksiApprove",
@@ -72,6 +89,60 @@ function Dokumen({ bukti }: { bukti: BuktiRilis }) {
         <Baris label={t("bukti.dibuatOleh")} nilai={bukti.dibuat_oleh} />
         <Baris label={t("bukti.dibuatPada")} nilai={waktuJakarta(bukti.dibuat_pada)} />
       </dl>
+
+      {bukti.perjalanan === null ? null : (
+        <section className="mt-6">
+          <h3 className="mb-2 text-sm font-semibold">
+            {t("bukti.perjalanan")}{" "}
+            <span className="font-normal text-gray-500">
+              ({bukti.perjalanan.versi || bukti.perjalanan.commit.slice(0, 7) || "—"})
+            </span>
+          </h3>
+          {bukti.perjalanan.langkah.length === 0 ? (
+            <p className="text-xs text-gray-600 dark:text-[var(--color-muted)]">
+              {t("bukti.perjalananKosong")}
+            </p>
+          ) : (
+            <ol className="space-y-1.5 text-xs">
+              {bukti.perjalanan.langkah.map((langkah, i) => (
+                <li
+                  key={`${langkah.ts}-${langkah.kind}-${i}`}
+                  className="flex flex-wrap items-baseline gap-x-2 gap-y-1"
+                >
+                  <span className="rounded-full border border-gray-200 bg-gray-50 px-2 py-0.5 text-[11px] font-medium text-gray-700 dark:border-[var(--color-line)] dark:bg-[var(--bg-sidebar)] dark:text-[var(--color-muted)]">
+                    {langkah.lingkungan}
+                  </span>
+                  <span className="font-medium text-gray-900 dark:text-gray-100">
+                    {t((LABEL_LANGKAH[langkah.kind] as KunciTerjemah | undefined) ?? "bukti.aksiLain")}
+                    {langkah.outcome === ""
+                      ? ""
+                      : ` · ${LABEL_HASIL[langkah.outcome] ? t(LABEL_HASIL[langkah.outcome] as KunciTerjemah) : langkah.outcome}`}
+                  </span>
+                  {langkah.pelaku === "" ? null : (
+                    <span className="text-gray-700 dark:text-gray-300">{langkah.pelaku}</span>
+                  )}
+                  {langkah.digest === "" ? null : (
+                    <span className="font-mono text-[11px] text-gray-500 dark:text-[var(--color-muted)]">
+                      {langkah.digest.slice(0, 19)}
+                    </span>
+                  )}
+                  <span className="text-gray-600 dark:text-[var(--color-muted)]">
+                    {waktuJakarta(langkah.ts)}
+                  </span>
+                  {langkah.catatan === "" ? null : (
+                    <span className="text-rose-700 dark:text-rose-400">{langkah.catatan}</span>
+                  )}
+                </li>
+              ))}
+            </ol>
+          )}
+          {bukti.perjalanan.langkah_total > bukti.perjalanan.langkah.length ? (
+            <p className="mt-1 text-[11px] text-gray-600 dark:text-[var(--color-muted)]">
+              {t("bukti.sisaLangkah")} ({bukti.perjalanan.langkah_total - bukti.perjalanan.langkah.length})
+            </p>
+          ) : null}
+        </section>
+      )}
 
       <section className="mt-6">
         <h3 className="mb-2 text-sm font-semibold">{t("bukti.keputusan")}</h3>

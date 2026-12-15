@@ -1,4 +1,12 @@
+import { BATAS_TIMELINE } from "./batas";
 import { hasKeys, isCount, isString } from "./guards";
+import {
+  pelakuKeputusan,
+  waktu,
+  PELAKU_TIDAK_TERCATAT,
+  type BarisAuditBukti,
+} from "./pelaku-audit";
+import { isPerjalananRilis, susunPerjalananRilis, type PerjalananRilis } from "./perjalanan-rilis";
 import type { ReleaseEvent } from "./release-events";
 import type { Release } from "./releases";
 
@@ -9,14 +17,11 @@ import type { Release } from "./releases";
  * tidak ada baris audit yang ditulis (halaman pembacanya read-only).
  */
 
-/** Timeline dipotong; jumlah aslinya tetap dibawa supaya pemotongan terlihat. */
-export const BATAS_TIMELINE = 50;
-
-/** Ditulis apa adanya, bukan ditebak dari nama atau waktu di luar jendela. */
-export const PELAKU_TIDAK_TERCATAT = "tidak tercatat";
-
-/** Jendela pencocokan pelaku antara event ledger dan baris audit. */
-const JENDELA_AUDIT_MS = 10 * 60 * 1000;
+// `BATAS_TIMELINE` dan aturan pelaku tinggal di modul bersama supaya perjalanan
+// versi memakai batas dan pencocokan yang sama persis. Diekspor ulang di sini
+// karena halaman dan tes bukti sudah mengimpornya dari berkas ini.
+export { BATAS_TIMELINE, PELAKU_TIDAK_TERCATAT };
+export type { BarisAuditBukti };
 
 export type PejabatBukti = {
   aksi: string;
@@ -45,6 +50,11 @@ export type DeployBukti = {
 export type BuktiRilis = {
   app: string;
   release_id: string;
+  /**
+   * Perjalanan VERSI ini lintas lingkungan; `null` kalau ledger tidak punya versi
+   * maupun commit yang bisa dipakai sebagai kunci.
+   */
+  perjalanan: PerjalananRilis | null;
   versi: string;
   status: string;
   environment: string;
@@ -69,18 +79,15 @@ export type SumberBuktiRilis = {
   release: Release;
   /** Semua event yang punya id rilis sama, urutan bebas (diurutkan di sini). */
   events: ReleaseEvent[];
+  /**
+   * Semua event aplikasi ini (bukan cuma rilis ini). Tanpa ini perjalanan versi
+   * tidak bisa melihat staging/promosi build lain. Default: `events`.
+   */
+  semua_events?: ReleaseEvent[];
   /** Baris audit yang relevan; hanya dipakai saat ledger tak merekam pelaku. */
   audit: BarisAuditBukti[];
   dicetak_oleh: string;
   cetak_pada?: string;
-};
-
-export type BarisAuditBukti = {
-  ts: string;
-  login: string;
-  action: string;
-  target: string;
-  lingkungan: string;
 };
 
 const RINGKAS_OUTCOME: Record<string, string> = {
@@ -90,59 +97,10 @@ const RINGKAS_OUTCOME: Record<string, string> = {
   rollback_failed: "gagal rollback",
 };
 
-function waktu(ts: string): number | null {
-  if (/^\d+Z?$/.test(ts)) return Number(ts.replace(/Z$/, "")) * 1000;
-  const nilai = Date.parse(ts);
-  return Number.isNaN(nilai) ? null : nilai;
-}
-
 function ringkasDigest(digest: string): string {
   if (digest === "") return "—";
   const [algo, nilai] = digest.split(":", 2);
   return `${algo}:${(nilai ?? "").slice(0, 12)}`;
-}
-
-/** Aksi audit yang sepadan dengan sebuah event; `""` = tidak punya padanan. */
-function aksiAudit(event: ReleaseEvent): string {
-  if (event.kind === "approved") return "approve";
-  if (event.kind === "rejected") return "reject";
-  if (event.kind === "deploy_result") {
-    if (event.outcome === "rolled_back") return "rollback";
-    if (event.environment === "production" && event.outcome === "success") return "promote";
-  }
-  return "";
-}
-
-/**
- * Pelaku sebuah keputusan: ledger dulu (`actor`), baru catatan audit. Pencocokan
- * audit hanya lewat aksi yang sama, lingkungan yang sama bila tercatat, dan waktu
- * dalam jendela 10 menit — nama tidak pernah ditebak dari kemiripan atau urutan.
- */
-function pelakuKeputusan(
-  event: ReleaseEvent,
-  audit: BarisAuditBukti[],
-): string {
-  const dariLedger = event.actor?.trim() ?? "";
-  if (dariLedger !== "") return dariLedger;
-
-  const aksi = aksiAudit(event);
-  const waktuEvent = waktu(event.ts);
-  if (aksi === "" || waktuEvent === null) return PELAKU_TIDAK_TERCATAT;
-
-  const kandidat = audit.filter((baris) => {
-    if (baris.action !== aksi || baris.login.trim() === "") return false;
-    if (baris.target !== "" && baris.target !== event.app) return false;
-    if (baris.lingkungan !== "" && baris.lingkungan !== event.environment) return false;
-    const waktuBaris = waktu(baris.ts);
-    return waktuBaris !== null && Math.abs(waktuBaris - waktuEvent) <= JENDELA_AUDIT_MS;
-  });
-  if (kandidat.length === 0) return PELAKU_TIDAK_TERCATAT;
-
-  const terdekat = kandidat.reduce((pilih, baris) => {
-    const jarak = Math.abs((waktu(baris.ts) ?? 0) - waktuEvent);
-    return jarak < pilih.jarak ? { baris, jarak } : pilih;
-  }, { baris: kandidat[0]!, jarak: Number.POSITIVE_INFINITY });
-  return terdekat.baris.login.trim();
 }
 
 /** Kalimat ringkas satu event untuk timeline dokumen. */
@@ -242,6 +200,12 @@ export function susunBuktiRilis(sumber: SumberBuktiRilis): BuktiRilis {
   return {
     app: release.application_id,
     release_id: release.id,
+    perjalanan: susunPerjalananRilis({
+      app: release.application_id,
+      kunci: { versi: versi || release.versi, commit: release.commit_sha },
+      events: sumber.semua_events ?? events,
+      audit,
+    }),
     versi,
     status: release.status,
     environment: deployTerakhir?.environment ?? "",
@@ -303,6 +267,7 @@ export function isBuktiRilis(value: unknown): value is BuktiRilis {
     hasKeys(value, [
       "app",
       "release_id",
+      "perjalanan",
       "versi",
       "status",
       "environment",
@@ -340,6 +305,7 @@ export function isBuktiRilis(value: unknown): value is BuktiRilis {
     ].every((kunci) => isString(value[kunci])) &&
     isCount(value.build_number) &&
     isCount(value.timeline_total) &&
+    (value.perjalanan === null || isPerjalananRilis(value.perjalanan)) &&
     (value.deploy === null || isDeployBukti(value.deploy)) &&
     Array.isArray(value.pejabat) &&
     value.pejabat.every(isPejabat) &&

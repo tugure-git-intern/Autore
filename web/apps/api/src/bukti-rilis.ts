@@ -83,6 +83,10 @@ export async function getBuktiRilis(
   return susunBuktiRilis({
     release,
     events: milikRilis,
+    // Versi yang sama dibangun berkali-kali; perjalanan butuh event build lain
+    // dari aplikasi yang sama. Tidak ada panggilan CLI tambahan: `events` sudah
+    // berisi semua event aplikasi ini.
+    semua_events: events,
     audit: baris,
     dicetak_oleh: dicetakOleh,
     cetak_pada: new Date(now()).toISOString(),

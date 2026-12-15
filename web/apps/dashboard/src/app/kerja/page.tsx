@@ -2,14 +2,12 @@
 
 import { useEffect, useState } from "react";
 import { useBahasa } from "@/components/bahasa-provider";
-import {
-  IsiRincian,
-  ringkasDariPekerjaan,
-} from "@/components/pipeline/rincian-commit";
+import { IsiRincian, ringkasDariPekerjaan } from "@/components/pipeline/rincian-commit";
 import { StatusBadge, type AppStatus } from "@/components/status-badge";
 import { Laci } from "@/components/ui/laci";
 import { type KerjaPayload, type PekerjaanCommit } from "@/lib/contracts";
 import { inisial, relativeTime, shortSha } from "@/lib/format";
+import type { KunciTerjemah } from "@/lib/i18n";
 import { fetchKerja } from "@/lib/kerja-client";
 
 /** "tolak" dan "gagal" dipisah: akun tanpa wewenang bukan server yang rusak. */
@@ -36,6 +34,10 @@ function totalBaris(pekerjaan: PekerjaanCommit) {
     { tambah: 0, hapus: 0, ada: false },
   );
 }
+
+/** Satu kolom per field, sama di header dan baris, supaya angkanya lurus ke bawah. */
+const KOLOM =
+  "grid grid-cols-1 gap-y-1 sm:grid-cols-[7rem_1fr_5.5rem_5.5rem] sm:items-baseline sm:gap-x-3";
 
 /**
  * Rekap Kerja: siapa mengerjakan apa. Kiri daftar orang (dari penulis commit),
@@ -86,26 +88,36 @@ export default function KerjaPage() {
 
   const { kerja } = isi;
   const orang = kerja.developers.find((dev) => dev.penulis === pilih) ?? null;
-  const angka = (n: number, kunci: "kerja.jumlahPekerjaan" | "kerja.jumlahBuild" | "kerja.gagalBadge" | "laci.jumlahBerkas") =>
-    t(kunci).replace("{n}", String(n));
-  const rentang = (nilai: string) => (nilai === "—" ? nilai : nilai.slice(0, 10));
+  // "1 build" bukan "1 builds": angka satu punya kalimatnya sendiri.
+  const angka = (n: number, kunci: KunciTerjemah, kunciSatu: KunciTerjemah) =>
+    t(n === 1 ? kunciSatu : kunci).replace("{n}", String(n));
+  const tanggal = (nilai: string) => (nilai === "—" ? nilai : nilai.slice(0, 10));
+
+  const chip = (teks: string) => (
+    <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-700 dark:bg-[var(--bg-canvas)] dark:text-[var(--color-muted)]">
+      {teks}
+    </span>
+  );
 
   return (
-    <div className="space-y-4">
-      <header className="space-y-1">
-        <h1 className="text-lg font-semibold text-ink">{t("kerja.judul")}</h1>
-        <p className="text-sm text-muted">{t("kerja.deskripsi")}</p>
-        <p className="text-xs text-muted">
-          {t("kerja.ringkas")
-            .replace("{build}", String(kerja.total_build))
-            .replace("{dev}", String(kerja.developers.length))
-            .replace("{tanpa}", String(kerja.tanpa_penulis))}
-          {" · "}
-          {t("kerja.rentang")
-            .replace("{dari}", rentang(kerja.rentang.dari))
-            .replace("{sampai}", rentang(kerja.rentang.sampai))}
-        </p>
-        <p className="text-xs text-muted">{t("kerja.catatan")}</p>
+    <div className="mx-auto max-w-6xl space-y-4">
+      <header className="space-y-2">
+        <div>
+          <h1 className="text-lg font-semibold text-ink">{t("kerja.judul")}</h1>
+          <p className="text-[11px] text-muted">{t("kerja.catatan")}</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {chip(angka(kerja.total_build, "kerja.jumlahBuild", "kerja.jumlahBuildSatu"))}
+          {chip(angka(kerja.developers.length, "kerja.jumlahDeveloper", "kerja.jumlahDeveloperSatu"))}
+          {kerja.tanpa_penulis > 0
+            ? chip(angka(kerja.tanpa_penulis, "kerja.tanpaPenulis", "kerja.tanpaPenulisSatu"))
+            : null}
+          {chip(
+            t("kerja.rentang")
+              .replace("{dari}", tanggal(kerja.rentang.dari))
+              .replace("{sampai}", tanggal(kerja.rentang.sampai)),
+          )}
+        </div>
       </header>
 
       {kerja.developers.length === 0 ? (
@@ -113,10 +125,10 @@ export default function KerjaPage() {
           {t("kerja.kosong")}
         </p>
       ) : (
-        <div className="grid items-start gap-4 lg:grid-cols-[17rem_1fr]">
+        <div className="grid items-start gap-4 lg:grid-cols-[16rem_1fr]">
           <section
             aria-label={t("kerja.orang")}
-            className="rounded-lg border border-gray-200 dark:border-[var(--color-line)]"
+            className="overflow-hidden rounded-lg border border-gray-200 dark:border-[var(--color-line)]"
           >
             <ul className="divide-y divide-gray-100 dark:divide-[var(--color-line)]">
               {kerja.developers.map((dev) => {
@@ -128,32 +140,32 @@ export default function KerjaPage() {
                       type="button"
                       onClick={() => setPilih(dev.penulis)}
                       aria-pressed={aktif}
-                      className={`flex w-full items-start gap-3 px-3 py-2.5 text-left ${
+                      className={`flex w-full items-start gap-2.5 px-3 py-2.5 text-left ${
                         aktif
-                          ? "bg-blue-50 dark:bg-[var(--bg-canvas)]"
-                          : "hover:bg-gray-50 dark:hover:bg-[var(--bg-canvas)]"
+                          ? "bg-blue-50 shadow-[inset_2px_0_0_#3b82f6] dark:bg-white/[0.06]"
+                          : "hover:bg-gray-50 dark:hover:bg-white/[0.03]"
                       }`}
                     >
-                      <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gray-100 text-xs font-semibold text-gray-600 dark:bg-[var(--bg-canvas)] dark:text-[var(--color-muted)]">
+                      <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gray-100 text-[11px] font-semibold text-gray-600 dark:bg-[var(--bg-canvas)] dark:text-[var(--color-muted)]">
                         {inisial(dev.penulis)}
                       </span>
-                      <span className="min-w-0">
-                        <span className="block break-words text-sm text-ink">{nama}</span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block break-words text-sm font-medium text-ink">{nama}</span>
                         {surel === "" ? null : (
-                          <span className="block truncate text-xs text-muted" title={surel}>
+                          <span className="block truncate text-[11px] text-gray-600 dark:text-[var(--color-muted)]" title={surel}>
                             {surel}
                           </span>
                         )}
-                        <span className="mt-0.5 block text-xs text-muted">
-                          {angka(dev.pekerjaan.length, "kerja.jumlahPekerjaan")}
-                          {" · "}
-                          {angka(dev.jumlah_build, "kerja.jumlahBuild")}
+                        <span className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-gray-600 dark:text-[var(--color-muted)]">
+                          <span>{angka(dev.pekerjaan.length, "kerja.jumlahPekerjaan", "kerja.jumlahPekerjaanSatu")}</span>
+                          <span aria-hidden="true">·</span>
+                          <span>{angka(dev.jumlah_build, "kerja.jumlahBuild", "kerja.jumlahBuildSatu")}</span>
+                          {dev.jumlah_gagal > 0 ? (
+                            <span className="rounded-full bg-rose-100 px-1.5 py-px font-medium text-rose-700 dark:bg-rose-950 dark:text-rose-300">
+                              {angka(dev.jumlah_gagal, "kerja.gagalBadge", "kerja.gagalBadgeSatu")}
+                            </span>
+                          ) : null}
                         </span>
-                        {dev.jumlah_gagal > 0 ? (
-                          <span className="mt-0.5 block text-xs text-rose-600 dark:text-rose-400">
-                            {angka(dev.jumlah_gagal, "kerja.gagalBadge")}
-                          </span>
-                        ) : null}
                       </span>
                     </button>
                   </li>
@@ -164,55 +176,84 @@ export default function KerjaPage() {
 
           <section
             aria-label={t("kerja.kolomKerja")}
-            className="rounded-lg border border-gray-200 dark:border-[var(--color-line)]"
+            className="overflow-hidden rounded-lg border border-gray-200 dark:border-[var(--color-line)]"
           >
             {orang === null ? (
               <p className="p-4 text-sm text-muted">{t("kerja.pilihOrang")}</p>
             ) : (
-              <ul
-                data-testid="kerja-pekerjaan"
-                className="divide-y divide-gray-100 dark:divide-[var(--color-line)]"
-              >
-                {orang.pekerjaan.map((pekerjaan) => {
-                  const baris = totalBaris(pekerjaan);
-                  return (
-                    <li key={pekerjaan.kunci}>
-                      <button
-                        type="button"
-                        data-testid="kerja-baris"
-                        onClick={() => setBuka(pekerjaan)}
-                        className="w-full px-3 py-3 text-left hover:bg-gray-50 dark:hover:bg-[var(--bg-canvas)]"
-                      >
-                        <div className="flex flex-wrap items-center gap-2 text-sm">
-                          <StatusBadge status={pekerjaan.status as AppStatus} />
-                          <span className="font-mono text-xs text-muted">{shortSha(pekerjaan.sha)}</span>
-                          <span className="text-xs text-muted">{`#${pekerjaan.nomor}`}</span>
-                          <span className="ml-auto text-xs text-muted">
+              <>
+                <p className="border-b border-gray-200 px-3 py-1.5 text-[11px] text-gray-600 dark:border-[var(--color-line)] dark:text-[var(--color-muted)]">
+                  {t("kerja.menampilkan").replace("{nama}", pecahPenulis(orang.penulis).nama)}
+                </p>
+                <div
+                  aria-hidden="true"
+                  className={`${KOLOM} hidden border-b border-gray-200 px-3 py-1.5 text-[11px] uppercase tracking-wide text-muted dark:border-[var(--color-line)] sm:grid`}
+                >
+                  <span>{t("kerja.kolomBuild")}</span>
+                  <span>{t("kerja.kolomKerja")}</span>
+                  <span className="text-right">{t("kerja.kolomBaris")}</span>
+                  <span className="text-right">{t("kerja.kolomWaktu")}</span>
+                </div>
+                <ul
+                  data-testid="kerja-pekerjaan"
+                  className="divide-y divide-gray-100 dark:divide-[var(--color-line)]"
+                >
+                  {orang.pekerjaan.map((pekerjaan) => {
+                    const baris = totalBaris(pekerjaan);
+                    return (
+                      <li key={pekerjaan.kunci}>
+                        <button
+                          type="button"
+                          data-testid="kerja-baris"
+                          onClick={() => setBuka(pekerjaan)}
+                          className={`${KOLOM} w-full px-3 py-2.5 text-left hover:bg-gray-50 dark:hover:bg-[var(--bg-canvas)]`}
+                        >
+                          <span className="flex flex-col gap-1">
+                            <StatusBadge status={pekerjaan.status as AppStatus} />
+                            <span className="font-mono text-[11px] text-gray-600 dark:text-[var(--color-muted)]">
+                              {`#${pekerjaan.nomor} ${shortSha(pekerjaan.sha)}`}
+                            </span>
+                          </span>
+
+                          <span className="min-w-0">
+                            <span
+                              className="block truncate text-sm text-ink"
+                              title={pekerjaan.judul || t("kerja.tanpaDetail")}
+                            >
+                              {pekerjaan.judul || t("kerja.tanpaDetail")}
+                            </span>
+                            <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-gray-600 dark:text-[var(--color-muted)]">
+                              <span className="truncate font-mono text-ink">{pekerjaan.app}</span>
+                              <span className="font-mono">{pekerjaan.versi || "—"}</span>
+                              {pekerjaan.jumlah_build > 1 ? (
+                                <span>{angka(pekerjaan.jumlah_build, "kerja.jumlahBuild", "kerja.jumlahBuildSatu")}</span>
+                              ) : null}
+                              <span>
+                                {angka(pekerjaan.perubahan.length, "laci.jumlahBerkas", "laci.jumlahBerkasSatu")}
+                              </span>
+                            </span>
+                          </span>
+
+                          <span className="text-xs tabular-nums sm:text-right">
+                            {baris.ada ? (
+                              <>
+                                <span className="text-emerald-600 dark:text-emerald-400">{`+${baris.tambah}`}</span>{" "}
+                                <span className="text-rose-600 dark:text-rose-400">{`−${baris.hapus}`}</span>
+                              </>
+                            ) : (
+                              <span className="text-muted">—</span>
+                            )}
+                          </span>
+
+                          <span className="text-[11px] text-gray-600 dark:text-[var(--color-muted)] sm:text-right">
                             {relativeTime(pekerjaan.ts, Date.now(), bahasa)}
                           </span>
-                        </div>
-                        <p className="mt-1 break-words text-sm text-ink">
-                          {pekerjaan.judul || t("kerja.tanpaDetail")}
-                        </p>
-                        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
-                          <span className="font-mono">{pekerjaan.app}</span>
-                          <span className="font-mono">{pekerjaan.versi || "—"}</span>
-                          {pekerjaan.jumlah_build > 1
-                            ? <span>{angka(pekerjaan.jumlah_build, "kerja.jumlahBuild")}</span>
-                            : null}
-                          <span>{angka(pekerjaan.perubahan.length, "laci.jumlahBerkas")}</span>
-                          {baris.ada ? (
-                            <span className="ml-auto tabular-nums">
-                              <span className="text-emerald-600 dark:text-emerald-400">{`+${baris.tambah}`}</span>{" "}
-                              <span className="text-rose-600 dark:text-rose-400">{`−${baris.hapus}`}</span>
-                            </span>
-                          ) : null}
-                        </div>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </>
             )}
           </section>
         </div>
@@ -225,10 +266,7 @@ export default function KerjaPage() {
         onTutup={() => setBuka(null)}
       >
         {buka === null ? null : (
-          <IsiRincian
-            ringkas={ringkasDariPekerjaan(buka, pilih ?? "")}
-            pekerjaan={buka}
-          />
+          <IsiRincian ringkas={ringkasDariPekerjaan(buka, pilih ?? "")} pekerjaan={buka} />
         )}
       </Laci>
     </div>

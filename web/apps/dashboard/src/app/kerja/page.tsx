@@ -3,17 +3,19 @@
 import {
   tanggalWib,
   type PekerjaanCommit,
+  type PerubahanBerkas,
   type KerjaDeveloper,
   type KerjaPayload,
 } from "@autore/contracts";
 import { AlertCircle, GitBranch } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 
 import { useBahasa } from "@/components/bahasa-provider";
 import { StatusBadge, type AppStatus } from "@/components/status-badge";
 import { PageTabHeader } from "@/components/ui/page-tab-header";
 import { fetchKerja, type HasilKerja } from "@/lib/kerja-client";
 import { relativeTime } from "@/lib/format";
+import type { KunciTerjemah } from "@/lib/i18n";
 
 /**
  * Rekap kerja per developer: siapa mengerjakan build apa. Halaman pembaca —
@@ -27,6 +29,17 @@ const KEPALA =
   "border-b border-gray-200 text-gray-500 dark:border-[var(--color-line)] dark:text-[var(--color-muted)]";
 const BARIS = "border-b border-gray-100 last:border-0 dark:border-[var(--color-line)]";
 const SEL_KEPALA = "py-1.5 pr-3 font-medium";
+
+/** Berapa berkas yang tampil sebelum daftarnya dipendekkan jadi "+n berkas lain". */
+const BATAS_BERKAS = 5;
+
+/** Nama jenis perubahan yang tampil di rincian; tabel, bukan rangkaian if. */
+const LABEL_STATUS: Record<PerubahanBerkas["status"], KunciTerjemah> = {
+  ditambah: "kerja.statusDitambah",
+  diubah: "kerja.statusDiubah",
+  dihapus: "kerja.statusDihapus",
+  dinamai: "kerja.statusDinamai",
+};
 
 const KARTU =
   "rounded-xl border border-gray-200 bg-white p-5 shadow-sm dark:border-[var(--color-line)] dark:bg-[var(--bg-canvas)]";
@@ -98,10 +111,54 @@ function Kosong({ teks }: { teks: string }) {
   return <p className="text-xs text-gray-600 dark:text-[var(--color-muted)]">{teks}</p>;
 }
 
+function DaftarPerubahan({ pekerjaan, id }: { pekerjaan: PekerjaanCommit; id: string }) {
+  const { t } = useBahasa();
+  const [semua, setSemua] = useState(false);
+  const tampil = semua ? pekerjaan.perubahan : pekerjaan.perubahan.slice(0, BATAS_BERKAS);
+  const sisa = pekerjaan.perubahan.length - tampil.length;
+
+  return (
+    <ul id={id} className="space-y-0.5 py-2 font-mono text-[11px]">
+      {tampil.map((item) => (
+        <li key={`${item.status}:${item.berkas}`} className="flex gap-2">
+          <span className="w-20 shrink-0 text-gray-500 dark:text-[var(--color-muted)]">
+            {t(LABEL_STATUS[item.status])}
+          </span>
+          <span className="min-w-0 break-all">{item.berkas}</span>
+        </li>
+      ))}
+      {sisa > 0 ? (
+        <li>
+          <button
+            type="button"
+            onClick={() => setSemua(true)}
+            className="text-blue-600 hover:underline dark:text-blue-300"
+          >
+            {t("kerja.berkasLain").replace("{n}", String(sisa))}
+          </button>
+        </li>
+      ) : null}
+    </ul>
+  );
+}
+
+/**
+ * Satu baris = satu pekerjaan (satu commit di satu app), bukan satu build: satu
+ * commit yang membangun sembilan kali tetap satu baris. Jumlah buildnya tertulis
+ * di samping nomor build, dan tombol "Lihat perubahan" membuka daftar berkas yang
+ * berubah di commit itu.
+ */
 function DaftarPekerjaan({ pekerjaan }: { pekerjaan: readonly PekerjaanCommit[] }) {
   const { t, bahasa } = useBahasa();
+  const [terbuka, setTerbuka] = useState<readonly string[]>([]);
+
+  const alih = (kunci: string) =>
+    setTerbuka((lama) =>
+      lama.includes(kunci) ? lama.filter((item) => item !== kunci) : [...lama, kunci],
+    );
+
   return (
-    // Satu developer bisa punya puluhan build; tinggi dibatasi supaya lima kartu
+    // Satu developer bisa punya puluhan pekerjaan; tinggi dibatasi supaya lima kartu
     // tetap terbaca, bukan satu halaman gulir raksasa. Datanya tidak dipotong.
     <div className="max-h-80 overflow-auto">
       <table className="w-full border-collapse text-left text-xs">
@@ -115,36 +172,78 @@ function DaftarPekerjaan({ pekerjaan }: { pekerjaan: readonly PekerjaanCommit[] 
           </tr>
         </thead>
         <tbody>
-          {pekerjaan.map((item) => (
-            <tr key={`${item.app}#${item.nomor}`} className={BARIS}>
-              <td className="whitespace-nowrap py-1.5 pr-3">
-                <a
-                  href={item.tautan || undefined}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="font-mono text-blue-600 hover:underline dark:text-blue-300"
-                >
-                  {item.app} #{item.nomor}
-                </a>
-              </td>
-              <td className="py-1.5 pr-3">
-                <StatusBadge status={item.status as AppStatus} />
-              </td>
-              <td className="whitespace-nowrap py-1.5 pr-3 font-mono">
-                {item.versi || "—"}
-              </td>
-              <td className="py-1.5 pr-3">
-                {item.judul || (
-                  <span className="text-gray-400 dark:text-[var(--color-muted)]">
-                    {t("kerja.tanpaDetail")}
-                  </span>
-                )}
-              </td>
-              <td className="whitespace-nowrap py-1.5 pr-3 text-gray-600 dark:text-[var(--color-muted)]">
-                <time dateTime={item.ts}>{relativeTime(item.ts, Date.now(), bahasa)}</time>
-              </td>
-            </tr>
-          ))}
+          {pekerjaan.map((item) => {
+            const idRincian = `rincian-${item.kunci.replace(/[^a-zA-Z0-9]/g, "-")}`;
+            const dibuka = terbuka.includes(item.kunci);
+            return (
+              <Fragment key={item.kunci}>
+                <tr className={BARIS}>
+                  <td className="whitespace-nowrap py-1.5 pr-3">
+                    <a
+                      href={item.tautan || undefined}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="font-mono text-blue-600 hover:underline dark:text-blue-300"
+                    >
+                      {item.app} #{item.nomor}
+                    </a>
+                    {item.jumlah_build > 1 ? (
+                      <span className="ml-2 font-mono text-[10px] text-gray-500 dark:text-[var(--color-muted)]">
+                        {t("kerja.jumlahBuild").replace("{n}", String(item.jumlah_build))}
+                      </span>
+                    ) : null}
+                  </td>
+                  <td className="py-1.5 pr-3">
+                    <StatusBadge status={item.status as AppStatus} />
+                  </td>
+                  <td className="whitespace-nowrap py-1.5 pr-3 font-mono">
+                    {item.versi || "—"}
+                  </td>
+                  <td className="py-1.5 pr-3">
+                    {item.judul || (
+                      <span className="text-gray-400 dark:text-[var(--color-muted)]">
+                        {t("kerja.tanpaDetail")}
+                      </span>
+                    )}
+                    {item.perubahan.length > 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => alih(item.kunci)}
+                        aria-expanded={dibuka}
+                        aria-controls={idRincian}
+                        className="ml-2 whitespace-nowrap text-[11px] text-blue-600 hover:underline dark:text-blue-300"
+                      >
+                        {dibuka ? t("kerja.sembunyikanPerubahan") : t("kerja.lihatPerubahan")}
+                        {" · "}
+                        {t("kerja.jumlahBerkas").replace("{n}", String(item.perubahan.length))}
+                      </button>
+                    ) : (
+                      <span className="ml-2 text-[11px] text-gray-400 dark:text-[var(--color-muted)]">
+                        {t("kerja.tanpaPerubahan")}
+                      </span>
+                    )}
+                  </td>
+                  <td className="whitespace-nowrap py-1.5 pr-3 text-gray-600 dark:text-[var(--color-muted)]">
+                    <time dateTime={item.ts}>{relativeTime(item.ts, Date.now(), bahasa)}</time>
+                  </td>
+                </tr>
+                {dibuka ? (
+                  // Rinciannya duduk di bawah kolom Kerja — tepat di bawah tombol yang
+                  // membukanya, jadi jelas ini isi baris di atasnya, bukan baris baru.
+                  <tr className={BARIS}>
+                    <td colSpan={3} />
+                    <td colSpan={2} className="pb-2">
+                      {/* Garis di kiri bikin rincian terbaca sebagai isi baris di atasnya,
+                          bukan baris tabel baru. */}
+                      <div className="ml-1 border-l-2 border-gray-200 pl-3 dark:border-[var(--border)]">
+                        <DaftarPerubahan pekerjaan={item} id={idRincian} />
+                      </div>
+                    </td>
+                  </tr>
+                ) : null}
+              </Fragment>
+            );
+          })}
         </tbody>
       </table>
     </div>

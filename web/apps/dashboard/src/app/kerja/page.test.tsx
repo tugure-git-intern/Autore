@@ -1,5 +1,5 @@
 import { susunKerja, type RunRecord } from "@autore/contracts";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import * as klien from "@/lib/kerja-client";
@@ -222,5 +222,101 @@ describe("KerjaPage", () => {
     render(<KerjaPage />);
     await waitFor(() => expect(screen.getByText("Rekap kerja gagal dimuat")).toBeTruthy());
     expect(screen.getByText("HTTP 500")).toBeTruthy();
+  });
+
+  it("satu baris per commit, rincian berkasnya muncul saat dibuka", async () => {
+    const kerja = susunKerja(
+      [
+        run({
+          app: "cek",
+          number: 116,
+          commit_sha: "aaa",
+          status: "failed",
+          commit_subject: "chore: naikkan versi aplikasi ke 1.0.1",
+        }),
+        run({
+          app: "cek",
+          number: 115,
+          commit_sha: "aaa",
+          commit_subject: "chore: naikkan versi aplikasi ke 1.0.1",
+          started_at: "2026-12-14T01:00:00.000Z",
+        }),
+        run({
+          app: "cek",
+          number: 114,
+          commit_sha: "aaa",
+          commit_subject: "chore: naikkan versi aplikasi ke 1.0.1",
+          started_at: "2026-12-14T00:00:00.000Z",
+        }),
+      ],
+      "2026-12-15T03:00:00.000Z",
+      [],
+      "ok",
+      new Map([
+        [
+          "aaa",
+          [
+            { status: "diubah" as const, berkas: "VERSION" },
+            { status: "ditambah" as const, berkas: "server.py" },
+          ],
+        ],
+      ]),
+    );
+    vi.spyOn(klien, "fetchKerja").mockResolvedValue({ jenis: "ada", kerja });
+
+    render(<KerjaPage />);
+    await waitFor(() => expect(screen.getByText("chore: naikkan versi aplikasi ke 1.0.1")).toBeTruthy());
+
+    // Tiga build dari satu commit tampil sebagai satu baris, dengan jumlah buildnya.
+    expect(screen.getByText("3 build")).toBeTruthy();
+    expect(screen.getAllByRole("row")).toHaveLength(2); // kepala + satu baris pekerjaan
+
+    // Rincian belum tampil sebelum dibuka.
+    expect(screen.queryByText("VERSION")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: /Lihat perubahan/ }));
+    expect(screen.getByText("VERSION")).toBeTruthy();
+    expect(screen.getByText("server.py")).toBeTruthy();
+  });
+
+  it("pekerjaan tanpa rincian memberi keterangan, bukan tombol", async () => {
+    const kerja = susunKerja(
+      [run({ app: "cek", number: 116, commit_sha: "aaa" })],
+      "2026-12-15T03:00:00.000Z",
+    );
+    vi.spyOn(klien, "fetchKerja").mockResolvedValue({ jenis: "ada", kerja });
+
+    render(<KerjaPage />);
+
+    await waitFor(() =>
+      expect(screen.getByText("rincian perubahan belum tersedia")).toBeTruthy(),
+    );
+    expect(screen.queryByRole("button", { name: /Lihat perubahan/ })).toBeNull();
+  });
+
+  it("menampilkan lima berkas lalu memperingkas sisanya", async () => {
+    const berkas = Array.from({ length: 7 }, (_, i) => ({
+      status: "diubah" as const,
+      berkas: `berkas${i}.py`,
+    }));
+    const kerja = susunKerja(
+      [run({ app: "cek", number: 116, commit_sha: "aaa", commit_subject: "fix: bersih-bersih" })],
+      "2026-12-15T03:00:00.000Z",
+      [],
+      "ok",
+      new Map([["aaa", berkas]]),
+    );
+    vi.spyOn(klien, "fetchKerja").mockResolvedValue({ jenis: "ada", kerja });
+
+    render(<KerjaPage />);
+    await waitFor(() => expect(screen.getByText("fix: bersih-bersih")).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: /Lihat perubahan/ }));
+
+    expect(screen.getByText("berkas4.py")).toBeTruthy();
+    expect(screen.queryByText("berkas5.py")).toBeNull();
+    expect(screen.getByText("+2 berkas lain")).toBeTruthy();
+
+    fireEvent.click(screen.getByText("+2 berkas lain"));
+    expect(screen.getByText("berkas6.py")).toBeTruthy();
   });
 });

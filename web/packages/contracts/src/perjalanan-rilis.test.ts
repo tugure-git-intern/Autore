@@ -90,6 +90,32 @@ describe("susunPerjalananRilis", () => {
     expect(hasil!.langkah_total).toBe(1);
   });
 
+  it("deploy yang sama ke lingkungan yang sama diringkas, build terakhir menang", () => {
+    const lebihBaru = { ...STAGING, ts: "2026-12-09T15:43:34Z", build_number: 50 };
+    const hasil = susunPerjalananRilis({
+      app: "cek-cek",
+      kunci: { versi: "1.0.1", commit: COMMIT },
+      events: [STAGING, lebihBaru],
+      audit: [],
+    });
+
+    expect(hasil!.langkah).toHaveLength(1);
+    expect(hasil!.langkah[0]!.build_number).toBe(50);
+    expect(hasil!.langkah_total).toBe(1);
+  });
+
+  it("dua approval tetap dua langkah walau build-nya sama", () => {
+    const kedua = { ...APPROVE, id: "cek-cek-2-approved-2", actor: "maliffadlan2", ts: "2026-12-07T03:45:00Z" };
+    const hasil = susunPerjalananRilis({
+      app: "cek-cek",
+      kunci: { versi: "1.0.1", commit: COMMIT },
+      events: [APPROVE, kedua],
+      audit: [],
+    });
+
+    expect(hasil!.langkah.map((l) => l.pelaku)).toEqual(["ryusicode", "maliffadlan2"]);
+  });
+
   it("rilis tanpa versi dikelompokkan per commit, bukan mencampur commit lain", () => {
     const lain = { ...STAGING, commit: "f".repeat(40), versi: undefined };
     const hasil = susunPerjalananRilis({

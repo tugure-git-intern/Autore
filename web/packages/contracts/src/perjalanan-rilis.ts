@@ -99,12 +99,19 @@ export function susunPerjalananRilis(sumber: SumberPerjalanan): PerjalananRilis 
     .filter((event) => cocok(event, app, versi, commit))
     .sort((kiri, kanan) => (waktu(kiri.ts) ?? 0) - (waktu(kanan.ts) ?? 0));
 
-  // Build yang sama dilaporkan lebih dari sekali (retry, promote ulang): yang
-  // terakhir menang. `outcome` ikut jadi kunci supaya rollback tidak menghapus
-  // langkah sukses sebelumnya — dua hasil berbeda adalah dua kejadian.
+  // Perjalanan itu daftar TAHAP, bukan riwayat build: satu commit bisa dideploy
+  // puluhan kali ke staging dan itu tetap satu tahap, jadi deploy diringkas per
+  // (lingkungan, hasil) dengan build terakhir menang. `outcome` ikut jadi kunci
+  // supaya rollback tidak menghapus langkah sukses sebelumnya. Keputusan
+  // (approve/reject) dijaga per event karena dua penyetuju bisa menandatangani
+  // build yang sama dan keduanya harus terlihat.
   const unik = new Map<string, ReleaseEvent>();
   for (const event of cocokSemua) {
-    unik.set(`${event.kind}|${event.environment}|${event.build_number}|${event.outcome ?? ""}`, event);
+    const kunci =
+      event.kind === "deploy_result"
+        ? `${event.environment}|${event.outcome ?? ""}`
+        : `keputusan|${event.id}`;
+    unik.set(kunci, event);
   }
   const semua = [...unik.values()]
     .sort((kiri, kanan) => (waktu(kiri.ts) ?? 0) - (waktu(kanan.ts) ?? 0))

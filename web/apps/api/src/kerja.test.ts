@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import type { ReleaseEvent } from "@autore/contracts";
+import type { ReleaseEvent, RunRecord } from "@autore/contracts";
 
 import { KERJA_RUNS_ARGS } from "./runs";
-import { getKerja, lupakanCacheKerja } from "./kerja";
+import { type BacaPerubahan, getKerja, lupakanCacheKerja, shaPerApp } from "./kerja";
 
 const RUNS = JSON.stringify({
   generated_at: "2026-12-14T10:00:00Z",
@@ -50,6 +50,22 @@ const EVENTS: readonly ReleaseEvent[] = [
   },
 ];
 
+/** PR dan daftar perubahan bukan bahan uji di sini: keduanya pelengkap rekap. */
+const tanpaPr = async () => ({ data: [], status: "ok" as const });
+const tanpaPerubahan: BacaPerubahan = async () => new Map();
+
+function run(isi: Partial<RunRecord> & { app: string; number: number }): RunRecord {
+  return {
+    status: "passed",
+    duration_ms: 1000,
+    started_at: "2026-12-14T02:00:00Z",
+    commit_sha: "abc1234",
+    author: "Alif <alif@tugu-re.com>",
+    url: "http://jenkins/job/x/1",
+    ...isi,
+  };
+}
+
 describe("getKerja", () => {
   it("memakai argumen jendela lebar, bukan 7 hari", () => {
     expect([...KERJA_RUNS_ARGS]).toEqual(["runs", "--json", "--days", "36500", "--limit", "5000"]);
@@ -65,6 +81,8 @@ describe("getKerja", () => {
       },
       async () => EVENTS,
       () => Date.parse("2026-12-14T11:00:00Z"),
+      tanpaPr,
+      tanpaPerubahan,
     );
 
     expect(dipanggil).toEqual([[...KERJA_RUNS_ARGS]]);
@@ -86,6 +104,8 @@ describe("getKerja", () => {
         throw new Error("ledger rusak");
       },
       () => Date.parse("2026-12-14T11:00:00Z"),
+      tanpaPr,
+      tanpaPerubahan,
     );
 
     expect(hasil.stale).toBe(false);
@@ -93,10 +113,69 @@ describe("getKerja", () => {
     expect(hasil.data.developers[0].pekerjaan[0].judul).toBe("");
   });
 
+  it("menempelkan daftar perubahan berkas ke tiap pekerjaan", async () => {
+    lupakanCacheKerja();
+    const hasil = await getKerja(
+      async () => RUNS,
+      async () => EVENTS,
+      () => Date.parse("2026-12-14T11:00:00Z"),
+      tanpaPr,
+      async (peta) => {
+        expect(peta.get("cek-cek")).toEqual(["829d4e01fbd60268c45edccdb77a5ba5e40cb0f2"]);
+        return new Map([
+          [
+            "829d4e01fbd60268c45edccdb77a5ba5e40cb0f2",
+            [{ status: "diubah" as const, berkas: "VERSION" }],
+          ],
+        ]);
+      },
+    );
+
+    expect(hasil.data.developers[0].pekerjaan[0].perubahan).toEqual([
+      { status: "diubah", berkas: "VERSION" },
+    ]);
+  });
+
+  it("pembaca daftar perubahan gagal tidak menjatuhkan rekap", async () => {
+    lupakanCacheKerja();
+    const hasil = await getKerja(
+      async () => RUNS,
+      async () => EVENTS,
+      () => Date.parse("2026-12-14T11:00:00Z"),
+      tanpaPr,
+      async () => {
+        throw new Error("git tidak ada");
+      },
+    );
+
+    expect(hasil.stale).toBe(false);
+    expect(hasil.data.total_build).toBe(2);
+    expect(hasil.data.developers[0].pekerjaan[0].perubahan).toEqual([]);
+  });
+
+  it("build tanpa catatan commit tidak ditanyakan ke salinan repo", async () => {
+    lupakanCacheKerja();
+    const dipanggil: ReadonlyMap<string, readonly string[]>[] = [];
+    await getKerja(
+      async () => RUNS,
+      async () => EVENTS,
+      () => Date.parse("2026-12-14T11:00:00Z"),
+      tanpaPr,
+      async (peta) => {
+        dipanggil.push(peta);
+        return new Map();
+      },
+    );
+
+    expect(dipanggil).toHaveLength(1);
+    expect([...dipanggil[0].keys()].sort()).toEqual(["cek", "cek-cek"]);
+    expect(dipanggil[0].get("cek")).toHaveLength(1);
+  });
+
   it("CLI gagal setelah data baik → data terakhir ditandai stale", async () => {
     lupakanCacheKerja();
     const jam = () => Date.parse("2026-12-14T11:00:00Z");
-    await getKerja(async () => RUNS, async () => EVENTS, jam);
+    await getKerja(async () => RUNS, async () => EVENTS, jam, tanpaPr, tanpaPerubahan);
 
     const gagal = await getKerja(
       async () => {
@@ -104,6 +183,8 @@ describe("getKerja", () => {
       },
       async () => EVENTS,
       () => Date.parse("2026-12-14T12:30:00Z"),
+      tanpaPr,
+      tanpaPerubahan,
     );
 
     expect(gagal.stale).toBe(true);
@@ -118,6 +199,8 @@ describe("getKerja", () => {
       },
       async () => [],
       () => Date.parse("2026-12-14T11:00:00Z"),
+      tanpaPr,
+      tanpaPerubahan,
     );
 
     expect(hasil.stale).toBe(true);
@@ -134,11 +217,30 @@ describe("getKerja", () => {
     };
     const jam = () => Date.parse("2026-12-14T11:00:00Z");
 
-    await getKerja(jalankan, async () => EVENTS, jam);
-    await getKerja(jalankan, async () => EVENTS, jam);
+    await getKerja(jalankan, async () => EVENTS, jam, tanpaPr, tanpaPerubahan);
+    await getKerja(jalankan, async () => EVENTS, jam, tanpaPr, tanpaPerubahan);
     expect(jumlah).toBe(1);
 
-    await getKerja(jalankan, async () => EVENTS, () => Date.parse("2026-12-14T11:01:01Z"));
+    await getKerja(
+      jalankan,
+      async () => EVENTS,
+      () => Date.parse("2026-12-14T11:01:01Z"),
+      tanpaPr,
+      tanpaPerubahan,
+    );
     expect(jumlah).toBe(2);
+  });
+});
+
+describe("shaPerApp", () => {
+  it("mengumpulkan sha unik per app, terbaru dulu, sha kosong dilewati", () => {
+    const peta = shaPerApp([
+      run({ app: "cek", number: 86, commit_sha: "aaa", started_at: "2026-12-14T02:00:00Z" }),
+      run({ app: "cek", number: 85, commit_sha: "aaa", started_at: "2026-12-14T01:00:00Z" }),
+      run({ app: "cek", number: 84, commit_sha: "bbb", started_at: "2026-12-14T00:00:00Z" }),
+      run({ app: "kol", number: 1, commit_sha: "", started_at: "2026-12-13T00:00:00Z" }),
+    ]);
+
+    expect([...peta.entries()]).toEqual([["cek", ["aaa", "bbb"]]]);
   });
 });

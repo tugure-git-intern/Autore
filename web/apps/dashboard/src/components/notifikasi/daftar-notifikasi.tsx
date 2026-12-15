@@ -28,7 +28,9 @@ const INFO_JENIS: Record<JenisNotifikasi, { kunci: KunciTerjemah; tone: BadgeTon
 };
 
 const HASIL_TONE: Record<string, { tone: BadgeTone; kunci: KunciTerjemah }> = {
-  sukses: { tone: "green", kunci: "notif.hasilSukses" },
+  // Hampir tiap baris sukses; hijau penuh di semua kartu jadi tembok yang tidak
+  // memberi informasi. Yang berwarna cukup anomali: gagal merah, jalan biru.
+  sukses: { tone: "gray", kunci: "notif.hasilSukses" },
   gagal: { tone: "red", kunci: "notif.hasilGagal" },
   jalan: { tone: "blue", kunci: "notif.hasilJalan" },
 };
@@ -46,7 +48,7 @@ export function DaftarNotifikasi({ items }: DaftarNotifikasiProps) {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col gap-3 rounded-xl border border-gray-200 bg-gray-50/60 p-3 sm:flex-row sm:flex-wrap sm:items-center dark:border-[var(--color-line)] dark:bg-[var(--bg-sidebar)]">
+      <div className="flex flex-col gap-3 rounded-xl border border-gray-200 bg-gray-50/60 p-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-5 dark:border-[var(--color-line)] dark:bg-[var(--bg-sidebar)]">
         <label className="flex items-center gap-2 text-xs text-gray-600 dark:text-[var(--color-muted)]">
           <span className="font-medium">{t("notif.jenis")}</span>
           <select
@@ -93,7 +95,7 @@ export function DaftarNotifikasi({ items }: DaftarNotifikasiProps) {
           <span className="font-medium">{t("notif.gagalSaja")}</span>
         </label>
 
-        <label className="flex flex-1 items-center gap-2 text-xs text-gray-600 sm:min-w-[220px] dark:text-[var(--color-muted)]">
+        <label className="flex flex-1 items-center gap-2 text-xs text-gray-600 dark:text-[var(--color-muted)]">
           <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
           <input
             type="search"
@@ -130,10 +132,18 @@ export function DaftarNotifikasi({ items }: DaftarNotifikasiProps) {
                     <Badge tone={info.tone}>{t(info.kunci)}</Badge>
                     {hasil ? <Badge tone={hasil.tone}>{t(hasil.kunci)}</Badge> : null}
                     {item.app ? (
-                      <span className="text-xs font-medium text-gray-700 dark:text-[var(--color-ink)]">
+                      // Chip sendiri, bukan teks abu: sebelumnya menyatu dengan badge
+                      // status sehingga terbaca sebagai bagiannya. Kelas sama dengan
+                      // chip nama app di papan lingkungan.
+                      <span className="rounded bg-gray-100 px-1.5 py-0.5 font-mono text-[11px] text-muted dark:bg-[var(--bg-sidebar)]">
                         {item.app}
                       </span>
                     ) : null}
+                    {/* Waktu rata kanan: semua kartu berbagi satu kolom waktu, jadi
+                        feed bisa dipindai kronologis tanpa membaca tiap baris. */}
+                    <span className="ml-auto shrink-0 text-xs text-gray-500 dark:text-[var(--color-muted)]">
+                      {relativeTime(item.ts, Date.now(), bahasa)}
+                    </span>
                   </div>
                   <p className="mt-1 text-sm font-medium text-gray-900 dark:text-[var(--color-ink)]">
                     {item.judul}
@@ -152,10 +162,9 @@ export function DaftarNotifikasi({ items }: DaftarNotifikasiProps) {
                         {item.pelaku}
                       </span>
                     ) : null}
-                    <span>{relativeTime(item.ts, Date.now(), bahasa)}</span>
                     <Link
                       href={item.tautan}
-                      className="font-medium text-[#2E406B] underline-offset-2 hover:underline dark:text-[var(--color-ink)]"
+                      className="ml-auto shrink-0 whitespace-nowrap rounded border border-gray-200 px-2 py-0.5 font-medium text-[#2E406B] hover:bg-gray-50 dark:border-[var(--color-line)] dark:text-[var(--color-ink)] dark:hover:bg-[var(--bg-sidebar)]"
                     >
                       {t("notif.buka")}
                     </Link>

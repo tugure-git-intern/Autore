@@ -34,27 +34,108 @@ describe("susunKerja", () => {
     ]);
     expect(hasil.developers[0].jumlah_build).toBe(2);
     expect(hasil.developers[0].jumlah_aplikasi).toBe(1);
-    expect(hasil.developers[0].baris.map((b) => b.nomor)).toEqual([86, 85]);
+    // Dua build dari commit yang sama tampil sebagai satu pekerjaan.
+    expect(hasil.developers[0].pekerjaan.map((p) => p.nomor)).toEqual([86]);
+    expect(hasil.developers[0].pekerjaan[0].jumlah_build).toBe(2);
     expect(hasil.total_build).toBe(3);
     expect(hasil.tanpa_penulis).toBe(0);
   });
 
-  it("penulis kosong dihitung terpisah, bukan jadi kartu tanpa nama", () => {
+  it("menggabungkan build dari commit yang sama jadi satu pekerjaan", () => {
     const hasil = susunKerja([
-      run({ app: "a", number: 1, author: "" }),
-      run({ app: "b", number: 2, author: "   " }),
-      run({ app: "c", number: 3 }),
-    ]);
+      run({ app: "cek", number: 86, commit_sha: "aaa", status: "failed", started_at: "2026-12-14T02:00:00.000Z" }),
+      run({ app: "cek", number: 85, commit_sha: "aaa", started_at: "2026-12-14T01:00:00.000Z" }),
+      run({ app: "cek", number: 84, commit_sha: "bbb", started_at: "2026-12-13T02:00:00.000Z" }),
+    ], "2026-12-15T00:00:00.000Z");
 
-    expect(hasil.tanpa_penulis).toBe(2);
-    expect(hasil.developers).toHaveLength(1);
-    expect(hasil.developers[0].penulis).toBe("Alif <alif@tugu-re.com>");
+    expect(hasil.developers[0].pekerjaan).toHaveLength(2);
+    const [terbaru] = hasil.developers[0].pekerjaan;
+    expect(terbaru.sha).toBe("aaa");
+    expect(terbaru.jumlah_build).toBe(2);
+    expect(terbaru.jumlah_gagal).toBe(1);
+    // Build terbaru yang menentukan nomor, tautan, dan status.
+    expect(terbaru.nomor).toBe(86);
+    expect(terbaru.status).toBe("failed");
+    expect(terbaru.ts).toBe("2026-12-14T02:00:00.000Z");
+    expect(terbaru.kunci).toBe("cek\u0000aaa");
   });
 
-  it("build tanpa catatan rilis: detail kosong, bukan sabotase", () => {
+  it("judul dan versi diambil dari build terbaru yang memilikinya", () => {
+    const hasil = susunKerja([
+      run({ app: "cek", number: 86, commit_sha: "aaa", started_at: "2026-12-14T02:00:00.000Z" }),
+      run({
+        app: "cek",
+        number: 85,
+        commit_sha: "aaa",
+        commit_subject: "fix: betulkan gerbang versi",
+        versi: "1.0.1",
+        started_at: "2026-12-14T01:00:00.000Z",
+      }),
+    ], "2026-12-15T00:00:00.000Z");
+
+    expect(hasil.developers[0].pekerjaan[0].judul).toBe("fix: betulkan gerbang versi");
+    expect(hasil.developers[0].pekerjaan[0].versi).toBe("1.0.1");
+  });
+
+  it("dua commit bersubjek sama tidak digabung", () => {
+    const hasil = susunKerja([
+      run({ app: "cek", number: 86, commit_sha: "aaa", commit_subject: "chore: naikkan versi", started_at: "2026-12-14T02:00:00.000Z" }),
+      run({ app: "cek", number: 85, commit_sha: "bbb", commit_subject: "chore: naikkan versi", started_at: "2026-12-13T02:00:00.000Z" }),
+    ], "2026-12-15T00:00:00.000Z");
+
+    expect(hasil.developers[0].pekerjaan.map((p) => p.sha)).toEqual(["aaa", "bbb"]);
+  });
+
+  it("build tanpa catatan commit tidak digabung jadi satu baris", () => {
+    const hasil = susunKerja([
+      run({ app: "cek", number: 86, commit_sha: "", started_at: "2026-12-14T02:00:00.000Z" }),
+      run({ app: "cek", number: 85, commit_sha: "", started_at: "2026-12-14T01:00:00.000Z" }),
+    ], "2026-12-15T00:00:00.000Z");
+
+    const pekerjaan = hasil.developers[0].pekerjaan;
+    expect(pekerjaan).toHaveLength(2);
+    expect(new Set(pekerjaan.map((p) => p.kunci)).size).toBe(2);
+  });
+
+  it("commit yang sama di dua app tetap dua pekerjaan", () => {
+    const hasil = susunKerja([
+      run({ app: "cek", number: 10, commit_sha: "aaa", started_at: "2026-12-14T02:00:00.000Z" }),
+      run({ app: "kol", number: 7, commit_sha: "aaa", started_at: "2026-12-14T02:00:00.000Z" }),
+    ], "2026-12-15T00:00:00.000Z");
+
+    expect(hasil.developers[0].pekerjaan.map((p) => p.app)).toEqual(["cek", "kol"]);
+  });
+
+  it("menempelkan daftar perubahan dari peta SHA", () => {
+    const hasil = susunKerja(
+      [run({ app: "cek", number: 86, commit_sha: "aaa", started_at: "2026-12-14T02:00:00.000Z" })],
+      "2026-12-15T00:00:00.000Z",
+      [],
+      "ok",
+      new Map([["aaa", [{ status: "diubah" as const, berkas: "VERSION" }]]]),
+    );
+
+    expect(hasil.developers[0].pekerjaan[0].perubahan).toEqual([
+      { status: "diubah", berkas: "VERSION" },
+    ]);
+  });
+
+  it("commit yang tidak ada di peta perubahan tetap tampil tanpa rincian", () => {
+    const hasil = susunKerja(
+      [run({ app: "cek", number: 86, commit_sha: "aaa", started_at: "2026-12-14T02:00:00.000Z" })],
+      "2026-12-15T00:00:00.000Z",
+      [],
+      "ok",
+      new Map([["lain", [{ status: "diubah" as const, berkas: "VERSION" }]]]),
+    );
+
+    expect(hasil.developers[0].pekerjaan[0].perubahan).toEqual([]);
+  });
+
+  it("build tanpa catatan rilis: judul kosong, bukan sabotase", () => {
     const hasil = susunKerja([run({ app: "cek", number: 1 })]);
-    expect(hasil.developers[0].baris[0].detail).toBe("");
-    expect(hasil.developers[0].baris[0].versi).toBe("");
+    expect(hasil.developers[0].pekerjaan[0].judul).toBe("");
+    expect(hasil.developers[0].pekerjaan[0].versi).toBe("");
   });
 
   it("versi per aplikasi diambil dari build terbaru yang punya versi", () => {
@@ -115,5 +196,30 @@ describe("susunKerja", () => {
     expect(validateKerjaPayload(sah)).toEqual(sah);
     expect(() => validateKerjaPayload({ ...sah, tambahan: 1 })).toThrow();
     expect(() => validateKerjaPayload(null)).toThrow();
+  });
+
+  it("validator menolak pekerjaan dengan jenis perubahan asing", () => {
+    const sah = susunKerja(
+      [run({ app: "a", number: 1, commit_sha: "aaa" })],
+      "2026-12-15T00:00:00.000Z",
+      [],
+      "ok",
+      new Map([["aaa", [{ status: "diubah" as const, berkas: "VERSION" }]]]),
+    );
+    const rusak = {
+      ...sah,
+      developers: [
+        {
+          ...sah.developers[0],
+          pekerjaan: [
+            {
+              ...sah.developers[0].pekerjaan[0],
+              perubahan: [{ status: "diubah_diam_diam", berkas: "VERSION" }],
+            },
+          ],
+        },
+      ],
+    };
+    expect(() => validateKerjaPayload(rusak)).toThrow();
   });
 });

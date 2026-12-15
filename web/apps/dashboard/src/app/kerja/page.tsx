@@ -2,7 +2,7 @@
 
 import {
   tanggalWib,
-  type BarisKerja,
+  type PekerjaanCommit,
   type KerjaDeveloper,
   type KerjaPayload,
 } from "@autore/contracts";
@@ -98,7 +98,7 @@ function Kosong({ teks }: { teks: string }) {
   return <p className="text-xs text-gray-600 dark:text-[var(--color-muted)]">{teks}</p>;
 }
 
-function DaftarBaris({ baris }: { baris: readonly BarisKerja[] }) {
+function DaftarPekerjaan({ pekerjaan }: { pekerjaan: readonly PekerjaanCommit[] }) {
   const { t, bahasa } = useBahasa();
   return (
     // Satu developer bisa punya puluhan build; tinggi dibatasi supaya lima kartu
@@ -115,7 +115,7 @@ function DaftarBaris({ baris }: { baris: readonly BarisKerja[] }) {
           </tr>
         </thead>
         <tbody>
-          {baris.map((item) => (
+          {pekerjaan.map((item) => (
             <tr key={`${item.app}#${item.nomor}`} className={BARIS}>
               <td className="whitespace-nowrap py-1.5 pr-3">
                 <a
@@ -134,7 +134,7 @@ function DaftarBaris({ baris }: { baris: readonly BarisKerja[] }) {
                 {item.versi || "—"}
               </td>
               <td className="py-1.5 pr-3">
-                {item.detail || (
+                {item.judul || (
                   <span className="text-gray-400 dark:text-[var(--color-muted)]">
                     {t("kerja.tanpaDetail")}
                   </span>
@@ -177,7 +177,7 @@ function Kartu({ dev }: { dev: KerjaDeveloper }) {
           ) : null}
         </div>
       </header>
-      <DaftarBaris baris={dev.baris} />
+      <DaftarPekerjaan pekerjaan={dev.pekerjaan} />
     </article>
   );
 }

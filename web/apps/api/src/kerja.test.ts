@@ -74,8 +74,8 @@ describe("getKerja", () => {
     expect(hasil.data.developers).toHaveLength(1);
     const alif = hasil.data.developers[0];
     expect(alif.penulis).toBe("Alif <alif@tugu-re.com>");
-    expect(alif.baris[0].detail).toBe("chore: naikkan versi aplikasi ke 1.0.1");
-    expect(alif.baris[0].versi).toBe("1.0.1");
+    expect(alif.pekerjaan[0].judul).toBe("chore: naikkan versi aplikasi ke 1.0.1");
+    expect(alif.pekerjaan[0].versi).toBe("1.0.1");
   });
 
   it("ledger gagal dibaca: penulis tetap tampil, kerja kosong", async () => {
@@ -90,7 +90,7 @@ describe("getKerja", () => {
 
     expect(hasil.stale).toBe(false);
     expect(hasil.data.developers).toHaveLength(1);
-    expect(hasil.data.developers[0].baris[0].detail).toBe("");
+    expect(hasil.data.developers[0].pekerjaan[0].judul).toBe("");
   });
 
   it("CLI gagal setelah data baik → data terakhir ditandai stale", async () => {

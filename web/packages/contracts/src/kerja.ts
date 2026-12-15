@@ -10,8 +10,8 @@ import type { RunRecord, RunStatus } from "./runs";
  * (`git log -1 --pretty=%an <%ae>`), bukan akun login dashboard. Ini bukan absensi.
  */
 
-/** Satu build milik satu penulis commit. */
-export type BarisKerja = {
+/** Satu build milik satu penulis commit. Dipakai di dalam; bukan bentuk wire. */
+type Baris = {
   app: string;
   nomor: number;
   status: RunStatus;
@@ -21,6 +21,38 @@ export type BarisKerja = {
   detail: string;
   versi: string;
   tautan: string;
+};
+
+/** Satu berkas yang berubah di dalam satu commit, ala halaman commit GitHub. */
+export type PerubahanBerkas = {
+  status: "ditambah" | "diubah" | "dihapus" | "dinamai";
+  berkas: string;
+};
+
+/** Daftar perubahan per SHA commit; SHA yang tidak ada di peta berarti tidak terbaca. */
+export type PetaPerubahan = ReadonlyMap<string, readonly PerubahanBerkas[]>;
+
+/**
+ * Satu pekerjaan = satu commit di satu aplikasi, walau buildnya berkali-kali.
+ * Dua commit berbeda tetap dua pekerjaan walau subjeknya sama; satu commit yang
+ * menyentuh dua app tetap dua pekerjaan. Itu sebabnya kuncinya SHA + app.
+ */
+export type PekerjaanCommit = {
+  kunci: string;
+  sha: string;
+  app: string;
+  /** Subjek commit terbaru yang punya catatan; kosong bila tak ada catatan. */
+  judul: string;
+  versi: string;
+  /** Build terbaru di kelompok ini yang menentukan nomor, tautan, dan status. */
+  ts: string;
+  nomor: number;
+  tautan: string;
+  status: RunStatus;
+  jumlah_build: number;
+  jumlah_gagal: number;
+  /** Perubahan berkas di commit ini; kosong kalau salinan repo tak terbaca. */
+  perubahan: PerubahanBerkas[];
 };
 
 export type VersiAplikasi = { app: string; versi: string };
@@ -34,7 +66,7 @@ export type KerjaDeveloper = {
   /** Versi terakhir yang terlihat per aplikasi, urut nama app. */
   versi: VersiAplikasi[];
   /** Terbaru dulu. */
-  baris: BarisKerja[];
+  pekerjaan: PekerjaanCommit[];
 };
 
 /** Satu PR terbuka dari GitHub, dipetakan ke aplikasi lewat `repo_url` di ledger. */
@@ -74,7 +106,7 @@ export type KerjaPayload = {
 export const TANPA_TANGGAL = "—";
 
 /** Waktu terbaru per aplikasi yang punya versi; versi kosong tidak menimpa. */
-function versiPerAplikasi(baris: readonly BarisKerja[]): VersiAplikasi[] {
+function versiPerAplikasi(baris: readonly Baris[]): VersiAplikasi[] {
   const peta = new Map<string, { ts: string; versi: string }>();
   for (const item of baris) {
     if (!item.versi) continue;
@@ -87,6 +119,63 @@ function versiPerAplikasi(baris: readonly BarisKerja[]): VersiAplikasi[] {
 }
 
 /**
+ * Identitas kelompok. Build yang belum punya catatan commit (SHA kosong) tidak
+ * boleh bergabung — kalau tidak, semua build tanpa keterangan menumpuk jadi satu
+ * baris raksasa yang bukan satu pekerjaan.
+ */
+function kunciPekerjaan(baris: Baris): string {
+  return baris.commit_sha
+    ? `${baris.app}\u0000${baris.commit_sha}`
+    : `${baris.app}\u0000tanpa-sha#${baris.nomor}`;
+}
+
+/**
+ * Build dari commit yang sama jadi satu pekerjaan. Judul, versi, dan tautan
+ * diambil dari build terbaru yang memilikinya — build ulang tanpa catatan rilis
+ * tidak menghapus keterangan yang sudah diketahui.
+ */
+export function kelompokkanPekerjaan(
+  baris: readonly Baris[],
+  perubahan: PetaPerubahan = new Map(),
+): PekerjaanCommit[] {
+  const kelompok = new Map<string, Baris[]>();
+  for (const item of baris) {
+    const kunci = kunciPekerjaan(item);
+    const daftar = kelompok.get(kunci);
+    if (daftar) daftar.push(item);
+    else kelompok.set(kunci, [item]);
+  }
+
+  return [...kelompok.entries()]
+    .map(([kunci, isi]): PekerjaanCommit => {
+      const urut = [...isi].sort(
+        (kiri, kanan) => kanan.ts.localeCompare(kiri.ts) || kanan.nomor - kiri.nomor,
+      );
+      const terbaru = urut[0];
+      return {
+        kunci,
+        sha: terbaru.commit_sha,
+        app: terbaru.app,
+        judul: urut.find((item) => item.detail !== "")?.detail ?? "",
+        versi: urut.find((item) => item.versi !== "")?.versi ?? "",
+        ts: terbaru.ts,
+        nomor: terbaru.nomor,
+        tautan: urut.find((item) => item.tautan !== "")?.tautan ?? "",
+        status: terbaru.status,
+        jumlah_build: urut.length,
+        jumlah_gagal: urut.filter((item) => item.status === "failed").length,
+        perubahan: [...(perubahan.get(terbaru.commit_sha) ?? [])],
+      };
+    })
+    .sort(
+      (kiri, kanan) =>
+        kanan.ts.localeCompare(kiri.ts) ||
+        kiri.app.localeCompare(kanan.app) ||
+        kanan.nomor - kiri.nomor,
+    );
+}
+
+/**
  * Kelompokkan build per penulis commit. Penulis kosong tidak dibuatkan kartu —
  * ia hanya dihitung di `tanpa_penulis`, supaya halaman tidak menampilkan
  * developer tanpa nama.
@@ -96,8 +185,9 @@ export function susunKerja(
   sekarang: string = new Date().toISOString(),
   pullRequests: readonly PullRequestRingkas[] = [],
   statusPullRequest: StatusPullRequest = "ok",
+  perubahan: PetaPerubahan = new Map(),
 ): KerjaPayload {
-  const kelompok = new Map<string, BarisKerja[]>();
+  const kelompok = new Map<string, Baris[]>();
   let tanpaPenulis = 0;
 
   for (const run of runs) {
@@ -106,7 +196,7 @@ export function susunKerja(
       tanpaPenulis += 1;
       continue;
     }
-    const baris: BarisKerja = {
+    const baris: Baris = {
       app: run.app,
       nomor: run.number,
       status: run.status,
@@ -130,7 +220,7 @@ export function susunKerja(
         jumlah_aplikasi: new Set(urut.map((item) => item.app)).size,
         jumlah_gagal: urut.filter((item) => item.status === "failed").length,
         versi: versiPerAplikasi(urut),
-        baris: urut,
+        pekerjaan: kelompokkanPekerjaan(urut, perubahan),
       };
     })
     .sort(
@@ -167,21 +257,55 @@ export function tanggalWib(ts: string): string {
   }).format(nilai);
 }
 
+const STATUS_PERUBAHAN: readonly PerubahanBerkas["status"][] = [
+  "ditambah",
+  "diubah",
+  "dihapus",
+  "dinamai",
+];
+
 function isVersiAplikasi(value: unknown): value is VersiAplikasi {
   return hasKeys(value, ["app", "versi"]) && isString(value.app) && isString(value.versi);
 }
 
-function isBarisKerja(value: unknown): value is BarisKerja {
+function isPerubahanBerkas(value: unknown): value is PerubahanBerkas {
   return (
-    hasKeys(value, ["app", "nomor", "status", "ts", "commit_sha", "detail", "versi", "tautan"]) &&
-    isString(value.app) &&
-    isCount(value.nomor) &&
+    hasKeys(value, ["status", "berkas"]) &&
     isString(value.status) &&
-    isString(value.ts) &&
-    isString(value.commit_sha) &&
-    isString(value.detail) &&
+    (STATUS_PERUBAHAN as readonly string[]).includes(value.status) &&
+    isString(value.berkas)
+  );
+}
+
+function isPekerjaanCommit(value: unknown): value is PekerjaanCommit {
+  return (
+    hasKeys(value, [
+      "kunci",
+      "sha",
+      "app",
+      "judul",
+      "versi",
+      "ts",
+      "nomor",
+      "tautan",
+      "status",
+      "jumlah_build",
+      "jumlah_gagal",
+      "perubahan",
+    ]) &&
+    isString(value.kunci) &&
+    isString(value.sha) &&
+    isString(value.app) &&
+    isString(value.judul) &&
     isString(value.versi) &&
-    isString(value.tautan)
+    isString(value.ts) &&
+    isCount(value.nomor) &&
+    isString(value.tautan) &&
+    isString(value.status) &&
+    isCount(value.jumlah_build) &&
+    isCount(value.jumlah_gagal) &&
+    Array.isArray(value.perubahan) &&
+    value.perubahan.every(isPerubahanBerkas)
   );
 }
 
@@ -193,7 +317,7 @@ function isKerjaDeveloper(value: unknown): value is KerjaDeveloper {
       "jumlah_aplikasi",
       "jumlah_gagal",
       "versi",
-      "baris",
+      "pekerjaan",
     ]) &&
     isString(value.penulis) &&
     isCount(value.jumlah_build) &&
@@ -201,8 +325,8 @@ function isKerjaDeveloper(value: unknown): value is KerjaDeveloper {
     isCount(value.jumlah_gagal) &&
     Array.isArray(value.versi) &&
     value.versi.every(isVersiAplikasi) &&
-    Array.isArray(value.baris) &&
-    value.baris.every(isBarisKerja)
+    Array.isArray(value.pekerjaan) &&
+    value.pekerjaan.every(isPekerjaanCommit)
   );
 }
 

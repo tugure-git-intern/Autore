@@ -162,9 +162,9 @@ describe("bacaAudit", () => {
     expect(hasil).toHaveLength(3);
     // Terbaru (baris3) harus di urutan index 0
     // `lingkungan` dinormalkan jadi string kosong untuk baris lama tanpa field itu.
-    expect(hasil[0]).toEqual({ ...baris3, lingkungan: "" });
-    expect(hasil[1]).toEqual({ ...baris2, lingkungan: "" });
-    expect(hasil[2]).toEqual({ ...baris1, lingkungan: "" });
+    expect(hasil[0]).toEqual({ ...baris3, lingkungan: "", versi: "", penyetuju: "" });
+    expect(hasil[1]).toEqual({ ...baris2, lingkungan: "", versi: "", penyetuju: "" });
+    expect(hasil[2]).toEqual({ ...baris1, lingkungan: "", versi: "", penyetuju: "" });
   });
 
   it("membatasi jumlah baris sesuai parameter max", async () => {
@@ -192,7 +192,7 @@ describe("bacaAudit", () => {
     await writeFile(jalur, `\n{bukan json}\n${JSON.stringify(barisSah)}\n   \n`, "utf8");
 
     const hasil = await bacaAudit(100, jalur);
-    expect(hasil).toEqual([{ ...barisSah, lingkungan: "" }]);
+    expect(hasil).toEqual([{ ...barisSah, lingkungan: "", versi: "", penyetuju: "" }]);
   });
 });
 describe("bacaAudit — QA audit log", () => {
@@ -243,6 +243,8 @@ describe("bacaAudit — QA audit log", () => {
       target: "",
       exit: null,
       lingkungan: "",
+      versi: "",
+      penyetuju: "",
     });
   });
 });
@@ -261,5 +263,31 @@ describe("lingkungan pada baris audit", () => {
     // Urut terbaru dulu: connect tanpa lingkungan, lalu promote production.
     expect(hasil[0]).toMatchObject({ action: "connect", lingkungan: "" });
     expect(hasil[1]).toMatchObject({ action: "promote", lingkungan: "production" });
+  });
+});
+
+describe("versi dan penyetuju pada baris audit", () => {
+  it("tersimpan dan terbaca kembali untuk baris promosi", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "autore-audit-versi-"));
+    const jalur = join(dir, "audit.log");
+    vi.spyOn(console, "log").mockImplementation(() => {});
+
+    await catatAudit(
+      { ...BARIS, action: "promote", lingkungan: "production", versi: "1.0.1", penyetuju: "ryusicode" },
+      jalur,
+    );
+
+    const [baris] = await bacaAudit(10, jalur);
+    expect(baris).toMatchObject({ versi: "1.0.1", penyetuju: "ryusicode" });
+  });
+
+  it("baris lama tanpa kedua field jadi string kosong, bukan undefined", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "autore-audit-lama-"));
+    const jalur = join(dir, "audit.log");
+    await writeFile(jalur, `${JSON.stringify({ ...BARIS, ts: "2026-11-06T13:52:34.781Z" })}\n`);
+
+    const [baris] = await bacaAudit(10, jalur);
+    expect(baris.versi).toBe("");
+    expect(baris.penyetuju).toBe("");
   });
 });

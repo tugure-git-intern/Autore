@@ -357,6 +357,8 @@ export function hatchPromote(deps: PromoteDeps = {}): PromoteHandler {
             target: app,
             lingkungan: "production",
             exit: keluaran.code,
+            versi: release.versi ?? "",
+            penyetuju: release.approved_by ?? "",
           });
           return {
             ok: false,
@@ -371,6 +373,8 @@ export function hatchPromote(deps: PromoteDeps = {}): PromoteHandler {
           target: app,
           lingkungan: "production",
           exit: 0,
+          versi: release.versi ?? "",
+          penyetuju: release.approved_by ?? "",
         });
         return {
           ok: true,

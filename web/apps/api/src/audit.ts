@@ -20,6 +20,13 @@ export type BarisAudit = {
    * tetap bekerja apa adanya.
    */
   lingkungan?: string;
+  /**
+   * Versi rilis yang dinaikkan. Tanpa ini, baris promosi tidak bisa dipasangkan
+   * ke commit/pekerjaan yang dibangun — cocokkan lewat waktu saja rapuh.
+   */
+  versi?: string;
+  /** Login penyetuju dari ledger rilis; kosong untuk rilis lama tanpa `approved_by`. */
+  penyetuju?: string;
 };
 
 /**
@@ -35,6 +42,8 @@ export type BarisAuditLengkap = {
   target: string;
   exit: number | null;
   lingkungan: string;
+  versi: string;
+  penyetuju: string;
 };
 
 /** Nilai yang bukan string jadi string kosong, bukan "[object Object]" atau undefined. */
@@ -109,6 +118,8 @@ export async function bacaAudit(max = 100, jalur = jalurAudit()): Promise<BarisA
             target: teks(item.target),
             exit: typeof item.exit === "number" ? item.exit : null,
             lingkungan: teks(item.lingkungan),
+            versi: teks(item.versi),
+            penyetuju: teks(item.penyetuju),
           });
           if (hasil.length >= max) break;
         }

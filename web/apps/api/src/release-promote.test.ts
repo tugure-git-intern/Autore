@@ -425,7 +425,28 @@ describe("jejak audit promosi", () => {
         target: APP,
         lingkungan: "production",
         exit: 0,
+        // Penyetuju datang dari ledger (`approved_by`), pelaku dari sesi: dua nama
+        // inilah yang ditampilkan berdampingan di dashboard.
+        penyetuju: "sari",
+        versi: "",
       });
+    } finally {
+      lepasSemuaKunci();
+    }
+  });
+
+  it("promote mencatat versi rilis dari ledger", async () => {
+    const berkas = ledgerTemp(disetujui(1, DIGEST_1).map((item) => ({ ...item, versi: "1.0.1" })));
+    const audit = vi.fn();
+    const hatch = hatchPromote({
+      ledger: berkas,
+      bin: "autore",
+      spawn: async () => ({ code: 0, stderr: "" }),
+      audit,
+    });
+    try {
+      await hatch.promote(`${APP}:${COMMIT}:1`, orang("budi"));
+      expect(audit.mock.calls[0][0]).toMatchObject({ versi: "1.0.1", penyetuju: "sari", login: "budi" });
     } finally {
       lepasSemuaKunci();
     }
@@ -449,6 +470,7 @@ describe("jejak audit promosi", () => {
         target: APP,
         lingkungan: "production",
         exit: 7,
+        penyetuju: "sari",
       });
     } finally {
       lepasSemuaKunci();

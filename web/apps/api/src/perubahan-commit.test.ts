@@ -35,11 +35,14 @@ function execPalsu(
   keluaran: string,
   sah: readonly string[] | null = null,
   numstat = "",
+  /** Kalau diisi, setiap panggilan git dicatat di sini (untuk memeriksa urutannya). */
+  catatan: string[][] = [],
 ): ExecGit {
   const blok = blokPer(keluaran);
   const blokAngka = blokPer(numstat);
 
   return async (_cwd, args, masukan) => {
+    catatan.push([...args]);
     if (args[0] === "cat-file") {
       return (masukan ?? "")
         .trim()
@@ -136,7 +139,45 @@ describe("bacaPerubahan", () => {
       return "aaa111 missing";
     };
     await bacaPerubahan(new Map([["cek", ["aaa111"]]]), exec, () => "/ws");
-    expect(panggilan).toEqual(["cat-file"]);
+    // Tarik ref dulu boleh; yang penting tidak ada `log` tanpa sha yang sah.
+    expect(panggilan.filter((nama) => nama !== "fetch")).toEqual(["cat-file"]);
+  });
+
+  it("menarik ref dulu supaya commit yang baru dipush terbaca", async () => {
+    const catatan: string[][] = [];
+    await bacaPerubahan(
+      new Map([["cek-tertarik", ["aaa111"]]]),
+      execPalsu(KELUARAN, ["aaa111"], "", catatan),
+      () => "/ws-tarik",
+    );
+
+    expect(catatan[0]).toEqual(["fetch", "--prune", "--quiet", "origin"]);
+    expect(catatan[1]?.[0]).toBe("cat-file");
+  });
+
+  it("tidak menarik ref lagi dalam lima menit untuk salinan yang sama", async () => {
+    const catatan: string[][] = [];
+    const exec = execPalsu(KELUARAN, ["aaa111"], "", catatan);
+    const sha = new Map([["cek-sekali", ["aaa111"]]]);
+
+    await bacaPerubahan(sha, exec, () => "/ws-sekali");
+    await bacaPerubahan(sha, exec, () => "/ws-sekali");
+
+    expect(catatan.filter((args) => args[0] === "fetch")).toHaveLength(1);
+  });
+
+  it("tarikan yang gagal tetap memakai salinan lokal", async () => {
+    const exec: ExecGit = async (_cwd, args, masukan) => {
+      if (args[0] === "fetch") throw new Error("fatal: unable to access remote");
+      if (args[0] === "cat-file") return `${(masukan ?? "").trim()} commit 12`;
+      return args.includes("--numstat") ? "" : KELUARAN;
+    };
+
+    const peta = await bacaPerubahan(new Map([["cek-luring", ["aaa111"]]]), exec, () => "/ws-luring");
+    expect(peta.get("aaa111")).toEqual([
+      { status: "diubah", berkas: "VERSION", tambah: null, hapus: null },
+      { status: "ditambah", berkas: "server.py", tambah: null, hapus: null },
+    ]);
   });
 });
 

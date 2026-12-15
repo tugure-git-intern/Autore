@@ -21,6 +21,12 @@ const TIMEOUT_MS = 10_000;
 const MAX_BUFFER = 4 * 1024 * 1024;
 const BATAS_SHA_PER_APP = 200;
 
+/** Jeda minimum antar `git fetch` untuk satu salinan repo. */
+const FETCH_CACHE_MS = 5 * 60_000;
+
+/** Kapan terakhir tiap salinan repo ditarik; kunci = direktori salinan. */
+const tarikTerakhir = new Map<string, number>();
+
 /** Jalankan git di direktori salinan repo; disuntik di tes supaya tak butuh git nyata. */
 export const execGit: ExecGit = (cwd, args, masukan) =>
   new Promise((selesai, gagal) => {
@@ -99,6 +105,28 @@ export function uraiAngkaBaris(keluaran: string): Map<string, Map<string, AngkaB
 }
 
 /**
+ * Tarik ref terbaru dulu. Salinan workspace sering ketinggalan dari GitHub: commit
+ * yang SUDAH dibangun Jenkins (jadi pasti ada di remote) belum tentu ada di salinan
+ * lokal, dan rinciannya tampak "belum tersedia" padahal commitnya ada.
+ *
+ * Dibatasi sekali per app per `FETCH_CACHE_MS` — sekali per request berarti tiap
+ * pembaca halaman menunggu jaringan. Kegagalannya ditelan, termasuk kehabisan
+ * waktu: salinan lokal tetap dipakai apa adanya, bukan halaman galat. Jaringan
+ * yang lambat hanya membuat rinciannya ketinggalan, bukan hilang.
+ */
+async function tarikTerbaru(git: ExecGit, dir: string, sekarang: number = Date.now()): Promise<void> {
+  if (sekarang - (tarikTerakhir.get(dir) ?? 0) < FETCH_CACHE_MS) return;
+  // Ditandai sebelum menunggu jaringan: percobaan yang gagal pun jangan diulang
+  // di tiap request berikutnya.
+  tarikTerakhir.set(dir, sekarang);
+  try {
+    await git(dir, ["fetch", "--prune", "--quiet", "origin"]);
+  } catch {
+    // sengaja ditelan; lihat catatan di atas.
+  }
+}
+
+/**
  * Hanya SHA yang benar-benar ada di salinan repo yang boleh masuk `git log`:
  * satu SHA asing membuat git berhenti dengan "bad object" dan menghapus rincian
  * seluruh app itu. `cat-file --batch-check` menjawab "missing" tanpa gagal.
@@ -131,6 +159,7 @@ export async function bacaPerubahan(
     .filter(([, shas]) => shas.some((sha) => sha !== ""))
     .map(async ([app, shas]) => {
       const dir = join(workspace(), app);
+      await tarikTerbaru(git, dir);
       const ada = await shaAda(git, dir, shas);
       if (ada.length === 0) return;
       const keluaran = await git(dir, [

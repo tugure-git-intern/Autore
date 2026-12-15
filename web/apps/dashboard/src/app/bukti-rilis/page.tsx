@@ -121,16 +121,20 @@ function Dokumen({ bukti }: { bukti: BuktiRilis }) {
                   {langkah.pelaku === "" ? null : (
                     <span className="text-gray-700 dark:text-gray-300">{langkah.pelaku}</span>
                   )}
-                  {langkah.digest === "" ? null : (
-                    <span className="font-mono text-[11px] text-gray-500 dark:text-[var(--color-muted)]">
-                      {langkah.digest.slice(0, 19)}
-                    </span>
-                  )}
                   <span className="text-gray-600 dark:text-[var(--color-muted)]">
                     {waktuJakarta(langkah.ts)}
                   </span>
                   {langkah.catatan === "" ? null : (
-                    <span className="text-rose-700 dark:text-rose-400">{langkah.catatan}</span>
+                    <span
+                      className={
+                        langkah.outcome.includes("failed")
+                          ? "max-w-full truncate text-rose-700 dark:text-rose-400"
+                          : "max-w-full truncate text-gray-600 dark:text-[var(--color-muted)]"
+                      }
+                      title={langkah.catatan}
+                    >
+                      {langkah.catatan.length > 90 ? `${langkah.catatan.slice(0, 90)}…` : langkah.catatan}
+                    </span>
                   )}
                 </li>
               ))}

@@ -42,7 +42,7 @@ function siapkan(jam: { now: number }, buat: typeof createApp = createApp) {
     undefined, // konsol
     undefined, // lingkungan
     async () => ({ data: { generated_at: "", items: [], ringkas: { hari_ini: 0, gagal: 0, versi_naik: 0 } } as never, stale: false }), // notifikasi
-    undefined, // bukti
+    async () => ({ data: { app: "x" } }) as never, // bukti (stub: tes ini soal ember, bukan isi dokumen)
     async () => ({}) as never, // peran
     async () => ({ data: {} as never, stale: false }), // kerja
   );
@@ -117,5 +117,22 @@ describe("AUTORE_RATE_LIMIT menaikkan semua ember", () => {
       delete process.env.AUTORE_RATE_LIMIT;
       vi.resetModules();
     }
+  });
+
+  /**
+   * Halaman bukti rilis adalah pembacaan: satu halaman plus beberapa tab lain
+   * sudah melewati 10 permintaan per menit. Saat endpoint ini ikut ember aksi
+   * tulis, audit rilis menerima 429 padahal tidak ada tulisan yang terjadi.
+   */
+  it("bukti rilis dilayani ember baca, bukan ember aksi", async () => {
+    const jam = { now: 2_000_000 };
+    const app = siapkan(jam);
+
+    const status: number[] = [];
+    for (let i = 0; i < 15; i += 1) {
+      status.push((await pukul(app, "/api/releases/x:abc:1/bukti?app=x")).status);
+    }
+
+    expect(status.filter((s) => s === 429)).toHaveLength(0);
   });
 });

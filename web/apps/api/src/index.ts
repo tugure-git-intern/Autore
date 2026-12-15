@@ -336,11 +336,14 @@ export function createApp(
   app.use("/api/releases/:id/rollback", requireSession(auth, "qa"));
   // Promosi ke production adalah gerbang manual terakhir: hanya admin.
   app.use("/api/releases/:id/promote", requireSession(auth, "admin"));
-  app.use("/api/releases/*", rateLimiter);
   // Bukti rilis: dokumen audit read-only — tidak menulis berkas dan tidak
-  // menambah baris audit. Gerbang role sama dengan rilis lain; `:id` datang
-  // sebagai id rilis ter-encode (`app:commit:build`).
+  // menambah baris audit. Karena itu ia masuk ember BACA, bukan ember aksi:
+  // satu halaman bukti plus beberapa tab sudah melewati 10/menit, dan audit
+  // rilis jadi kena 429 padahal tidak ada satu pun tulisan terjadi. Gerbang
+  // role sama dengan rilis lain; `:id` datang sebagai id rilis ter-encode
+  // (`app:commit:build`).
   app.use("/api/releases/:id/bukti", requireSession(auth, "dev"));
+  app.use("/api/releases/:id/bukti", pembatasBaca);
   app.get("/api/releases/:id/bukti", async (c) => {
     const app = c.req.query("app")?.trim();
     if (!app) return c.json({ error: "app wajib diisi" }, 400);
@@ -353,6 +356,7 @@ export function createApp(
     }
   });
 
+  app.use("/api/releases/*", rateLimiter);
 
   // Rekap kerja per developer: read-only, cache 60 detik di loader karena
   // endpoint ini menembak Jenkins untuk seluruh riwayat yang masih disimpan.

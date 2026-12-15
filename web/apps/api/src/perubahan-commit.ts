@@ -1,0 +1,119 @@
+import { execFile } from "node:child_process";
+import { join } from "node:path";
+
+import type { PerubahanBerkas, PetaPerubahan } from "@autore/contracts";
+
+import { jalurWorkspace } from "./workspace";
+
+/**
+ * Daftar berkas yang berubah di tiap commit, dibaca dari salinan repo yang sudah
+ * ada di workspace (`<app>/.git`) — bukan dari GitHub. Dua sebab: tidak ada kuota
+ * yang habis, dan halaman tetap terisi walau GitHub sedang tak bisa dibaca.
+ *
+ * Semua kegagalan ditelan: rekap kerja adalah halaman pembaca, bukan gerbang.
+ * Salinan repo hilang atau git tidak ada berarti pekerjaannya tampil tanpa
+ * rincian, bukan halaman galat.
+ */
+
+export type ExecGit = (cwd: string, args: readonly string[], masukan?: string) => Promise<string>;
+
+const TIMEOUT_MS = 10_000;
+const MAX_BUFFER = 4 * 1024 * 1024;
+const BATAS_SHA_PER_APP = 200;
+
+/** Jalankan git di direktori salinan repo; disuntik di tes supaya tak butuh git nyata. */
+export const execGit: ExecGit = (cwd, args, masukan) =>
+  new Promise((selesai, gagal) => {
+    const anak = execFile(
+      "git",
+      [...args],
+      { cwd, timeout: TIMEOUT_MS, maxBuffer: MAX_BUFFER },
+      (galat, stdout) => {
+        if (galat) gagal(galat);
+        else selesai(stdout);
+      },
+    );
+    anak.stdin?.end(masukan ?? "");
+  });
+
+const STATUS_GIT: Record<string, PerubahanBerkas["status"]> = {
+  A: "ditambah",
+  M: "diubah",
+  D: "dihapus",
+  T: "diubah",
+  R: "dinamai",
+  C: "dinamai",
+};
+
+/**
+ * `git log --name-status` menulis `A\tberkas`, `M\tberkas`, atau
+ * `R100\tlama\tbaru`; untuk penggantian nama yang dipakai nama barunya.
+ */
+export function uraiPerubahan(keluaran: string): Map<string, PerubahanBerkas[]> {
+  const peta = new Map<string, PerubahanBerkas[]>();
+  let sekarang: PerubahanBerkas[] | undefined;
+
+  for (const baris of keluaran.split("\n")) {
+    if (baris.startsWith("\u0001")) {
+      sekarang = [];
+      peta.set(baris.slice(1).trim(), sekarang);
+      continue;
+    }
+    if (!sekarang) continue;
+    const bagian = baris.split("\t");
+    if (bagian.length < 2) continue;
+    const status = STATUS_GIT[bagian[0].slice(0, 1)];
+    if (!status) continue;
+    sekarang.push({ status, berkas: bagian[bagian.length - 1] });
+  }
+  return peta;
+}
+
+/**
+ * Hanya SHA yang benar-benar ada di salinan repo yang boleh masuk `git log`:
+ * satu SHA asing membuat git berhenti dengan "bad object" dan menghapus rincian
+ * seluruh app itu. `cat-file --batch-check` menjawab "missing" tanpa gagal.
+ */
+async function shaAda(git: ExecGit, dir: string, shas: readonly string[]): Promise<string[]> {
+  const unik = [...new Set(shas.filter((sha) => sha !== ""))].slice(0, BATAS_SHA_PER_APP);
+  if (unik.length === 0) return [];
+
+  const keluaran = await git(dir, ["cat-file", "--batch-check"], `${unik.join("\n")}\n`);
+  // Keluaran cat-file: `<sha> commit <ukuran>`, atau `<sha> missing`.
+  const sah = new Set(
+    keluaran
+      .split("\n")
+      .map((baris) => baris.trim().split(" "))
+      .filter((bagian) => bagian[1] === "commit")
+      .map((bagian) => bagian[0]),
+  );
+  return unik.filter((sha) => sah.has(sha));
+}
+
+/** SHA per app → daftar berkas yang berubah di commit itu. */
+export async function bacaPerubahan(
+  shaPerApp: ReadonlyMap<string, readonly string[]>,
+  git: ExecGit = execGit,
+  workspace: () => string = jalurWorkspace,
+): Promise<PetaPerubahan> {
+  const peta = new Map<string, PerubahanBerkas[]>();
+
+  const tugas = [...shaPerApp.entries()]
+    .filter(([, shas]) => shas.some((sha) => sha !== ""))
+    .map(async ([app, shas]) => {
+      const dir = join(workspace(), app);
+      const ada = await shaAda(git, dir, shas);
+      if (ada.length === 0) return;
+      const keluaran = await git(dir, [
+        "log",
+        "--no-walk",
+        "--name-status",
+        "--format=%x01%H",
+        ...ada,
+      ]);
+      for (const [sha, perubahan] of uraiPerubahan(keluaran)) peta.set(sha, perubahan);
+    });
+
+  await Promise.allSettled(tugas);
+  return peta;
+}

@@ -19,3 +19,4 @@ export * from "./pelaku-audit";
 export * from "./perjalanan-rilis";
 export * from "./peran";
 export * from "./kerja";
+export * from "./cabang";

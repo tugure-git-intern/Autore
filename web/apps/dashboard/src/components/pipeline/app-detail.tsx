@@ -13,6 +13,7 @@ import { type ActivePipeline, type ApplicationRecord, type DashboardStatus, type
 import { dash } from "@/lib/format";
 import { formatDuration, relativeTime, shortSha } from "@/lib/format";
 import { cocokPipeline } from "@/lib/pilih-app";
+import { CabangPanel } from "./cabang-panel";
 import { RincianCommit } from "./rincian-commit";
 import { WorkspacePipeline } from "./workspace-pipeline";
 
@@ -125,6 +126,8 @@ export function AppDetail({
       </div>
 
       <ReleasePanel appId={app.id} appName={app.name} />
+
+      <CabangPanel app={app.id} />
 
       {sedangAktif.length > 0 ? (
         <div

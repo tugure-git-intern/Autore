@@ -2,8 +2,38 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { expect, test, vi } from "vitest";
 import type { KerjaPayload } from "@/lib/contracts";
 import type { ActivePipeline, ApplicationRecord, DashboardStatus, RunRecord } from "@/lib/contracts";
+import type { ApiCabangResponse } from "@/lib/contracts";
 import { BahasaProvider } from "@/components/bahasa-provider";
 import * as klien from "@/lib/kerja-client";
+import * as klienCabang from "@/lib/cabang-client";
+
+/** Panel cabang fetch sendiri; tes lain tidak boleh menyentuh jaringan. */
+vi.mock("@/lib/cabang-client", () => ({ fetchCabang: vi.fn() }));
+
+// Bentuknya sudah diuji di cabang-panel.test; di sini cukup sebagai data.
+const laporanCabang = (ubah: Record<string, unknown> = {}) =>
+  ({
+  data: {
+    app: "portal-klaim",
+    job: "portal-klaim-cabang",
+    ada_job: true,
+    generated_at: "2026-12-15T20:19:30Z",
+    cabang: [
+      {
+        nama: "uji/cabang-qa",
+        build: 2,
+        status: "passed",
+        mulai: "2026-12-15T20:14:15Z",
+        durasi_ms: 75_589,
+        url: "http://j/job/portal-klaim-cabang/job/uji%252Fcabang-qa/2/",
+      },
+    ],
+    ...ubah,
+    },
+    stale: false,
+  }) as unknown as ApiCabangResponse;
+
+vi.mocked(klienCabang.fetchCabang).mockResolvedValue(laporanCabang({ ada_job: false, cabang: [] }));
 import { AppDetail } from "./app-detail";
 
 const app: ApplicationRecord = {
@@ -309,4 +339,16 @@ test("klik baris riwayat membuka laci rincian perubahan, dan bisa ditutup", asyn
   // Laci tertutup tetap ada di DOM (supaya animasinya jalan) tapi disembunyikan
   // dari pembaca layar, jadi queryByRole tidak lagi menemukannya.
   expect(screen.queryByRole("dialog", { name: "Rincian perubahan" })).toBeNull();
+});
+
+test("menampilkan build cabang (PR) beserta tautan Jenkins", async () => {
+  vi.mocked(klienCabang.fetchCabang).mockResolvedValue(laporanCabang());
+  gambar();
+
+  expect(await screen.findByRole("heading", { name: "Cabang (PR)" })).toBeVisible();
+  expect(screen.getByText("uji/cabang-qa")).toBeVisible();
+  expect(screen.getByRole("link", { name: /Build #2 di Jenkins/ })).toHaveAttribute(
+    "href",
+    "http://j/job/portal-klaim-cabang/job/uji%252Fcabang-qa/2/",
+  );
 });

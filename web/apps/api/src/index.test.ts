@@ -105,6 +105,29 @@ const ACTIVE: ActivePayload = {
   counts: { running: 1, queued: 1 },
 };
 
+/** Modul cabang dipalsukan: tes rute tidak boleh menjalankan CLI sungguhan. */
+vi.mock("./cabang", () => ({
+  getCabang: vi.fn(async (app: string) => ({
+    data: {
+      app,
+      job: `${app}-cabang`,
+      ada_job: true,
+      generated_at: "2026-12-15T20:19:30Z",
+      cabang: [
+        {
+          nama: "uji/cabang-qa",
+          build: 2,
+          status: "passed",
+          mulai: "2026-12-15T20:14:15Z",
+          durasi_ms: 75_589,
+          url: "http://j/job/cek-cek-cabang/job/uji%252Fcabang-qa/2/",
+        },
+      ],
+    },
+    stale: false,
+  })),
+}));
+
 async function freshApp() {
   vi.resetModules();
   return import("./index");
@@ -1007,5 +1030,27 @@ describe("POST /api/actions/remove", () => {
 
     expect(statuses.every((s) => s === 403)).toBe(true);
     expect(spawn).not.toHaveBeenCalled();
+  });
+});
+
+describe("GET /api/cabang/:app", () => {
+  it("mengembalikan build cabang aplikasi yang diminta", async () => {
+    const app = await testApp();
+
+    const response = await baca(app, "/api/cabang/tes-web");
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    expect(body).toMatchObject({ stale: false, data: { app: "tes-web", job: "tes-web-cabang" } });
+    expect(body.data.cabang[0]).toMatchObject({ nama: "uji/cabang-qa", build: 2 });
+  });
+
+  it("menolak permintaan tanpa sesi", async () => {
+    const app = await testApp();
+
+    const response = await app.request("http://localhost/api/cabang/tes-web");
+
+    expect(response.status).toBe(401);
   });
 });

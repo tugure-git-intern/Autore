@@ -1,5 +1,6 @@
 import { hasKeys, isAbsentOr } from "./guards";
 import type { ActivePayload } from "./active";
+import type { CabangPayload } from "./cabang";
 import type { RunsPayload } from "./runs";
 import type { DashboardStatus } from "./status";
 
@@ -22,6 +23,8 @@ export type ApiStatusResponse = {
 export type ApiRunsResponse = { data: RunsPayload; stale: boolean };
 
 export type ApiActiveResponse = { data: ActivePayload; stale: boolean };
+
+export type ApiCabangResponse = { data: CabangPayload; stale: boolean };
 
 /**
  * Isi `/api/version`: satu angka, versi CLI yang **benar-benar terpasang** di

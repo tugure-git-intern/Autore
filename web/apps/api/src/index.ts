@@ -5,9 +5,10 @@ import { pathToFileURL } from "node:url";
 import { hatchActions, spawnAutore, type ActionResult, type Actions } from "./actions";
 import { loadDashboardStatus, runAutore, type RunAutore } from "./status";
 import { loadVersiCli } from "./version";
-import { roleAtLeast, roleFor, type ActivePayload, type BuktiRilis, type DokumenPeran, type KerjaPayload, type NotifikasiPayload, type RunsPayload, type SbomResult, type UsersSaveBody } from "@autore/contracts";
+import { roleAtLeast, roleFor, type ActivePayload, type BuktiRilis, type CabangPayload, type DokumenPeran, type KerjaPayload, type NotifikasiPayload, type RunsPayload, type SbomResult, type UsersSaveBody } from "@autore/contracts";
 import { getRunsLengkap } from "./runs";
 import { getActive } from "./active";
+import { getCabang } from "./cabang";
 import { bacaBodyQuickStart, type HasilBaca } from "./quick-start";
 import { bacaBodyConnect, type HasilBacaConnect } from "./connect";
 import { bacaBodyHapusApp, type HasilBacaHapus } from "./hapus-app";
@@ -67,6 +68,7 @@ const BATAS_SCAN = BATAS_UJI ?? 5;
 
 export type RunsLoader = () => Promise<{ data: RunsPayload; stale: boolean }>;
 export type ActiveLoader = () => Promise<{ data: ActivePayload; stale: boolean }>;
+export type CabangLoader = (app: string) => Promise<{ data: CabangPayload; stale: boolean }>;
 export type SbomLoader = (app: string) => Promise<SbomResult>;
 export type AuditLoader = (max?: number) => Promise<BarisAuditLengkap[]>;
 export type NotifikasiLoader = () => Promise<{ data: NotifikasiPayload; stale: boolean }>;
@@ -271,6 +273,7 @@ export function createApp(
   bukti: BuktiLoader = (app, id, oleh) => getBuktiRilis(app, id, oleh),
   peran: PeranLoader = (oleh) => getDokumenPeran(oleh),
   kerja: KerjaLoader = () => getKerja(),
+  cabang: CabangLoader = (app) => getCabang(app),
 ) {
   const app = new Hono<{ Variables: SesiVars }>();
   const limiterConsole = rateLimit({ limit: BATAS_CONSOLE, windowMs: 60_000, now: clock });
@@ -293,6 +296,7 @@ export function createApp(
   app.use("/api/runs", requireSession(auth, "dev"));
   app.use("/api/active", requireSession(auth, "dev"));
   app.use("/api/releases", requireSession(auth, "dev"));
+  app.use("/api/cabang/*", requireSession(auth, "dev"));
   app.use("/api/status", requireSession(auth, "dev"));
   app.use("/api/version", requireSession(auth, "dev"));
 
@@ -315,6 +319,14 @@ export function createApp(
   app.get("/api/active", async (c) => {
     c.header("Cache-Control", "no-store");
     return c.json(await active());
+  });
+
+  // Build cabang (PR): cache 60 detik per aplikasi di dalam `getCabang`; Jenkins
+  // diam tetap 200 + stale. Terpisah dari /api/runs supaya build cabang tidak
+  // pernah tercampur dengan jalur rilis.
+  app.get("/api/cabang/:app", async (c) => {
+    c.header("Cache-Control", "no-store");
+    return c.json(await cabang(c.req.param("app")));
   });
 
   app.get("/api/releases", async (c) => {

@@ -49,14 +49,21 @@ const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingm
  * Aksi tulis tetap ketat karena memerintahkan Jenkins jalan; pembacaan dilonggarkan
  * karena beban sebenarnya sudah ditahan cache 60 detik di server.
  */
-const BATAS_TULIS = (() => {
+/** Setelan uji: `AUTORE_RATE_LIMIT` menaikkan SEMUA ember sekaligus. Suite E2E
+ * mengirim ratusan permintaan terautentikasi per menit dengan satu login, jadi
+ * ember baca (30/menit) habis di tengah suite lalu halaman berikutnya - mis.
+ * /audit - menerima 429 alih-alih data. Produksi tidak menyetel variabel ini,
+ * jadi batas bawaan per jenis di bawah tetap berlaku di sana. */
+const BATAS_UJI = (() => {
   const nilai = Number.parseInt(process.env.AUTORE_RATE_LIMIT ?? "", 10);
-  return Number.isInteger(nilai) && nilai > 0 ? nilai : 10;
+  return Number.isInteger(nilai) && nilai > 0 ? nilai : null;
 })();
+
+const BATAS_TULIS = BATAS_UJI ?? 10;
 /** Baca: 30/menit cukup untuk 3 tab + klik; sisanya ditahan cache server. */
-const BATAS_BACA = 30;
+const BATAS_BACA = BATAS_UJI ?? 30;
 /** Scan SBOM memanggil Trivy: satu-satunya baca yang benar-benar mahal. */
-const BATAS_SCAN = 5;
+const BATAS_SCAN = BATAS_UJI ?? 5;
 
 export type RunsLoader = () => Promise<{ data: RunsPayload; stale: boolean }>;
 export type ActiveLoader = () => Promise<{ data: ActivePayload; stale: boolean }>;

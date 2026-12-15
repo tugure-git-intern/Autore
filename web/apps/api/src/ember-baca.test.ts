@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { encode } from "@auth/core/jwt";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { createApp } from "./index";
 
@@ -23,8 +23,8 @@ async function cookie() {
   return cookieSah;
 }
 
-function siapkan(jam: { now: number }) {
-  return createApp(
+function siapkan(jam: { now: number }, buat: typeof createApp = createApp) {
+  return buat(
     (async () => ({ ok: true })) as never, // run
     { deploy: async () => ({ ok: true }) } as never, // actions
     async () => ({ data: { developers: [], tanpa_penulis: {}, total_build: 0 } as never, stale: false }), // runs
@@ -93,5 +93,29 @@ describe("ember rate limit terpisah", () => {
       expect((await pukul(app, "/api/actions/deploy")).status).not.toBe(429);
     }
     expect((await pukul(app, "/api/actions/deploy")).status).toBe(429);
+  });
+});
+
+/**
+ * Kontrak setelan uji: `AUTORE_RATE_LIMIT` menaikkan SEMUA ember, bukan hanya
+ * ember tulis. Suite E2E hermetik memakai satu login untuk ratusan permintaan
+ * per menit; kalau ember baca tetap 30/menit, kuota habis di tengah suite dan
+ * halaman yang menyusul - mis. /audit - menerima 429 alih-alih data.
+ */
+describe("AUTORE_RATE_LIMIT menaikkan semua ember", () => {
+  it("ember baca ikut naik, bukan hanya ember tulis", async () => {
+    process.env.AUTORE_RATE_LIMIT = "5";
+    vi.resetModules();
+    try {
+      const { createApp: buatUji } = await import("./index");
+      const app = siapkan({ now: 5_000_000 }, buatUji);
+      for (let i = 0; i < 5; i += 1) {
+        expect((await pukul(app, "/api/notifikasi")).status).toBe(200);
+      }
+      expect((await pukul(app, "/api/notifikasi")).status).toBe(429);
+    } finally {
+      delete process.env.AUTORE_RATE_LIMIT;
+      vi.resetModules();
+    }
   });
 });

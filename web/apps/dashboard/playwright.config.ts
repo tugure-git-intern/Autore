@@ -58,8 +58,9 @@ const webServer: PlaywrightTestConfig["webServer"] = HIDUP
           AUTORE_WORKSPACE: TMP,
           AUTORE_ENVIRONMENTS: path.join(FIXTURE, "environments.json"),
           AUTORE_AUDIT_LOG: path.join(TMP, "audit.log"),
-          // Suite penuh mengirim lebih dari 10 request terautentikasi per menit;
-          // batas produksi 10 tetap default di API.
+          // Suite penuh mengirim ratusan request terautentikasi per menit dengan
+          // satu login; API memakai angka ini untuk SEMUA ember (baca/scan/tulis).
+          // Batas bawaan 30/5/10 tetap berlaku di produksi yang tidak menyetelnya.
           AUTORE_RATE_LIMIT: "1000",
         },
       },

@@ -45,6 +45,7 @@ const ROUTES = [
   { path: "/", file: "dashboard" },
   { path: "/applications", file: "applications" },
   { path: "/pipeline", file: "pipeline" },
+  { path: "/kerja", file: "kerja" },
   { path: "/security", file: "security" },
 ] as const;
 
@@ -90,6 +91,7 @@ test.describe("Autore dashboard visual contract @1280x720", () => {
       "/",
       "/applications",
       "/pipeline",
+      "/kerja",
       "/notifikasi",
       "/security",
       "/audit",

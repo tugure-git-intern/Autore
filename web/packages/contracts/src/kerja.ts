@@ -191,7 +191,10 @@ export function susunKerja(
   statusPullRequest: StatusPullRequest = "ok",
   perubahan: PetaPerubahan = new Map(),
 ): KerjaPayload {
-  const kelompok = new Map<string, Baris[]>();
+  // Kunci = penulis huruf kecil: `MAliffadlan` dan `maliffadlan` (email sama)
+  // pernah terhitung sebagai dua developer. `tampil` menyimpan ejaan dari run
+  // terbaru orang itu, jadi namanya tidak berubah-ubah sendiri.
+  const kelompok = new Map<string, { tampil: string; ts: string; baris: Baris[] }>();
   let tanpaPenulis = 0;
 
   for (const run of runs) {
@@ -210,16 +213,24 @@ export function susunKerja(
       versi: (run.versi ?? "").trim(),
       tautan: run.url ?? "",
     };
-    const daftar = kelompok.get(penulis);
-    if (daftar) daftar.push(baris);
-    else kelompok.set(penulis, [baris]);
+    const kunciOrang = penulis.toLowerCase();
+    const daftar = kelompok.get(kunciOrang);
+    if (daftar) {
+      daftar.baris.push(baris);
+      if (run.started_at > daftar.ts) {
+        daftar.tampil = penulis;
+        daftar.ts = run.started_at;
+      }
+    } else {
+      kelompok.set(kunciOrang, { tampil: penulis, ts: run.started_at, baris: [baris] });
+    }
   }
 
-  const developers = [...kelompok.entries()]
-    .map(([penulis, baris]): KerjaDeveloper => {
+  const developers = [...kelompok.values()]
+    .map(({ tampil, baris }): KerjaDeveloper => {
       const urut = [...baris].sort((kiri, kanan) => kanan.ts.localeCompare(kiri.ts));
       return {
-        penulis,
+        penulis: tampil,
         jumlah_build: urut.length,
         jumlah_aplikasi: new Set(urut.map((item) => item.app)).size,
         jumlah_gagal: urut.filter((item) => item.status === "failed").length,

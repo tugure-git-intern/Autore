@@ -16,6 +16,54 @@ const LABEL_STATUS: Record<PerubahanBerkas["status"], KunciTerjemah> = {
   dinamai: "laci.statusDinamai",
 };
 
+/**
+ * Kepala rincian. Cukup untuk menggambar rincian walau pekerjaannya tidak
+ * terbaca, dan cukup untuk halaman yang sudah punya pekerjaannya sendiri
+ * (Rekap Kerja) tanpa perlu meminta ulang `/api/kerja`.
+ */
+export type RingkasCommit = {
+  status: string;
+  sha: string;
+  nomor: number;
+  judul: string;
+  penulis: string;
+  versi: string;
+  /** Kosong di halaman yang tidak punya catatan durasi. */
+  durasiMs: number | null;
+  ts: string;
+  tautan: string;
+};
+
+/** Dari riwayat build: durasi dan tautan Jenkins ikut, versi belum tentu ada. */
+export function ringkasDariRun(run: RunRecord): RingkasCommit {
+  return {
+    status: run.status,
+    sha: run.commit_sha ?? "",
+    nomor: run.number,
+    judul: (run.commit_subject ?? "").trim(),
+    penulis: run.author ?? "",
+    versi: (run.versi ?? "").trim(),
+    durasiMs: run.duration_ms,
+    ts: run.started_at,
+    tautan: run.url ?? "",
+  };
+}
+
+/** Dari pekerjaan: versi dan tautannya sudah pasti, durasinya memang tak ada. */
+export function ringkasDariPekerjaan(pekerjaan: PekerjaanCommit, penulis: string): RingkasCommit {
+  return {
+    status: pekerjaan.status,
+    sha: pekerjaan.sha,
+    nomor: pekerjaan.nomor,
+    judul: pekerjaan.judul.trim(),
+    penulis,
+    versi: pekerjaan.versi.trim(),
+    durasiMs: null,
+    ts: pekerjaan.ts,
+    tautan: pekerjaan.tautan,
+  };
+}
+
 /** "tolak" dan "gagal" dipisah: akun tanpa wewenang bukan server yang rusak. */
 type Isi =
   | { jenis: "memuat" }
@@ -24,49 +72,17 @@ type Isi =
   | { jenis: "ada"; pekerjaan: PekerjaanCommit | null };
 
 /**
- * Rincian satu commit untuk satu build: apa yang dikerjakan, siapa yang
- * mengerjakan, dan berkas mana saja yang berubah beserta jumlah barisnya.
- * Rekap kerja diminta ulang di sini (bukan diturunkan lewat prop) supaya
- * halaman pipeline tidak ikut memikul payload itu saat lacinya belum dibuka.
+ * Isi rincian satu commit: apa yang dikerjakan, siapa yang mengerjakan, dan
+ * berkas mana saja yang berubah beserta jumlah barisnya.
  */
-export function RincianCommit({ run }: { run: RunRecord }) {
+export function IsiRincian({
+  ringkas,
+  pekerjaan,
+}: {
+  ringkas: RingkasCommit;
+  pekerjaan: PekerjaanCommit | null;
+}) {
   const { bahasa, t } = useBahasa();
-  const [isi, setIsi] = useState<Isi>({ jenis: "memuat" });
-
-  useEffect(() => {
-    let hidup = true;
-    void fetchKerja().then((hasil) => {
-      if (!hidup) return;
-      if (hasil.jenis === "terlarang") {
-        setIsi({ jenis: "tolak" });
-        return;
-      }
-      if (hasil.jenis === "gagal") {
-        setIsi({ jenis: "gagal" });
-        return;
-      }
-      const pekerjaan =
-        hasil.kerja.developers
-          .flatMap((dev) => dev.pekerjaan)
-          .find((p) => p.app === run.app && p.sha === run.commit_sha) ?? null;
-      setIsi({ jenis: "ada", pekerjaan });
-    });
-    return () => {
-      hidup = false;
-    };
-  }, [run.app, run.commit_sha]);
-
-  if (isi.jenis === "memuat") return <p className="text-sm text-muted">{t("laci.memuat")}</p>;
-  if (isi.jenis === "tolak") return <p className="text-sm text-muted">{t("laci.terlarang")}</p>;
-  if (isi.jenis === "gagal") {
-    return (
-      <p role="alert" className="text-sm text-red-700 dark:text-red-300">
-        {t("laci.gagal")}
-      </p>
-    );
-  }
-
-  const pekerjaan = isi.pekerjaan;
   const perubahan = pekerjaan?.perubahan ?? [];
   const total = perubahan.reduce(
     (jumlah, berkas) => ({
@@ -82,31 +98,33 @@ export function RincianCommit({ run }: { run: RunRecord }) {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2 text-sm">
-        <StatusBadge status={run.status as AppStatus} />
-        <span className="font-mono text-xs text-muted">{shortSha(run.commit_sha)}</span>
-        <span className="text-xs text-muted">{`#${run.number}`}</span>
+        <StatusBadge status={ringkas.status as AppStatus} />
+        <span className="font-mono text-xs text-muted">{shortSha(ringkas.sha)}</span>
+        <span className="text-xs text-muted">{`#${ringkas.nomor}`}</span>
       </div>
 
       <p className="break-words text-sm text-ink">
-        {run.commit_subject?.trim() || t("laci.tanpaSubjek")}
+        {ringkas.judul || t("laci.tanpaSubjek")}
       </p>
 
       <dl className="grid grid-cols-2 gap-3 text-sm">
         <div className="min-w-0">
           <dt className="text-xs uppercase tracking-wide text-muted">{t("detail.penulis")}</dt>
-          <dd className="mt-0.5 break-words text-ink">{dash(run.author)}</dd>
+          <dd className="mt-0.5 break-words text-ink">{dash(ringkas.penulis)}</dd>
         </div>
         <div className="min-w-0">
           <dt className="text-xs uppercase tracking-wide text-muted">{t("detail.versi")}</dt>
-          <dd className="mt-0.5 break-words font-mono text-ink">{pekerjaan?.versi?.trim() || "—"}</dd>
+          <dd className="mt-0.5 break-words font-mono text-ink">{ringkas.versi || "—"}</dd>
         </div>
-        <div className="min-w-0">
-          <dt className="text-xs uppercase tracking-wide text-muted">{t("riwayat.kolomDurasi")}</dt>
-          <dd className="mt-0.5 text-ink">{formatDuration(run.duration_ms)}</dd>
-        </div>
+        {ringkas.durasiMs === null ? null : (
+          <div className="min-w-0">
+            <dt className="text-xs uppercase tracking-wide text-muted">{t("riwayat.kolomDurasi")}</dt>
+            <dd className="mt-0.5 text-ink">{formatDuration(ringkas.durasiMs)}</dd>
+          </div>
+        )}
         <div className="min-w-0">
           <dt className="text-xs uppercase tracking-wide text-muted">{t("riwayat.kolomWaktu")}</dt>
-          <dd className="mt-0.5 text-ink">{relativeTime(run.started_at, Date.now(), bahasa)}</dd>
+          <dd className="mt-0.5 text-ink">{relativeTime(ringkas.ts, Date.now(), bahasa)}</dd>
         </div>
       </dl>
 
@@ -148,9 +166,9 @@ export function RincianCommit({ run }: { run: RunRecord }) {
         ) : null}
       </div>
 
-      {run.url ? (
+      {ringkas.tautan ? (
         <a
-          href={run.url}
+          href={ringkas.tautan}
           target="_blank"
           rel="noreferrer"
           className="inline-flex items-center gap-1.5 text-sm text-blue-600 hover:underline dark:text-blue-300"
@@ -161,4 +179,49 @@ export function RincianCommit({ run }: { run: RunRecord }) {
       ) : null}
     </div>
   );
+}
+
+/**
+ * Rincian satu commit untuk satu build di halaman Pipeline. Rekap kerja diminta
+ * ulang di sini (bukan diturunkan lewat prop) supaya halaman pipeline tidak ikut
+ * memikul payload itu saat lacinya belum dibuka.
+ */
+export function RincianCommit({ run }: { run: RunRecord }) {
+  const { t } = useBahasa();
+  const [isi, setIsi] = useState<Isi>({ jenis: "memuat" });
+
+  useEffect(() => {
+    let hidup = true;
+    void fetchKerja().then((hasil) => {
+      if (!hidup) return;
+      if (hasil.jenis === "terlarang") {
+        setIsi({ jenis: "tolak" });
+        return;
+      }
+      if (hasil.jenis === "gagal") {
+        setIsi({ jenis: "gagal" });
+        return;
+      }
+      const pekerjaan =
+        hasil.kerja.developers
+          .flatMap((dev) => dev.pekerjaan)
+          .find((p) => p.app === run.app && p.sha === run.commit_sha) ?? null;
+      setIsi({ jenis: "ada", pekerjaan });
+    });
+    return () => {
+      hidup = false;
+    };
+  }, [run.app, run.commit_sha]);
+
+  if (isi.jenis === "memuat") return <p className="text-sm text-muted">{t("laci.memuat")}</p>;
+  if (isi.jenis === "tolak") return <p className="text-sm text-muted">{t("laci.terlarang")}</p>;
+  if (isi.jenis === "gagal") {
+    return (
+      <p role="alert" className="text-sm text-red-700 dark:text-red-300">
+        {t("laci.gagal")}
+      </p>
+    );
+  }
+
+  return <IsiRincian ringkas={ringkasDariRun(run)} pekerjaan={isi.pekerjaan} />;
 }

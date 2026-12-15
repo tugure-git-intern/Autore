@@ -123,6 +123,7 @@ describe("Sidebar", () => {
       "/",
       "/applications",
       "/pipeline",
+      "/kerja",
       "/notifikasi",
       "/security",
       "/audit",

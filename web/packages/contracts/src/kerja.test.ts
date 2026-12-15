@@ -16,6 +16,19 @@ function run(isi: Partial<RunRecord> & { app: string; number: number }): RunReco
 }
 
 describe("susunKerja", () => {
+  it("menggabungkan penulis yang cuma beda huruf besar/kecil", () => {
+    const hasil = susunKerja([
+      run({ app: "kol", number: 67, author: "MAliffadlan <maliffadlan@gmail.com>", started_at: "2026-12-15T02:00:00.000Z" }),
+      run({ app: "cek", number: 60, author: "maliffadlan <maliffadlan@gmail.com>", started_at: "2026-12-14T02:00:00.000Z" }),
+    ]);
+
+    expect(hasil.developers).toHaveLength(1);
+    expect(hasil.developers[0].jumlah_build).toBe(2);
+    // Ejaan dari run terbaru yang dipakai, bukan yang lama.
+    expect(hasil.developers[0].penulis).toBe("MAliffadlan <maliffadlan@gmail.com>");
+  });
+
+
   it("mengelompokkan build per penulis commit, terbaru dulu", () => {
     const hasil = susunKerja([
       run({ app: "cek-cek", number: 86, started_at: "2026-12-14T02:00:00.000Z" }),

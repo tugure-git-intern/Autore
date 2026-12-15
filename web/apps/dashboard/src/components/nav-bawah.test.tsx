@@ -21,7 +21,7 @@ afterEach(() => {
 });
 
 describe("NavBawah", () => {
-  it("lima tujuan dengan label pendek, semuanya sasaran sentuh 44px", () => {
+  it("enam tujuan dengan label pendek, semuanya sasaran sentuh 44px", () => {
     render(<NavBawah />);
 
     const tautan = screen.getAllByRole("link");
@@ -29,6 +29,7 @@ describe("NavBawah", () => {
       "Dashboard",
       "Aplikasi",
       "Pipeline",
+      "Kerja",
       "Keamanan",
       "Audit",
     ]);
@@ -37,17 +38,17 @@ describe("NavBawah", () => {
     expect(screen.queryByText("Daftar Aplikasi")).toBeNull();
   });
 
-  it("admin mendapat tujuan keenam Setelan; dev dan qa tidak", () => {
+  it("admin mendapat tujuan ketujuh Setelan; dev dan qa tidak", () => {
     renderBar("admin");
     expect(screen.getAllByRole("link").map((t) => t.textContent)).toContain("Setelan");
-    // Console Log ada di sidebar desktop, bukan di kolom ketujuh bar bawah.
+    // Console Log ada di sidebar desktop, bukan di kolom kedelapan bar bawah.
     expect(screen.queryByRole("link", { name: "Konsol" })).toBeNull();
     cleanup();
 
     for (const role of ["dev", "qa"] as const) {
       renderBar(role);
       expect(screen.queryByRole("link", { name: "Setelan" })).toBeNull();
-      expect(screen.getAllByRole("link")).toHaveLength(5);
+      expect(screen.getAllByRole("link")).toHaveLength(6);
       cleanup();
     }
   });
@@ -68,9 +69,9 @@ describe("NavBawah", () => {
     expect(bar.className).toContain("bottom-0");
     expect(bar.className).toContain("lg:hidden");
     expect(bar.className).toContain("pb-[env(safe-area-inset-bottom)]");
-    // Satu kolom per tujuan: 6 untuk admin, tidak ada label yang terpotong.
+    // Satu kolom per tujuan: 7 untuk admin, label terpendek tetap muat 390px.
     expect(container.querySelector("nav > div")?.getAttribute("style")).toContain(
-      "repeat(6, minmax(0, 1fr))",
+      "repeat(7, minmax(0, 1fr))",
     );
   });
 

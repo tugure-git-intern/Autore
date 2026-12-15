@@ -25,6 +25,7 @@ const LABEL_PENDEK: Record<HrefMenu, KunciTerjemah> = {
   "/": "nav.dashboard",
   "/applications": "nav.aplikasiPendek",
   "/pipeline": "nav.pipelinePendek",
+  "/kerja": "nav.kerjaPendek",
   "/security": "nav.keamananPendek",
   "/audit": "nav.auditPendek",
   "/notifikasi": "nav.notifikasiPendek",

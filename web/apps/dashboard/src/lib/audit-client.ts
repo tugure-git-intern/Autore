@@ -15,6 +15,10 @@ export interface AuditEntry {
   exit: number | null;
   /** `staging`/`production` untuk aksi rilis; string kosong untuk aksi lain. */
   lingkungan?: string;
+  /** Versi rilis yang dinaikkan (khusus promosi); kosong untuk baris lama. */
+  versi?: string;
+  /** Login penyetuju dari ledger rilis; kosong untuk rilis lama tanpa approval. */
+  penyetuju?: string;
 }
 
 export interface AuditResponse {

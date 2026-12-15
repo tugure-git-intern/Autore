@@ -265,6 +265,18 @@ export function AuditTimeline({ entries }: AuditTimelineProps) {
                             {item.lingkungan}
                           </span>
                         ) : null}
+                        {/* Promosi production: versi yang naik dan orang yang menyetujuinya.
+                            Baris lama tidak punya keduanya — jangan tampilkan kalimat kosong. */}
+                        {item.versi ? (
+                          <span className="rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700 dark:border-indigo-900 dark:bg-indigo-950/60 dark:text-indigo-300">
+                            {tf("audit.versi", { versi: item.versi })}
+                          </span>
+                        ) : null}
+                        {item.penyetuju ? (
+                          <span className="text-xs text-gray-600 dark:text-[var(--color-muted)]">
+                            {tf("audit.disetujuiOleh", { nama: item.penyetuju })}
+                          </span>
+                        ) : null}
                       </div>
 
                       {/* Status Badge */}

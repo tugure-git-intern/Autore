@@ -30,7 +30,33 @@ const ENTRIES: AuditEntry[] = [
   },
 ];
 
+const PROMOSI: AuditEntry = {
+  ts: "2026-12-09T16:11:53.397Z",
+  login: "Andrian-Maulana",
+  email: "andrian@tugu-re.com",
+  action: "promote",
+  target: "cek-cek",
+  exit: 0,
+  lingkungan: "production",
+  versi: "1.0.1",
+  penyetuju: "ryusicode",
+};
+
 describe("AuditTimeline", () => {
+  it("baris promosi menyebut versi dan penyetuju", () => {
+    render(<AuditTimeline entries={[PROMOSI]} />);
+
+    expect(screen.getByText("Versi 1.0.1")).toBeTruthy();
+    expect(screen.getByText("Disetujui oleh ryusicode")).toBeTruthy();
+  });
+
+  it("baris promosi lama tanpa versi/penyetuju tidak menampilkan kalimat kosong", () => {
+    render(<AuditTimeline entries={[{ ...PROMOSI, versi: "", penyetuju: "" }]} />);
+
+    expect(screen.queryByText(/^Versi /)).toBeNull();
+    expect(screen.queryByText(/Disetujui oleh/)).toBeNull();
+  });
+
   it("merender daftar timeline dengan avatar, inisial, narasi, dan badge status", () => {
     render(<AuditTimeline entries={ENTRIES} />);
 

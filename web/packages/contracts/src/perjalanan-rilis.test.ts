@@ -90,6 +90,67 @@ describe("susunPerjalananRilis", () => {
     expect(hasil!.langkah_total).toBe(1);
   });
 
+  it("build sukses mencatat percobaan ulang setelah build gagal sebelumnya", () => {
+    const gagal = event({
+      id: "cek-cek-94-build_failed",
+      ts: "2026-12-14T04:21:36Z",
+      kind: "build_failed",
+      versi: "1.0.1",
+      build_number: 94,
+      error: "8. Verify Checksums",
+    });
+    const sukses = event({
+      id: "cek-cek-130-deploy-staging",
+      ts: "2026-12-15T19:22:54Z",
+      kind: "deploy_result",
+      versi: "1.0.1",
+      outcome: "success",
+      build_number: 130,
+      digest: DIGEST,
+      deployment_id: "cek-cek-130",
+    });
+
+    const hasil = susunPerjalananRilis({
+      app: "cek-cek",
+      kunci: { versi: "1.0.1", commit: COMMIT },
+      events: [gagal, sukses],
+      audit: [],
+    });
+
+    const langkahSukses = hasil!.langkah.find((l) => l.kind === "deploy_result")!;
+    expect(langkahSukses.ulangan).toEqual({ build_number: 94, tahap: "8. Verify Checksums" });
+  });
+
+  it("build sukses sebelum kegagalan tidak dicap percobaan ulang", () => {
+    const sukses = event({
+      id: "cek-cek-70-deploy-staging",
+      ts: "2026-12-13T02:00:00Z",
+      kind: "deploy_result",
+      versi: "1.0.1",
+      outcome: "success",
+      build_number: 70,
+      digest: DIGEST,
+    });
+    const gagal = event({
+      id: "cek-cek-94-build_failed",
+      ts: "2026-12-14T04:21:36Z",
+      kind: "build_failed",
+      versi: "1.0.1",
+      build_number: 94,
+      error: "8. Verify Checksums",
+    });
+
+    const hasil = susunPerjalananRilis({
+      app: "cek-cek",
+      kunci: { versi: "1.0.1", commit: COMMIT },
+      events: [sukses, gagal],
+      audit: [],
+    });
+
+    const langkahSukses = hasil!.langkah.find((l) => l.kind === "deploy_result")!;
+    expect(langkahSukses.ulangan).toBeUndefined();
+  });
+
   it("deploy yang sama ke lingkungan yang sama diringkas, build terakhir menang", () => {
     const lebihBaru = { ...STAGING, ts: "2026-12-09T15:43:34Z", build_number: 50 };
     const hasil = susunPerjalananRilis({

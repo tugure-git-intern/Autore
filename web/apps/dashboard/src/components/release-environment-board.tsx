@@ -29,7 +29,8 @@ function BoardCard({ testId, children }: { testId?: string; children: ReactNode 
   );
 }
 
-const KUNCI_RELEASE: Record<StatusRelease, KunciTerjemah> = {
+/** Dipakai juga oleh halaman bukti rilis supaya label status tidak berbeda antar halaman. */
+export const KUNCI_RELEASE: Record<StatusRelease, KunciTerjemah> = {
   draft: "rilis.draf",
   build_berjalan: "rilis.buildBerjalan",
   siap_staging: "rilis.siapStaging",

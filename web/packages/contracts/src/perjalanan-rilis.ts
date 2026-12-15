@@ -1,4 +1,4 @@
-import { hasKeys, isCount, isString } from "./guards";
+import { hasKeys, isAbsentOr, isCount, isString } from "./guards";
 import { BATAS_TIMELINE } from "./batas";
 import {
   aksiAudit,
@@ -38,6 +38,12 @@ export type LangkahRilis = {
   pelaku: string;
   /** Alasan tolak / pesan galat, apa adanya. */
   catatan: string;
+  /**
+   * Ada di langkah yang berhasil SETELAH build sebelumnya gagal pada versi/commit
+   * yang sama. Auditor selalu bertanya "kok gagal 14 Des tapi sukses 16 Des?" —
+   * jawabannya direkam di sini, bukan disimpulkan pembaca.
+   */
+  ulangan?: { build_number: number; tahap: string };
 };
 
 export type PerjalananRilis = {
@@ -117,6 +123,21 @@ export function susunPerjalananRilis(sumber: SumberPerjalanan): PerjalananRilis 
     .sort((kiri, kanan) => (waktu(kiri.ts) ?? 0) - (waktu(kanan.ts) ?? 0))
     .map((event) => keLangkah(event, audit));
 
+  // Percobaan ulang: build yang gagal pada tahap mana, lalu build berikutnya sukses.
+  // Hanya kegagalan SEBELUM langkah itu yang dihitung; kalau build terakhir gagal,
+  // tidak ada langkah sukses untuk ditempeli catatan.
+  const gagal = cocokSemua
+    .filter((event) => event.kind === "build_failed")
+    .map((event) => ({ build_number: event.build_number, tahap: event.error?.trim() ?? "" }));
+
+  for (const langkah of semua) {
+    if (langkah.kind !== "deploy_result" || langkah.outcome !== "success") continue;
+    const sebelumnya = gagal
+      .filter((g) => g.build_number < langkah.build_number)
+      .sort((kiri, kanan) => kanan.build_number - kiri.build_number)[0];
+    if (sebelumnya) langkah.ulangan = sebelumnya;
+  }
+
   const terakhir = [...cocokSemua].reverse();
   return {
     app,
@@ -128,9 +149,18 @@ export function susunPerjalananRilis(sumber: SumberPerjalanan): PerjalananRilis 
   };
 }
 
+function isUlangan(value: unknown): value is { build_number: number; tahap: string } {
+  return hasKeys(value, ["build_number", "tahap"]) && isCount(value.build_number) && isString(value.tahap);
+}
+
 function isLangkah(value: unknown): value is LangkahRilis {
   return (
-    hasKeys(value, ["ts", "lingkungan", "kind", "outcome", "build_number", "digest", "pelaku", "catatan"]) &&
+    hasKeys(
+      value,
+      ["ts", "lingkungan", "kind", "outcome", "build_number", "digest", "pelaku", "catatan"],
+      ["ulangan"],
+    ) &&
+    isAbsentOr(value.ulangan, isUlangan) &&
     isString(value.ts) &&
     (value.lingkungan === "staging" || value.lingkungan === "production") &&
     isString(value.kind) &&

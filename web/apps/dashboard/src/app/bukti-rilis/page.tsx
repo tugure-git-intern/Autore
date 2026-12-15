@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertCircle, FileText, Printer } from "lucide-react";
+import { AlertCircle, ExternalLink, FileText, Printer } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
@@ -10,6 +10,9 @@ import type { KunciTerjemah } from "@/lib/i18n";
 import { PageTabHeader } from "@/components/ui/page-tab-header";
 import type { BuktiRilis } from "@autore/contracts";
 import { fetchBuktiRilis, type HasilBukti } from "@/lib/bukti-rilis-client";
+import { KUNCI_RELEASE } from "@/components/release-environment-board";
+import { fetchRuns } from "@/lib/runs-client";
+import type { StatusRelease } from "@autore/contracts";
 
 /**
  * Dokumen bukti satu rilis untuk audit. Halaman pembaca: tidak menulis berkas,
@@ -40,6 +43,22 @@ const LABEL_AKSI = {
   rollback: "bukti.aksiRollback",
 } as const;
 
+/**
+ * Penulis commit dan alamat build dari Jenkins, dicocokkan per `app#build`.
+ * Ledger tidak menyimpan keduanya (deploy otomatis hanya menulis "pipeline"),
+ * jadi nilainya boleh kosong: dokumen tetap dicetak, barisnya diberi "—".
+ */
+type InfoBuild = { author: string; url: string };
+
+function indeksBuild(runs: readonly { app: string; number: number; author: string; url: string }[]): Record<string, InfoBuild> {
+  const peta: Record<string, InfoBuild> = {};
+  for (const run of runs) {
+    if (!run.url) continue;
+    peta[`${run.app}#${run.number}`] = { author: run.author, url: run.url };
+  }
+  return peta;
+}
+
 function waktuJakarta(ts: string): string {
   if (!ts) return "—";
   const nilai = /^\d+Z?$/.test(ts) ? Number(ts.replace(/Z$/, "")) * 1000 : Date.parse(ts);
@@ -65,8 +84,35 @@ function Baris({ label, nilai }: { label: string; nilai: string }) {
   );
 }
 
-function Dokumen({ bukti }: { bukti: BuktiRilis }) {
-  const { t } = useBahasa();
+function TautanJenkins({ build, info }: { build: number; info: InfoBuild | undefined }) {
+  const { tf } = useBahasa();
+  if (!info) return null;
+  return (
+    <span className="flex items-center gap-2">
+      <a
+        href={info.url}
+        target="_blank"
+        rel="noreferrer"
+        className="inline-flex items-center gap-1 text-blue-600 hover:underline dark:text-blue-300"
+      >
+        <ExternalLink className="h-3 w-3" aria-hidden="true" />
+        {tf("bukti.bukaBuild", { build })}
+      </a>
+      <a
+        href={`${info.url.replace(/\/$/, "")}/console`}
+        target="_blank"
+        rel="noreferrer"
+        className="text-blue-600 hover:underline dark:text-blue-300"
+      >
+        {tf("bukti.bukaLog", { build })}
+      </a>
+    </span>
+  );
+}
+
+function Dokumen({ bukti, builds }: { bukti: BuktiRilis; builds: Record<string, InfoBuild> }) {
+  const { t, tf } = useBahasa();
+  const info = builds[`${bukti.app}#${bukti.build_number}`];
 
   return (
     <article className="rounded-xl border border-gray-200 bg-white p-5 text-gray-900 shadow-sm sm:p-6 dark:border-[var(--color-line)] dark:bg-[var(--bg-canvas)] dark:text-gray-100">
@@ -78,15 +124,27 @@ function Dokumen({ bukti }: { bukti: BuktiRilis }) {
       </header>
 
       <dl className="grid grid-cols-1 gap-x-8 sm:grid-cols-2">
-        <Baris label={t("bukti.status")} nilai={bukti.status} />
+        <Baris
+          label={t("bukti.status")}
+          nilai={t(KUNCI_RELEASE[bukti.status as StatusRelease] ?? "status.tidakDiketahui")}
+        />
         <Baris label={t("bukti.environment")} nilai={bukti.environment} />
         <Baris label={t("bukti.commit")} nilai={bukti.commit} />
         <Baris label={t("bukti.branch")} nilai={bukti.branch} />
         <Baris label={t("bukti.commitSubject")} nilai={bukti.commit_subject} />
-        <Baris label={t("bukti.build")} nilai={`#${bukti.build_number}`} />
+        <div className="flex flex-col gap-0.5 border-b border-gray-100 py-1.5 dark:border-[var(--color-line)]">
+          <dt className="text-[11px] uppercase tracking-wide text-gray-500 dark:text-[var(--color-muted)]">
+            {t("bukti.build")}
+          </dt>
+          <dd className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs">
+            <span>#{bukti.build_number}</span>
+            <TautanJenkins build={bukti.build_number} info={info} />
+          </dd>
+        </div>
         <Baris label={t("bukti.digest")} nilai={bukti.digest} />
         <Baris label={t("bukti.repo")} nilai={bukti.repo_url} />
         <Baris label={t("bukti.dibuatOleh")} nilai={bukti.dibuat_oleh} />
+        <Baris label={t("bukti.penulisCommit")} nilai={info?.author ?? ""} />
         <Baris label={t("bukti.dibuatPada")} nilai={waktuJakarta(bukti.dibuat_pada)} />
       </dl>
 
@@ -124,6 +182,20 @@ function Dokumen({ bukti }: { bukti: BuktiRilis }) {
                   <span className="text-gray-600 dark:text-[var(--color-muted)]">
                     {waktuJakarta(langkah.ts)}
                   </span>
+                  {langkah.ulangan === undefined ? null : (
+                    <span className="text-amber-800 dark:text-amber-300" data-testid="langkah-ulangan">
+                      {tf("bukti.ulangan", {
+                        build: langkah.ulangan.build_number,
+                        tahap: langkah.ulangan.tahap || "—",
+                      })}
+                    </span>
+                  )}
+                  {builds[`${bukti.app}#${langkah.build_number}`] === undefined ? null : (
+                    <TautanJenkins
+                      build={langkah.build_number}
+                      info={builds[`${bukti.app}#${langkah.build_number}`]}
+                    />
+                  )}
                   {langkah.catatan === "" ? null : (
                     <span
                       className={
@@ -251,6 +323,7 @@ function IsiBuktiRilis() {
   const app = params.get("app") ?? "";
   const idRilis = params.get("release") ?? "";
   const [hasil, setHasil] = useState<HasilBukti | null>(null);
+  const [builds, setBuilds] = useState<Record<string, InfoBuild>>({});
   const [memuat, setMemuat] = useState(false);
   const lengkap = app !== "" && idRilis !== "";
 
@@ -272,6 +345,19 @@ function IsiBuktiRilis() {
       aktif = false;
     };
   }, [app, idRilis, lengkap]);
+
+  // Info build gagal diambil bukan alasan menahan dokumen: tautan hilang, bukti tetap ada.
+  useEffect(() => {
+    let aktif = true;
+    fetchRuns()
+      .then((payload) => {
+        if (aktif) setBuilds(indeksBuild(payload.data.runs));
+      })
+      .catch(() => undefined);
+    return () => {
+      aktif = false;
+    };
+  }, []);
 
   const gagal = hasil?.jenis === "gagal";
 
@@ -324,7 +410,7 @@ function IsiBuktiRilis() {
           </div>
         ) : null}
 
-        {hasil?.jenis === "ada" ? <Dokumen bukti={hasil.bukti} /> : null}
+        {hasil?.jenis === "ada" ? <Dokumen bukti={hasil.bukti} builds={builds} /> : null}
       </div>
     </div>
   );

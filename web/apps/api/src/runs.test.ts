@@ -72,7 +72,7 @@ describe("getRuns", () => {
     await getRuns(runner, () => 1_000);
 
     expect(runner).toHaveBeenCalledWith(RUNS_ARGS);
-    expect(RUNS_ARGS).toEqual(["runs", "--json", "--days", "7", "--limit", "5"]);
+    expect(RUNS_ARGS).toEqual(["runs", "--json", "--days", "7", "--limit", "50"]);
   });
 
   it("memakai cache selama 60 detik", async () => {

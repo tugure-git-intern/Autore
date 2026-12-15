@@ -13,7 +13,7 @@ import { runReleaseStatus } from "./releases";
 const execFileAsync = promisify(execFile);
 
 /** Argumen tetap: tidak ada potongan dari permintaan HTTP yang masuk ke argv. */
-export const RUNS_ARGS = ["runs", "--json", "--days", "7", "--limit", "5"] as const;
+export const RUNS_ARGS = ["runs", "--json", "--days", "7", "--limit", "50"] as const;
 
 /**
  * Jendela lebar untuk rekap kerja. Jenkins membuang build lama lewat

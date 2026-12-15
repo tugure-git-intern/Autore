@@ -3,6 +3,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import * as klien from "@/lib/bukti-rilis-client";
+import * as runsKlien from "@/lib/runs-client";
 import BuktiRilisPage from "./page";
 
 const DIGEST = `sha256:${"a".repeat(64)}`;
@@ -89,10 +90,34 @@ const buktiBerperjalanan: BuktiRilis = susunBuktiRilis({
   cetak_pada: "2026-12-13T12:00:00.000Z",
 });
 
+const runsPalsu = {
+  data: {
+    generated_at: "2026-12-13T12:00:00.000Z",
+    window_days: 7,
+    runs: [
+      {
+        app: "cek-cek",
+        number: 76,
+        status: "passed" as const,
+        duration_ms: 1000,
+        started_at: "2026-12-13T10:10:00.000Z",
+        commit_sha: COMMIT,
+        author: "Andrian-Maulana <andrian@tugu-re.com>",
+        url: "http://192.168.0.89:8080/job/cek-cek/76",
+      },
+    ],
+    daily: [],
+    totals: { passed: 1, failed: 0, running: 0, dilewati: 0 },
+  },
+  stale: false,
+};
+
 describe("BuktiRilisPage", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     kueri = new URLSearchParams();
+    // Default: Jenkins tidak mengenal build ini, jadi barisnya dibiarkan kosong.
+    vi.spyOn(runsKlien, "fetchRuns").mockResolvedValue({ data: { ...runsPalsu.data, runs: [] }, stale: false });
   });
 
   it("merender dokumen rilis lengkap dengan pelaku promosi", async () => {
@@ -168,6 +193,73 @@ describe("BuktiRilisPage", () => {
 
     await waitFor(() =>
       expect(screen.getByText("invalid Autore bukti rilis payload")).toBeTruthy(),
+    );
+  });
+
+  it("menulis status rilis dalam bahasa manusia", async () => {
+    kueri = new URLSearchParams({ app: "cek-cek", release: ID_RILIS });
+    vi.spyOn(klien, "fetchBuktiRilis").mockResolvedValue({
+      jenis: "ada",
+      bukti: { ...bukti, status: "menunggu_persetujuan" },
+    });
+
+    render(<BuktiRilisPage />);
+
+    await waitFor(() => expect(screen.getByText("Menunggu Persetujuan")).toBeTruthy());
+    expect(screen.queryByText("menunggu_persetujuan")).toBeNull();
+  });
+
+  it("menampilkan penulis commit dan tautan build + log Jenkins", async () => {
+    kueri = new URLSearchParams({ app: "cek-cek", release: ID_RILIS });
+    vi.spyOn(klien, "fetchBuktiRilis").mockResolvedValue({ jenis: "ada", bukti });
+    vi.spyOn(runsKlien, "fetchRuns").mockResolvedValue(runsPalsu);
+
+    render(<BuktiRilisPage />);
+
+    await waitFor(() => expect(screen.getByText(/Andrian-Maulana/)).toBeTruthy());
+    // Muncul dua kali: di blok build dokumen dan di baris langkah perjalanan.
+    const log = screen.getAllByRole("link", { name: "Log build #76" });
+    expect(log).toHaveLength(2);
+    for (const tautan of log) {
+      expect(tautan).toHaveAttribute("href", "http://192.168.0.89:8080/job/cek-cek/76/console");
+    }
+    for (const tautan of screen.getAllByRole("link", { name: /Build #76 di Jenkins/ })) {
+      expect(tautan).toHaveAttribute("href", "http://192.168.0.89:8080/job/cek-cek/76");
+    }
+  });
+
+  it("menjelaskan langkah sukses yang mengejar build gagal sebelumnya", async () => {
+    const gagal: ReleaseEvent = {
+      id: "cek-cek-94-build_failed",
+      ts: "2026-12-14T04:21:36Z",
+      kind: "build_failed",
+      app: "cek-cek",
+      environment: "staging",
+      request_id: "pipeline",
+      commit: COMMIT,
+      build_number: 94,
+      versi: "1.0.1",
+      error: "8. Verify Checksums",
+    };
+    const sukses: ReleaseEvent = { ...promosi, build_number: 130, environment: "staging", ts: "2026-12-15T19:22:54Z" };
+    const berulang = susunBuktiRilis({
+      release,
+      events: [sukses],
+      semua_events: [gagal, sukses],
+      audit: [],
+      dicetak_oleh: "tugure-git-intern",
+      cetak_pada: "2026-12-15T20:00:00.000Z",
+    });
+
+    kueri = new URLSearchParams({ app: "cek-cek", release: ID_RILIS });
+    vi.spyOn(klien, "fetchBuktiRilis").mockResolvedValue({ jenis: "ada", bukti: berulang });
+
+    render(<BuktiRilisPage />);
+
+    await waitFor(() =>
+      expect(screen.getByTestId("langkah-ulangan")).toHaveTextContent(
+        "dicoba ulang setelah build #94 gagal di tahap 8. Verify Checksums",
+      ),
     );
   });
 });

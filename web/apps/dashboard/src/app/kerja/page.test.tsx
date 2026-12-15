@@ -2,6 +2,7 @@ import { susunKerja, type RunRecord } from "@autore/contracts";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import * as auditKlien from "@/lib/audit-client";
 import * as klien from "@/lib/kerja-client";
 import KerjaPage from "./page";
 
@@ -45,6 +46,8 @@ const KERJA = susunKerja(
 describe("KerjaPage", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    // Tanpa catatan promosi: mayoritas tes tidak menguji blok Rilis.
+    vi.spyOn(auditKlien, "fetchAuditLog").mockResolvedValue({ data: [], total: 0 });
   });
 
   it("mendaftar orang dulu, pekerjaan orang terpilih di sebelahnya", async () => {
@@ -90,5 +93,85 @@ describe("KerjaPage", () => {
     await waitFor(() =>
       expect(screen.getByText("Akun ini tidak berwenang membaca rekap kerja.")).toBeTruthy(),
     );
+  });
+});
+
+describe("blok Rilis di laci Rekap Kerja", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("menyebut siapa yang menaikkan versi ke production", async () => {
+    vi.spyOn(klien, "fetchKerja").mockResolvedValue({ jenis: "ada", kerja: KERJA });
+    vi.spyOn(auditKlien, "fetchAuditLog").mockResolvedValue({
+      total: 1,
+      data: [
+        {
+          ts: "2026-12-14T02:30:00.000Z",
+          login: "andrian",
+          email: "andrian@tugu-re.com",
+          action: "promote",
+          target: "cek-cek",
+          exit: 0,
+          lingkungan: "production",
+          versi: "1.0.1",
+          penyetuju: "ryusicode",
+        },
+      ],
+    });
+
+    render(<KerjaPage />);
+
+    await waitFor(() => expect(screen.getByText("Budi")).toBeTruthy());
+    // Orang pertama (Alif) yang terpilih otomatis; barisnya memuat pekerjaan cek-cek.
+    await waitFor(() =>
+      expect(
+        screen.getAllByTestId("kerja-baris").some((el) => el.textContent?.includes("cek-cek")),
+      ).toBe(true),
+    );
+    const baris = screen.getAllByTestId("kerja-baris").find((el) => el.textContent?.includes("cek-cek"));
+    if (!baris) throw new Error("baris cek-cek tidak ditemukan");
+    fireEvent.click(baris);
+
+    await waitFor(() => expect(screen.getByText(/dijalankan andrian/)).toBeTruthy());
+    expect(screen.getByText(/disetujui ryusicode/)).toBeTruthy();
+  });
+
+  it("tidak menampilkan blok Rilis kalau promosinya untuk versi lain", async () => {
+    vi.spyOn(klien, "fetchKerja").mockResolvedValue({ jenis: "ada", kerja: KERJA });
+    vi.spyOn(auditKlien, "fetchAuditLog").mockResolvedValue({
+      total: 1,
+      data: [
+        {
+          ts: "2026-12-14T02:30:00.000Z",
+          login: "andrian",
+          email: "andrian@tugu-re.com",
+          action: "promote",
+          target: "cek-cek",
+          exit: 0,
+          lingkungan: "production",
+          versi: "0.9.0",
+          penyetuju: "ryusicode",
+        },
+      ],
+    });
+
+    render(<KerjaPage />);
+
+    await waitFor(() => expect(screen.getByText("Budi")).toBeTruthy());
+    // Orang pertama (Alif) yang terpilih otomatis; barisnya memuat pekerjaan cek-cek.
+    await waitFor(() =>
+      expect(
+        screen.getAllByTestId("kerja-baris").some((el) => el.textContent?.includes("cek-cek")),
+      ).toBe(true),
+    );
+    const baris = screen.getAllByTestId("kerja-baris").find((el) => el.textContent?.includes("cek-cek"));
+    if (!baris) throw new Error("baris cek-cek tidak ditemukan");
+    fireEvent.click(baris);
+
+    // Laci terbuka (ditandai berkas VERSION pada pekerjaan cek-cek), tanpa blok Rilis.
+    await waitFor(() => expect(screen.getAllByText(/VERSION|1\.0\.1/).length).toBeGreaterThan(0));
+    expect(screen.queryByText(/→ production/)).toBeNull();
+    expect(screen.queryByText(/dijalankan andrian/)).toBeNull();
   });
 });

@@ -2,12 +2,13 @@
 
 import { useEffect, useState } from "react";
 import { useBahasa } from "@/components/bahasa-provider";
-import { IsiRincian, ringkasDariPekerjaan } from "@/components/pipeline/rincian-commit";
+import { IsiRincian, ringkasDariPekerjaan, type RilisKerja } from "@/components/pipeline/rincian-commit";
 import { StatusBadge, type AppStatus } from "@/components/status-badge";
 import { Laci } from "@/components/ui/laci";
 import { type KerjaPayload, type PekerjaanCommit } from "@/lib/contracts";
 import { inisial, relativeTime, shortSha } from "@/lib/format";
 import type { KunciTerjemah } from "@/lib/i18n";
+import { fetchAuditLog, type AuditEntry } from "@/lib/audit-client";
 import { fetchKerja } from "@/lib/kerja-client";
 
 /** "tolak" dan "gagal" dipisah: akun tanpa wewenang bukan server yang rusak. */
@@ -22,6 +23,32 @@ function pecahPenulis(penulis: string): { nama: string; surel: string } {
   const cocok = penulis.match(/^(.*?)\s*<(.+)>$/);
   if (cocok === null) return { nama: penulis, surel: "" };
   return { nama: cocok[1].trim() || cocok[2], surel: cocok[2] };
+}
+
+/**
+ * Cari baris promosi yang cocok dengan pekerjaan ini: aplikasi sama, versi sama,
+ * promosi sukses. Iterasi dari belakang karena retry menulis baris baru — yang
+ * terbaru yang menang. Tidak ada baris = belum pernah naik lewat dashboard.
+ */
+function rilisPekerjaan(pekerjaan: PekerjaanCommit, entri: AuditEntry[]): RilisKerja | null {
+  if (!pekerjaan.versi) return null;
+  for (let i = entri.length - 1; i >= 0; i -= 1) {
+    const baris = entri[i];
+    if (
+      baris.action === "promote" &&
+      baris.target === pekerjaan.app &&
+      baris.exit === 0 &&
+      baris.versi === pekerjaan.versi
+    ) {
+      return {
+        versi: pekerjaan.versi,
+        dijalankan: baris.login,
+        disetujui: baris.penyetuju ?? "",
+        ts: baris.ts,
+      };
+    }
+  }
+  return null;
 }
 
 function totalBaris(pekerjaan: PekerjaanCommit) {
@@ -52,6 +79,7 @@ export default function KerjaPage() {
   const [isi, setIsi] = useState<Isi>({ jenis: "memuat" });
   const [pilih, setPilih] = useState<string | null>(null);
   const [buka, setBuka] = useState<PekerjaanCommit | null>(null);
+  const [audit, setAudit] = useState<AuditEntry[]>([]);
 
   useEffect(() => {
     let hidup = true;
@@ -64,6 +92,15 @@ export default function KerjaPage() {
       setIsi({ jenis: "ada", kerja: hasil.kerja });
       setPilih(hasil.kerja.developers[0]?.penulis ?? null);
     });
+    // Jejak promosi diambil terpisah: gagal membacanya tidak boleh menggagalkan
+    // halaman — akibatnya cuma blok Rilis tidak muncul.
+    void fetchAuditLog()
+      .then((hasil) => {
+        if (hidup) setAudit(hasil.data);
+      })
+      .catch(() => {
+        if (hidup) setAudit([]);
+      });
     return () => {
       hidup = false;
     };
@@ -266,7 +303,11 @@ export default function KerjaPage() {
         onTutup={() => setBuka(null)}
       >
         {buka === null ? null : (
-          <IsiRincian ringkas={ringkasDariPekerjaan(buka, pilih ?? "")} pekerjaan={buka} />
+          <IsiRincian
+            ringkas={ringkasDariPekerjaan(buka, pilih ?? "")}
+            pekerjaan={buka}
+            rilis={rilisPekerjaan(buka, audit)}
+          />
         )}
       </Laci>
     </div>

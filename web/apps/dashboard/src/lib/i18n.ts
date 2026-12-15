@@ -41,6 +41,9 @@ const ID = {
   "laci.jumlahBerkas": "{n} berkas berubah",
   "laci.jumlahBerkasSatu": "{n} berkas berubah",
   "laci.total": "Total baris",
+  "laci.disetujui": "disetujui",
+  "laci.dijalankan": "dijalankan",
+  "laci.rilis": "Rilis",
 
   "kerja.judul": "Rekap Kerja",
   "kerja.rentang": "Rentang {dari} – {sampai}",
@@ -711,6 +714,9 @@ const EN: Record<KunciTerjemah, string> = {
   "laci.jumlahBerkas": "{n} files changed",
   "laci.jumlahBerkasSatu": "{n} file changed",
   "laci.total": "Total lines",
+  "laci.disetujui": "approved by",
+  "laci.dijalankan": "run by",
+  "laci.rilis": "Release",
 
   "kerja.judul": "Work Recap",
   "kerja.rentang": "Range {dari} – {sampai}",

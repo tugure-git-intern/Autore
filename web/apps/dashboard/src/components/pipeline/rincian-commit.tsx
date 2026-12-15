@@ -72,15 +72,31 @@ type Isi =
   | { jenis: "ada"; pekerjaan: PekerjaanCommit | null };
 
 /**
- * Isi rincian satu commit: apa yang dikerjakan, siapa yang mengerjakan, dan
- * berkas mana saja yang berubah beserta jumlah barisnya.
+ * Jejak promosi production untuk satu pekerjaan. `null` = versi ini belum pernah
+ * naik lewat dashboard, jadi blok Rilis tidak ditampilkan sama sekali.
+ */
+export type RilisKerja = {
+  versi: string;
+  /** Login yang menekan tombol promosi (dari catatan audit). */
+  dijalankan: string;
+  /** Login penyetuju dari ledger rilis; kosong untuk rilis lama tanpa `approved_by`. */
+  disetujui: string;
+  ts: string;
+};
+
+/**
+ * Isi rincian satu commit: apa yang dikerjakan, siapa yang mengerjakan, berkas
+ * mana saja yang berubah beserta jumlah barisnya, dan — kalau ada — siapa yang
+ * menaikkan versinya ke production.
  */
 export function IsiRincian({
   ringkas,
   pekerjaan,
+  rilis,
 }: {
   ringkas: RingkasCommit;
   pekerjaan: PekerjaanCommit | null;
+  rilis?: RilisKerja | null;
 }) {
   const { bahasa, t } = useBahasa();
   const perubahan = pekerjaan?.perubahan ?? [];
@@ -165,6 +181,17 @@ export function IsiRincian({
           </p>
         ) : null}
       </div>
+
+      {rilis ? (
+        <div className="border-t border-gray-200 pt-3 dark:border-[var(--color-line)]">
+          <p className="text-xs uppercase tracking-wide text-muted">{t("laci.rilis")}</p>
+          <p className="mt-1 break-words text-sm text-ink">
+            {`${rilis.versi} → production`}
+            {` · ${t("laci.dijalankan")} ${rilis.dijalankan}`}
+            {rilis.disetujui ? ` · ${t("laci.disetujui")} ${rilis.disetujui}` : ""}
+          </p>
+        </div>
+      ) : null}
 
       {ringkas.tautan ? (
         <a

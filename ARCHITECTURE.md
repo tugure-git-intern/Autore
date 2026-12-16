@@ -57,7 +57,7 @@ flowchart TD
 | `web/apps/api` | Hono / Node.js `>=22.12.0` | `127.0.0.1:9121` | Authenticates sessions, reads the role allowlist, rate-limits actions, serves REST endpoints, enforces release approval/promote/rollback rules, appends approval events, and invokes CLI for host/Jenkins operations. |
 | `web/apps/dashboard` | Next.js 15 / React 19 / Tailwind | `0.0.0.0:9120` (dev and production scripts) | Responsive operator UI. Calls `/api/*`, validates payloads with `@autore/contracts`, and renders status, pipelines, releases, SBOMs, and actions. |
 | `web/apps/api/scripts/watchdog.ts` | Node.js + systemd timer (`deploy/systemd/autore-watchdog@.*`) | Host oneshot, every 60 s | Probes each app's active production health URL; after `AUTORE_WATCHDOG_AMBANG` consecutive failures (default 3) it triggers `<app>-rollback`. Dry-run unless `AUTORE_WATCHDOG_MODE=on`. |
-| `vars/autorePipeline.groovy` | Jenkins Shared Library | Jenkins agent | Fail-closed CI/CD pipeline (stages 1–10 plus the 5.5 E2E gate) enforcing secret scanning, unit and browser tests, SonarQube quality gate, CVE scanning, CycloneDX SBOM generation, checksum verification, Nexus digest pinning, and deployment. |
+| `vars/autorePipeline.groovy` | Jenkins Shared Library | Jenkins agent | Fail-closed CI/CD pipeline (stages 1–10 plus the 1b version gate, the 4b application SAST gate, and the 5.5 E2E gate) enforcing secret scanning, unit and browser tests, SonarQube quality gate, CVE scanning, CycloneDX SBOM generation, checksum verification, Nexus digest pinning, and deployment. |
 | `scripts/` & `/usr/local/lib/autore-ci/` | POSIX Shell | Runner filesystem | Trusted out-of-repo execution gates for web quality checks, SonarQube scans, and digest verification. |
 
 ---

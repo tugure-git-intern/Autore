@@ -39,13 +39,20 @@ Operational state lives in files such as the workspace registry, dashboard statu
 - **SBOM Viewer**: Integrated Software Supply Chain Security dashboard rendering CycloneDX v1.5 JSON components directly from build artifacts, complete with package type classification, version tracking, license compliance inspection, and instant search filtering.
 - **Audit Trail & Identity Propagation**: Immutable audit logging recorded in structured JSONL format (`~/.local/state/autore/audit.log`). Authenticated GitHub user sessions are propagated directly to CLI subprocess arguments, attributing Git commit author metadata (`user.name`, `user.email`) to the active developer rather than an untraceable bot.
 - **Audit Log Viewer**: `/audit` renders the JSONL trail as a chronological timeline with a distinct icon per action (Deploy, Scan Keamanan, Quick-Start), free-text search across user, email, and application, plus action and status filters. The page reads the latest 100 entries from `GET /api/audit/log`; entries that carry no exit code are labelled `Tanpa status` instead of being assumed successful.
-- **Fail-Closed Security Pipeline**: Strict fail-closed pipeline managed through an admin-governed Jenkins Trusted Shared Library (stages 1–10 plus the 5.5 E2E regression gate). Any scanner failure, misconfiguration, or unverified artifact immediately terminates the build with zero bypasses.
+- **Fail-Closed Security Pipeline**: Strict fail-closed pipeline managed through an admin-governed Jenkins Trusted Shared Library (stages 1–10 plus the 1b application-version gate, the 4b application SAST gate, and the 5.5 E2E regression gate). Any scanner failure, misconfiguration, or unverified artifact immediately terminates the build with zero bypasses.
 - **Dark Mode & Appearance Control**: Complete light / dark / system theming driven by a three-card appearance modal with live previews and a high-contrast switch. The choice is persisted in the `autore-theme` cookie and resolved during SSR, so route changes and hard refreshes never flash a white frame (FOUC-free).
-- **Rate-Limited Mutations**: Every `POST /api/actions/*` call passes an in-memory sliding-window limiter keyed on the authenticated GitHub login (10 actions per 60 seconds). Rejections return `429` with `Retry-After` and `X-RateLimit-*` headers, so an abusive client never reaches the CLI.
+- **Rate-Limited API Surface**: Every API call passes an in-memory sliding-window limiter keyed on the authenticated GitHub login, sized per traffic class instead of one global number: 10 write actions, 30 read requests, 5 scan dispatches, and 300 console fetches per 60 seconds. Reads that reach Jenkins, the ledger, or an app's repo copy are limited as well, so a dashboard tab left polling cannot hammer the CLI. Rejections return `429` with `Retry-After` and `X-RateLimit-*` headers, so an abusive client never reaches the CLI.
 - **Shared Contract Validation**: `@autore/contracts` (`web/packages/contracts`) is the single source of truth for every API payload shape and its fail-closed runtime validators, imported by both the Hono API and the Next.js dashboard. A malformed payload is rejected at the boundary instead of rendered.
 - **Release Workflow Board**: `/pipeline?app=<app>` renders the ledger-derived release state (from `draft` and `build_berjalan` through `menunggu_persetujuan`, `disetujui`, `aktif`, `ditolak`, and `rolled_back`) with role-gated approve, reject, promote, and rollback actions. Decisions append to the file-backed release ledger; the API enforces role, status, digest, and four-eyes rules before triggering Jenkins jobs.
 - **Responsive Operational UI**: Interface optimized for desktop operations and mobile devices in either theme, featuring a mobile bottom navigation bar, live Lead Time analytics, stage matrix inspection, and real-time connection status indicators.
 - **Collapsible Sidebar & Brand Identity**: The desktop sidebar opens and closes from a hamburger in the topbar; the main content tracks it with a 300 ms margin transition, and the closed panel is translated fully off-screen and marked `inert`, so keyboard focus never lands on hidden links. The sidebar brand block carries the product identity - `Autore` above the `Automation Tugure` tagline.
+
+- **QA Queue & Work Recap**: `/antrean` is the read-only review queue for approvers (`qa` and up): it folds the release ledger and shows only what is actually sitting on staging, with an "opened" marker kept per GitHub account so one reviewer's reading never blanks another's. `/kerja` recaps what each developer landed by joining the ledger with Jenkins build history. Opening a detail drawer shows the commit's change content (`git show --patch` from that app's copy of the repository, truncated at a 200 kB line boundary and labelled when it is), readable by every role from `dev` up - including QA.
+- **Notifications**: `/notifikasi` is a derived feed, not a new store: Jenkins build history, release events, and existing audit rows are merged into one list of what needs a human. When the CLI cannot answer, the last good data is served marked `stale`, and the endpoint never returns 5xx just because Jenkins is quiet.
+- **Read-Only Console**: `/console` streams Jenkins build logs, application containers, service units, and host system logs through `autore console --json`. Sources are validated (app names against `registry.tsv`, units against a fixed list), secrets are masked and ANSI/`ESC[8m` blocks stripped before output, and `GET /api/console` requires `dev` and above with its own 300-requests-per-minute budget.
+- **Release Evidence & Roles Document**: `/bukti-rilis` renders one release's evidence trail - deploy result, approver, promoter, rollback state, per-stage steps, the commit author, and a link to the Jenkins build - instead of a raw JSON blob. `/peran` derives a separation-of-duties document from the allowlist that is current right now plus the audit rows that already exist (nothing cached, no file written): who may approve, who may promote, who holds both powers, and the decision recap. It exports as `.docx` (`GET /api/peran.docx`).
+- **Role Ladder & Staged Promotion**: roles are `dev < qa < admin`, re-read from the allowlist on every request rather than trusted from a session. A release reaches production only after it was approved while it was the active staging build, its digest still matches, a different person promotes it (four eyes), and the promoter presents a signed approval token - `autore release sign-approval` issues it, `Jenkinsfile.promote` verifies it, and a build without a valid token is refused.
+- **Version Gate (stage 1b)**: every build records the version it carries, read from the application's own version file (`package.json`, `pom.xml`, `pyproject.toml`, `Cargo.toml`, `*.csproj`, `VERSION`), so the release board and the evidence page say which version a build ships. An app without a version file is labelled `dilewati` (skipped), never reported as passed.
 
 ---
 
@@ -76,7 +83,7 @@ flowchart LR
 | Layer | Technology | Operational Responsibility |
 |---|---|---|
 | **Frontend** | Next.js 15 (App Router), React 19, Tailwind CSS, Lucide | Operational dashboard, pipeline visualization, SBOM catalog, audit timeline, release board, Lead Time metric cards, and authenticated action dispatching. Light and dark theme tokens with complete mobile responsiveness. |
-| **API** | Hono (Node.js), Auth.js (NextAuth v5 JWT) | GitHub OAuth authentication, case-insensitive whitelist authorization, current server-side role, sliding-window rate limiting (10 mutations per minute per login), action argument validation, subprocess invocation, JSONL audit trail logging, release ledger folding, and approval/promote/rollback rules. Bound to loopback `127.0.0.1:9121`. |
+| **API** | Hono (Node.js), Auth.js (NextAuth v5 JWT) | GitHub OAuth authentication, case-insensitive whitelist authorization, current server-side role, per-class sliding-window rate limiting (10 writes, 30 reads, 5 scans, and 300 console fetches per minute per login), action argument validation, subprocess invocation, JSONL audit trail logging, release ledger folding, and approval/promote/rollback rules. Bound to loopback `127.0.0.1:9121`. |
 | **Shared Contracts** | `@autore/contracts` (TypeScript, source-only, `web/packages/contracts`) | Single source of truth for API payload types and their fail-closed runtime validators (`parseApiResponse`, `validateDashboardStatus`, `validateSbomPayload`, `validateRuns`, `validateActive`). Imported by both the API and the dashboard, so a drifted payload fails loudly instead of rendering. |
 | **Core** | Rust (2021 Edition, musl static binary) | Owner of host operations: scaffolding (`init`, `quick-start`), artifact scanning (`scan`, `scan-image`), deployment orchestration (`deploy`), health inspections (`doctor`), release job triggering (`release trigger-*`), and systemd unit supervision. |
 | **Integrations** | Jenkins Trusted Shared Library, Nexus OSS 3, SonarQube, Trivy, Gitleaks | Authoritative pipeline execution, immutable artifact storage, SAST quality gates, secret leak prevention, and vulnerability analysis. |
@@ -98,9 +105,11 @@ The authoritative CI/CD pipeline definition is maintained in the administrative 
 | Stage | Gate Name | Security Checks & Enforcement |
 |---|---|---|
 | 1 | **Checkout & Audit Metadata** | Verifies full 40-character hexadecimal commit SHA (rejects mutable tags or short SHAs); initializes audit metadata. |
+| 1b | **Application Version Gate** | Reads the version from the application's own version file and records it against the last successful build of the same app, so every later page can name the version a build carries. Skipped and labelled when the app has no version file - the summary says `dilewati`, never `passed`. |
 | 2 | **Static Guard & Gitleaks** | Native byte guard checks forbidden patterns; Gitleaks scans entire commit history for credentials and secrets. |
 | 3 | **Trivy Source & Config Scan** | Software Composition Analysis (SCA) for dependencies and Dockerfile misconfigurations; blocks HIGH and CRITICAL vulnerabilities. |
-| 4 | **Clippy & SonarQube SAST** | Enforces static code quality and SAST standards via SonarQube Quality Gate. |
+| 4 | **Clippy & SonarQube SAST** | Enforces static code quality and SAST standards via SonarQube Quality Gate (this repository's Rust CLI). |
+| 4b | **Application SAST (SonarQube)** | Runs the quality gate on the application's own source, the mirror of Stage 4. Skipped with a written reason when the stack has no analyser yet, and the build summary says `dilewati` rather than claiming SonarQube passed. |
 | 5 | **Web Quality Gate** | Runs the web workspace gates: full vitest suite, `tsc --noEmit` for both `web/apps/api` and `web/apps/dashboard`, and the production dashboard build. Skipped (with an explicit log line) for repositories without `web/package.json`. |
 | 5.5 | **E2E Regression Gate (Playwright)** | Runs the Playwright suite via `/usr/local/lib/autore-ci/ci-web-e2e.sh` and archives traces, screenshots, and reports even when it fails. Skipped when `web/apps/dashboard/package.json` is absent. |
 | 6 | **Image & Musl Binary Build** | Generates reproducible container image with immutable tags and compiles standalone static musl binaries. |
@@ -265,13 +274,17 @@ Access the dashboard at `http://localhost:9120` (or through your assigned host/T
 | `autore hook uninstall` | — | Removes the managed hook and restores the previous user hook from `pre-commit.user-backup`. |
 | `autore sbom` | — | Inspects software supply chain dependencies from build CycloneDX SBOM artifacts. |
 | `autore pipeline` | — | Records pipeline stage progress into the status store (called by the Jenkins pipeline, not by humans). |
+| `autore env init` | — | Adds a staging and a production entry (target + deploy port) for every app in `registry.tsv` to `environments.json`; Settings → Lingkungan edits the same file. |
+| `autore port check` | — | Port guard called by the pipeline: proves the deploy port belongs to this app before a container claims it, so two apps cannot fight over one port. |
+| `autore jenkins cabang` | — | Creates or updates the multibranch branch-build job for one application (used for pull-request branches). |
+| `autore cabang daftar` | — | Lists an app's branch (pull-request) builds, kept apart from the release track. |
 | `autore release status [--json]` | — | Prints the raw release ledger events and the append lock state. |
 | `autore release record` | — | Appends a raw deploy or pipeline-failure event to the release ledger (called by the Jenkins pipeline, not by humans). |
 | `autore release trigger-rollback` | — | Triggers the `<app>-rollback` Jenkins job by digest (called by the Hono API; Jenkins credentials stay in the CLI). Registers the job from `Jenkinsfile.rollback` first when it does not exist yet. |
 | `autore release trigger-promote` | — | Triggers the `<app>-promote` Jenkins job by digest (called by the Hono API) after the API has enforced the role, status and four-eyes rules. |
 | `autore release rollback-id` / `promote-id` | — | Prints the next ledger event id for a build so the caller can record the outcome. |
 | `autore release verify-approval` | — | Gerbang empat mata promosi production (called by `Jenkinsfile.promote`, not by humans): menolak bila release belum disetujui, keputusan terakhirnya `rejected`, atau pelaku = penyetuju. Batasnya: `PROMOTE_ACTOR` di Jenkins adalah parameter, bukan identitas terautentikasi — siapa pun yang bisa memicu job bisa mengisi nama siapa pun. |
-| `autore ledger <periksa\|riwayat\|cari\|ekspor\|bersihkan>` | — | Release ledger maintenance: health report (events, segments, corrupt lines, date range), per-app history, search by actor login, JSON export, and the only deletion path — it archives the affected events to `<workspace>/arsip/` first and refuses to run unless you type `hapus`. Nothing trims the ledger automatically. |
+| `autore ledger <periksa\|ekspor\|migrasi\|riwayat\|cari\|bersihkan>` | — | Release ledger maintenance: health report (events, segments, corrupt lines, date range), JSON export, copying events from the old single-file ledger into monthly segments (`migrasi`, a dry run unless `--terapkan` is given), per-app history, search by actor login, and the only deletion path — it archives the affected events to `<workspace>/arsip/` first and refuses to run unless you type `hapus`. Nothing trims the ledger automatically. |
 | `autore kemampuan` | — | Prints this host's capabilities as machine-readable data (consumed by the dashboard to decide which stacks are available). |
 | `autore start / stop / restart` | — | Controls background services via systemd user manager. |
 | `autore logs` | — | Streams real-time operational logs from dashboard and API services (`--lines N`, `--no-follow`). |
@@ -353,13 +366,13 @@ curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitlea
 Both the core binary and the web monorepo maintain rigorous test suites:
 
 ```bash
-# Core Rust CLI (from cli/) - 623 tests total (549 binary + 74 integration)
-cargo test                       # 623 passed; 2 ignored
-cargo test --bin autore          # 540 passed
+# Core Rust CLI (from cli/) - 738 tests total (657 unit/binary + 81 integration)
+cargo test                       # 738 passed; 2 ignored
+cargo test --bin autore          # 657 passed
 cargo test --test admin_cli      # 7 passed
 cargo test --test launcher_cli   # 5 passed
 
-# Web unit and contract tests (from web/) - 1183 tests across 118 files
+# Web unit and contract tests (from web/) - 1505 tests across 155 files
 npx vitest run                   # contracts + api + dashboard
 
 # Web typechecks and production build (from web/)
@@ -368,8 +381,8 @@ npx vitest run                   # contracts + api + dashboard
 ( cd apps/dashboard && npx tsc --noEmit )
 npm run build:dashboard
 
-# Browser E2E, mobile contract, and accessibility (from web/) - 104 tests across 13 spec files
-npm run test:e2e                 # Playwright: a11y, audit, dashboard, fase2a, hapus-app, layout-wide, mobile, quick-start, role-ui, sbom, settings, sidebar-toggle
+# Browser E2E, mobile contract, and accessibility (from web/) - 105 tests across 13 spec files
+npm run test:e2e                 # Playwright: a11y, audit, beranda-tampilan, dashboard, fase2a, hapus-app, layout-wide, mobile, quick-start-e2e, role-ui, sbom-e2e, settings, sidebar-toggle
 npm run test:e2e -- e2e/a11y.spec.ts   # axe-core, WCAG 2.1 AA on 6 routes + dark-mode toast
 ```
 
@@ -399,9 +412,10 @@ Autore/
 │   └── Cargo.toml
 ├── web/                          # Interface: npm monorepo workspaces
 │   ├── packages/contracts/       # @autore/contracts: shared payload types + fail-closed validators
-│   ├── apps/dashboard/           # Next.js 15 App Router (/, /pipeline, /applications, /applications/sbom,
-│   │                             # /audit, /security, /settings, /login, /403)
-│   │   └── e2e/                  # 12 Playwright suites (a11y, audit, dashboard, fase2a, hapus-app, layout-wide, mobile, quick-start, role-ui, sbom, settings, sidebar-toggle)
+│   ├── apps/dashboard/           # Next.js 15 App Router: /, /pipeline, /applications, /applications/sbom,
+│   │                             # /kerja, /antrean, /notifikasi, /console, /bukti-rilis, /peran,
+│   │                             # /audit, /security, /settings, /settings/lingkungan, /login, /403
+│   │   └── e2e/                  # 13 Playwright suites (a11y, audit, beranda-tampilan, dashboard, fase2a, hapus-app, layout-wide, mobile, quick-start-e2e, role-ui, sbom-e2e, settings, sidebar-toggle)
 │   ├── apps/api/                 # Hono API (auth, roles, rate limiter, audit trail, release workflow, CLI bridge)
 │   ├── allowed-users.json        # Primary GitHub user whitelist
 │   └── .env                      # Environment secrets (OAuth keys, secrets, session configurations)
@@ -410,7 +424,8 @@ Autore/
 ├── scripts/                      # Release, SonarQube, Nexus, and Telegram notification utility scripts
 ├── runner/                       # Jenkins agent provisioning and service configuration
 ├── sandbox/                      # Testbed environments (SonarQube, Nexus, local Docker registry)
-├── docs/                         # PRODUCTION-ISOLATION-DESIGN.md, RUNBOOK-{PROMOTE,ROLLBACK,WATCHDOG}.md, plans/ (implementation plans), specifications
+├── docs/                         # RUNBOOK-{ACCESS,BACKUP-RESTORE,CREDENTIALS,INCIDENT,PROMOTE,ROLLBACK,UPGRADE,WATCHDOG}.md,
+│                                 # PRODUCTION-ISOLATION-DESIGN.md, TUI-WINDOWS.md, prd-dev-staging-production.md, plan-fase-2-staging.md
 ├── assets/banner.png             # Official project banner asset
 └── Jenkinsfile                   # Self-hosting CI/CD pipeline for the Autore repository
 ```

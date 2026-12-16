@@ -260,7 +260,10 @@ describe("bacaIsiPerubahan", () => {
     "",
   ].join("\n");
 
-  /** Git palsu: `cat-file` mengenali sha yang disebut, `show` mengembalikan patch. */
+  /**
+   * Git palsu. `cat-file` meniru kelakuan git sungguhan: sha pendek tetap
+   * dijawab dengan bentuk panjangnya, dan urutan barisnya mengikuti masukan.
+   */
   function execIsi(keluaran: string, hilang: readonly string[] = []): ExecGit {
     return async (_cwd, args, masukan) => {
       if (args[0] === "cat-file") {
@@ -268,7 +271,7 @@ describe("bacaIsiPerubahan", () => {
           .trim()
           .split("\n")
           .filter((baris) => baris !== "")
-          .map((sha) => (hilang.includes(sha) ? `${sha} missing` : `${sha} commit 12`))
+          .map((sha) => (hilang.includes(sha) ? `${sha} missing` : `${sha.padEnd(40, "0")} commit 12`))
           .join("\n");
       }
       if (args[0] === "show") return keluaran;
@@ -300,6 +303,11 @@ describe("bacaIsiPerubahan", () => {
   it("sha yang tidak ada di salinan repo dijawab null, bukan teks kosong", async () => {
     const isi = await bacaIsiPerubahan("cek", "ccc333", execIsi(PATCH, ["ccc333"]), () => "/ws");
     expect(isi).toBeNull();
+  });
+
+  it("sha pendek tetap dilayani: git menulis bentuk panjangnya", async () => {
+    const isi = await bacaIsiPerubahan("cek", "aaa111", execIsi(PATCH), () => "/ws");
+    expect(isi?.teks).toBe(PATCH);
   });
 
   it("commit raksasa dipotong di batas baris dan ditandai", async () => {

@@ -136,15 +136,16 @@ async function shaAda(git: ExecGit, dir: string, shas: readonly string[]): Promi
   if (unik.length === 0) return [];
 
   const keluaran = await git(dir, ["cat-file", "--batch-check"], `${unik.join("\n")}\n`);
-  // Keluaran cat-file: `<sha> commit <ukuran>`, atau `<sha> missing`.
-  const sah = new Set(
-    keluaran
-      .split("\n")
-      .map((baris) => baris.trim().split(" "))
-      .filter((bagian) => bagian[1] === "commit")
-      .map((bagian) => bagian[0]),
-  );
-  return unik.filter((sha) => sah.has(sha));
+  // Keluaran cat-file: `<sha> commit <ukuran>`, atau `<sha> missing` — satu baris
+  // per masukan, berurutan. Dicocokkan menurut URUTAN, bukan menurut teks sha-nya:
+  // git menulis bentuk panjangnya walau yang dimasukkan sha pendek (7 huruf), dan
+  // riwayat build memang menyimpan sha pendek. Dulu pencocokannya lewat teks,
+  // jadi commit yang jelas ada di salinan repo dijawab "tidak ada".
+  const baris = keluaran.split("\n");
+  return unik.filter((_sha, urutan) => {
+    const bagian = (baris[urutan] ?? "").trim().split(" ");
+    return bagian[1] === "commit";
+  });
 }
 
 /** SHA per app → daftar berkas yang berubah di commit itu. */

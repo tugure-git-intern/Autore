@@ -325,9 +325,7 @@ export function AuditTimeline({ entries }: AuditTimelineProps) {
                       >
                         {relativeTime(item.ts, Date.now(), bahasa)}
                       </time>
-                      <span className="text-gray-400 dark:text-[var(--color-muted)]">
-                        · {rapikanJam(jamAudit[bahasa].format(new Date(item.ts)))}
-                      </span>
+                      <span>· {rapikanJam(jamAudit[bahasa].format(new Date(item.ts)))}</span>
                       {item.email ? (
                         <>
                           <span className="text-gray-300 dark:text-[var(--color-line)]">•</span>

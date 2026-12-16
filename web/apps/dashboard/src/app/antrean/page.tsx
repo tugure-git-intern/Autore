@@ -145,6 +145,7 @@ export default function AntreanPage() {
 
   const rincianKerja =
     rincian === null ? null : kerja.get(kunciKerja(rincian.app, rincian.commit_sha)) ?? null;
+  const buildMenunggu = rincian?.build ?? null;
 
   /** Menandai kartu dibuka saat salah satu tautan ditekan; respons server dipakai apa adanya. */
   const buka = useCallback((item: ItemAntrean) => {
@@ -331,6 +332,13 @@ export default function AntreanPage() {
           <p className="text-sm text-gray-500 dark:text-[var(--color-muted)]">{t("antrean.tanpaRincian")}</p>
         ) : (
           <div className="space-y-4">
+            {/* Laci menggambar identitas COMMIT: build terakhirnya bisa lebih baru
+                dari yang mengantre, jadi build yang menunggu ditulis sendiri. */}
+            {buildMenunggu === null ? null : (
+              <p className="text-xs text-gray-500 dark:text-[var(--color-muted)]">
+                {tf("antrean.buildMenunggu", { n: String(buildMenunggu) })}
+              </p>
+            )}
             <IsiRincian
               ringkas={ringkasDariPekerjaan(rincianKerja.pekerjaan, rincianKerja.penulis)}
               pekerjaan={rincianKerja.pekerjaan}

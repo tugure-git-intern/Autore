@@ -115,9 +115,11 @@ describe("AntreanPage", () => {
   });
 
   it("menampilkan penulis commit dan membuka rinciannya sebagai laci", async () => {
+    // Build yang mengantre sengaja beda dari build terakhir commit itu di Rekap
+    // Kerja (#140): lacinya harus menyebut yang mengantre, bukan yang lain.
     vi.spyOn(klien, "fetchAntrean").mockResolvedValue({
       dibuat_pada: "2026-12-16T05:00:00Z",
-      items: [item()],
+      items: [item({ build: 141 })],
     });
     vi.spyOn(kerjaKlien, "fetchKerja").mockResolvedValue({ jenis: "ada", kerja: kerja() });
 
@@ -129,6 +131,7 @@ describe("AntreanPage", () => {
     fireEvent.click(screen.getByTestId("buka-rincian"));
 
     const laci = screen.getByRole("dialog");
+    expect(laci.textContent).toContain("Menunggu persetujuan: build #141");
     expect(laci.textContent).toContain("VERSION");
     expect(laci.textContent).toContain("Penulis = penulis commit");
     const tautan = screen.getByRole("link", { name: "Semua pekerjaan Alif" });

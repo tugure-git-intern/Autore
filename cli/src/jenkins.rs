@@ -1121,7 +1121,7 @@ pub fn owner_dan_repo(url: &str) -> Result<(String, String), String> {
         ));
     };
     let sisa = sisa
-        .trim_start_matches(|c| c == ':' || c == '/')
+        .trim_start_matches([':', '/'])
         .trim_end_matches(".git");
     let mut bagian = sisa.split('/');
     match (bagian.next(), bagian.next()) {

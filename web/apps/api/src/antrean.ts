@@ -12,7 +12,7 @@ import { bacaLingkungan, type KonfigLingkungan } from "./lingkungan";
 import { runReleaseStatus } from "./releases";
 import { jalurWorkspace } from "./workspace";
 
-export type AntreanLoader = () => Promise<AntreanPayload>;
+export type AntreanLoader = (terdaftar?: ReadonlySet<string>) => Promise<AntreanPayload>;
 export type TandaiAntreanDibuka = (login: string, id: string) => Promise<{ dibuka_pada: string }>;
 
 /** Peta id rilis -> pelaku terakhir yang membukanya. */
@@ -114,12 +114,19 @@ function menungguUntuk(folded: {
  * Agregat lintas aplikasi. `menunggu_persetujuan` saja, satu baris per aplikasi:
  * karena penanda dikunci id rilis (yang memuat nomor build), tanda "dibuka" ikut
  * hilang sendiri begitu build berikutnya naik ke staging.
+ *
+ * `terdaftar` = nama aplikasi yang masih ada (dari `autore status`, sumber yang
+ * sama dengan halaman Pipeline & Log). Aplikasi yang sudah dihapus tetap punya
+ * jejak rilis di ledger, tapi kartunya cuma menautkan ke halaman yang menjawab
+ * "Aplikasi <x> tidak ditemukan" — jadi tidak ada gunanya dipajang. Kalau daftar
+ * itu tidak diberikan, tidak ada yang disaring (dipakai tes murni).
  */
 export function susunAntrean(
   events: ReleaseEvent[],
   konfig: (app: string) => KonfigLingkungan,
   penanda: Penanda = {},
   sekarang: Date = new Date(),
+  terdaftar?: ReadonlySet<string>,
 ): AntreanPayload {
   const perApp = new Map<string, ReleaseEvent[]>();
   for (const event of events) {
@@ -130,6 +137,7 @@ export function susunAntrean(
 
   const items: ItemAntrean[] = [];
   for (const [app, daftar] of perApp) {
+    if (terdaftar && !terdaftar.has(app)) continue;
     let folded;
     try {
       folded = foldReleaseEvents(daftar, konfig(app).productionTarget);
@@ -177,7 +185,8 @@ export async function getAntrean(
   run: () => Promise<string> = runReleaseStatus,
   konfig: (app: string) => KonfigLingkungan = bacaLingkungan,
   jalur: string = jalurPenanda(),
+  terdaftar?: ReadonlySet<string>,
 ): Promise<AntreanPayload> {
   const payload = parseReleaseEvents(JSON.parse(await run()) as unknown);
-  return susunAntrean(payload.events, konfig, await bacaPenanda(jalur));
+  return susunAntrean(payload.events, konfig, await bacaPenanda(jalur), new Date(), terdaftar);
 }

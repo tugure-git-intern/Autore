@@ -122,6 +122,19 @@ describe("antrean QA", () => {
     jurnal.mockRestore();
   });
 
+  it("melewati aplikasi yang sudah dihapus dari daftar aplikasi", () => {
+    // Jejak rilis aplikasi yang sudah dihapus masih ada di ledger, tapi kartunya
+    // hanya menautkan ke halaman yang menjawab "Aplikasi <x> tidak ditemukan".
+    const events = [
+      ...menunggu("dihapus", COMMIT_A, 5, "2026-12-14T09:00:00Z"),
+      ...menunggu("sehat", COMMIT_B, 9, "2026-12-15T09:00:00Z"),
+    ];
+
+    const { items } = susunAntrean(events, KONFIG, {}, new Date(), new Set(["sehat"]));
+
+    expect(items.map((item) => item.app)).toEqual(["sehat"]);
+  });
+
   it("membaca event lewat runner yang disuntik dan berkas penanda yang diberikan", async () => {
     const dir = await mkdtemp(join(tmpdir(), "antrean-"));
     const jalur = join(dir, "antrean-dibuka.json");

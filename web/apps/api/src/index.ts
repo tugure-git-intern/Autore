@@ -276,7 +276,7 @@ export function createApp(
   kerja: KerjaLoader = () => getKerja(),
   cabang: CabangLoader = (app) => getCabang(app),
   /** Antrean QA: agregat rilis menunggu persetujuan lintas aplikasi (baca saja). */
-  antrean: AntreanLoader = () => getAntrean(),
+  antrean: AntreanLoader = (terdaftar) => getAntrean(undefined, undefined, undefined, terdaftar),
   /** Penanda "sudah dibuka" per akun; tidak mengubah rilis apa pun. */
   tandaiAntreanDibuka: TandaiAntreanDibuka = (login, id) => tandaiDibuka(login, id),
 ) {
@@ -390,8 +390,22 @@ export function createApp(
 
   app.get("/api/antrean", async (c) => {
     c.header("Cache-Control", "no-store");
+    // Aplikasi yang sudah dihapus tetap punya jejak rilis di ledger, dan kartunya
+    // cuma menautkan ke halaman yang menjawab "Aplikasi <x> tidak ditemukan".
+    // Daftar aplikasi hidup diambil dari sumber yang sama dengan halaman Pipeline
+    // & Log (`autore status`); loader-nya sudah ber-cache 5 detik, jadi tidak
+    // menambah beban. Kalau daftar itu tak terbaca (CLI mati), antrean tetap
+    // terbit apa adanya: lebih baik tautan mungkin mati daripada QA tidak bisa
+    // melihat antreannya sama sekali.
+    let terdaftar: ReadonlySet<string> | undefined;
     try {
-      return c.json({ data: await antrean(), stale: false });
+      const { data } = await loadDashboardStatus(run, clock);
+      terdaftar = new Set(data.applications.map((aplikasi) => aplikasi.name));
+    } catch {
+      terdaftar = undefined;
+    }
+    try {
+      return c.json({ data: await antrean(terdaftar), stale: false });
     } catch {
       return c.json({ error: "gagal membaca antrean rilis" }, 502);
     }

@@ -211,6 +211,23 @@ describe("susunKerja", () => {
     expect(() => validateKerjaPayload(null)).toThrow();
   });
 
+  it("pull request dengan cabang lolos validator", () => {
+    const pr = {
+      app: "a",
+      nomor: 7,
+      judul: "Uji build cabang",
+      penulis: "alif",
+      url: "https://github.com/x/y/pull/7",
+      dibuat_pada: "2026-12-15T20:00:00Z",
+      draft: false,
+      cabang: "uji/cabang-qa",
+    };
+    const sah = susunKerja([run({ app: "a", number: 1 })], undefined, [pr]);
+    expect(validateKerjaPayload(sah).pull_requests).toHaveLength(1);
+    const rusak = { ...sah, pull_requests: [{ ...pr, cabang: 3 }] };
+    expect(() => validateKerjaPayload(rusak)).toThrow();
+  });
+
   it("validator menolak pekerjaan dengan jenis perubahan asing", () => {
     const sah = susunKerja(
       [run({ app: "a", number: 1, commit_sha: "aaa" })],

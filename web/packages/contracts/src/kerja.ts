@@ -356,14 +356,15 @@ function isKerjaDeveloper(value: unknown): value is KerjaDeveloper {
 
 function isPullRequestRingkas(value: unknown): value is PullRequestRingkas {
   return (
-    hasKeys(value, ["app", "nomor", "judul", "penulis", "url", "dibuat_pada", "draft"]) &&
+    hasKeys(value, ["app", "nomor", "judul", "penulis", "url", "dibuat_pada", "draft", "cabang"]) &&
     isString(value.app) &&
     isCount(value.nomor) &&
     isString(value.judul) &&
     isString(value.penulis) &&
     isString(value.url) &&
     isString(value.dibuat_pada) &&
-    typeof value.draft === "boolean"
+    typeof value.draft === "boolean" &&
+    isString(value.cabang)
   );
 }
 

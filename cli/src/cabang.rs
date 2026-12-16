@@ -336,4 +336,26 @@ mod tests {
             susun_laporan("cek-cek", "cek-cek-cabang", true, "{\"x\":1}", 9000).unwrap_err();
         assert!(tanpa_jobs.contains("tidak memuat daftar cabang"), "{tanpa_jobs}");
     }
+    #[test]
+    fn persen_decode_membiarkan_urutan_tidak_lengkap() {
+        // Bukan escape sah: '%' diikuti pasangan non-hex, atau escape terpotong di
+        // ujung — keduanya harus keluar apa adanya, bukan hilang atau panik.
+        assert_eq!(persen_decode("%zz"), "%zz");
+        assert_eq!(persen_decode("a%2"), "a%2");
+        assert_eq!(persen_decode("a%"), "a%");
+        assert_eq!(persen_decode("%2Fb"), "/b");
+        assert_eq!(persen_decode(""), "");
+    }
+
+    #[test]
+    fn build_tanpa_nomor_dilewati_bukan_jadi_baris_nol() {
+        let isi = jobs(
+            r#"[{"result":"SUCCESS","timestamp":5000},{"number":3,"result":"SUCCESS","building":true,"timestamp":2000,"duration":10}]"#,
+        );
+        let laporan = susun_laporan("cek-cek", "cek-cek-cabang", true, &isi, 9000).unwrap();
+        assert_eq!(laporan.cabang.len(), 1, "{:?}", laporan.cabang);
+        assert_eq!(laporan.cabang[0].build, 3);
+        assert_eq!(laporan.cabang[0].status, "running");
+    }
+
 }

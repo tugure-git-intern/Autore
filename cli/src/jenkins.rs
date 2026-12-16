@@ -2111,4 +2111,16 @@ mod tests {
     fn nama_job_cabang_tidak_menyentuh_job_utama() {
         assert_eq!(nama_job_cabang("cek-cek"), "cek-cek-cabang");
     }
+    #[test]
+    fn ambil_url_repo_dari_xml_menolak_yang_kosong() {
+        assert_eq!(ambil_url_repo_dari_xml(""), None);
+        assert_eq!(ambil_url_repo_dari_xml("<project><name>a</name></project>"), None);
+        assert_eq!(ambil_url_repo_dari_xml("<url>   </url>"), None);
+        assert_eq!(ambil_url_repo_dari_xml("<url></url>"), None);
+        assert_eq!(
+            ambil_url_repo_dari_xml("<scm><url> https://github.com/o/r.git </url></scm>").as_deref(),
+            Some("https://github.com/o/r.git")
+        );
+    }
+
 }

@@ -77,6 +77,12 @@ describe("AuditTimeline", () => {
     expect(screen.getByText("Gagal (1)")).toBeTruthy();
   });
 
+  it("menampilkan jam absolut Jakarta di samping waktu relatif", () => {
+    render(<AuditTimeline entries={ENTRIES} />);
+    // 2026-11-08T05:00:00Z = 12:00 WIB, 8 November.
+    expect(screen.getByText(/8 Nov, 12:00/)).toBeVisible();
+  });
+
   it("menyaring item berdasarkan pencarian teks (user / target)", () => {
     render(<AuditTimeline entries={ENTRIES} />);
 

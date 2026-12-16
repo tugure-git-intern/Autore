@@ -14,6 +14,7 @@ import { Badge, type BadgeTone } from "./ui/badge";
 import { gayaTombol } from "./ui/button";
 import { useBahasa } from "./bahasa-provider";
 import { isiPola, terjemah, type Bahasa, type KunciTerjemah } from "@/lib/i18n";
+import { rapikanJam } from "@/lib/format";
 
 const MAKS_TERLIHAT = 3;
 
@@ -105,15 +106,17 @@ const TONE_RELEASE: Record<StatusRelease, BadgeTone> = {
 function waktuBuild(iso: string, bahasa: Bahasa): string {
   const waktu = Date.parse(iso);
   if (Number.isNaN(waktu)) return "—";
-  return new Intl.DateTimeFormat(bahasa === "id" ? "id-ID" : "en-GB", {
-    day: "numeric",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZone: "Asia/Jakarta",
-  })
-    .format(waktu)
-    .replace(",", "");
+  return rapikanJam(
+    new Intl.DateTimeFormat(bahasa === "id" ? "id-ID" : "en-GB", {
+      day: "numeric",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+      timeZone: "Asia/Jakarta",
+    })
+      .format(waktu)
+      .replace(",", ""),
+  );
 }
 
 function ringkasDigest(digest: string | null): string {
@@ -191,7 +194,7 @@ function ReleaseRow({
           )}
           <span
             data-testid="release-build"
-            className="rounded bg-gray-100 px-1.5 py-0.5 font-mono text-[11px] text-muted dark:bg-[var(--bg-sidebar)]"
+            className="rounded bg-gray-100 px-1.5 py-0.5 font-mono text-xs text-muted dark:bg-[var(--bg-sidebar)]"
           >
             #{nomorBuild(release.id)}
           </span>

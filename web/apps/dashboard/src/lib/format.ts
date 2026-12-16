@@ -124,3 +124,21 @@ export function tanggalPanjang(iso: string, bahasa: Bahasa = BAHASA_BAWAAN): str
     month: "long",
   }).format(new Date(waktu));
 }
+
+/**
+ * Format waktu Indonesia memakai titik sebagai pemisah ("16 Des 10.59") sehingga
+ * mudah dibaca sebagai desimal. Ubah titik jadi titik dua, tapi HANYA pada pola
+ * jam (`10.59`, `11.26.17`) supaya nomor versi seperti `1.0.0` tidak ikut berubah.
+ * Karena itu fungsi ini hanya untuk string waktu hasil formatter, bukan teks bebas.
+ */
+export function rapikanJam(teks: string): string {
+  let hasil = teks;
+  for (let i = 0; i < hasil.length; i += 1) {
+    const kiri = hasil[i - 1] ?? "";
+    const kanan = hasil.slice(i + 1, i + 3);
+    if (hasil[i] === "." && kiri >= "0" && kiri <= "9" && /^[0-9]{2}$/.test(kanan)) {
+      hasil = `${hasil.slice(0, i)}:${hasil.slice(i + 1)}`;
+    }
+  }
+  return hasil;
+}

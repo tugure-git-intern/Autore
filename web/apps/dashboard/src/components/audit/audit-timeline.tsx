@@ -14,8 +14,26 @@ import {
 } from "lucide-react";
 import { useBahasa } from "@/components/bahasa-provider";
 import type { AuditEntry } from "@/lib/audit-client";
-import type { KunciTerjemah } from "@/lib/i18n";
-import { inisial, relativeTime } from "@/lib/format";
+import type { Bahasa, KunciTerjemah } from "@/lib/i18n";
+import { inisial, rapikanJam, relativeTime } from "@/lib/format";
+
+/** Jam absolut di samping waktu relatif: audit harus bisa diurutkan tanpa hover. */
+const jamAudit: Record<Bahasa, Intl.DateTimeFormat> = {
+  id: new Intl.DateTimeFormat("id-ID", {
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "Asia/Jakarta",
+  }),
+  en: new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "Asia/Jakarta",
+  }),
+};
 
 export interface AuditTimelineProps {
   entries: AuditEntry[];
@@ -301,10 +319,15 @@ export function AuditTimeline({ entries }: AuditTimelineProps) {
                     <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-gray-500 dark:text-[var(--color-muted)]">
                       <time
                         dateTime={item.ts}
-                        title={new Date(item.ts).toLocaleString(bahasa === "id" ? "id-ID" : "en-GB")}
+                        title={rapikanJam(
+                          new Date(item.ts).toLocaleString(bahasa === "id" ? "id-ID" : "en-GB"),
+                        )}
                       >
                         {relativeTime(item.ts, Date.now(), bahasa)}
                       </time>
+                      <span className="text-gray-400 dark:text-[var(--color-muted)]">
+                        · {rapikanJam(jamAudit[bahasa].format(new Date(item.ts)))}
+                      </span>
                       {item.email ? (
                         <>
                           <span className="text-gray-300 dark:text-[var(--color-line)]">•</span>

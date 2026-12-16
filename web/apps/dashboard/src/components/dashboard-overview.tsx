@@ -2,7 +2,7 @@
 
 import { AppWindow, Clock3, GitBranch, Server } from "lucide-react";
 import type { StatusValue } from "@/lib/contracts";
-import { dash } from "@/lib/format";
+import { dash, rapikanJam } from "@/lib/format";
 import { parseLeadTime, type PipelineWaktu } from "@/lib/format";
 import type { Bahasa, KunciTerjemah } from "@/lib/i18n";
 import { AnimatedNumber } from "./ui/animated-number";
@@ -50,7 +50,7 @@ const buildTime: Record<Bahasa, Intl.DateTimeFormat> = {
 export function formatBuild(value: string | null, bahasa: Bahasa = "id"): string {
   if (!value || !value.trim()) return "—";
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "—" : buildTime[bahasa].format(date);
+  return Number.isNaN(date.getTime()) ? "—" : rapikanJam(buildTime[bahasa].format(date));
 }
 
 function AnimatedLeadTime({ pipeline }: { pipeline?: PipelineWaktu | null }) {

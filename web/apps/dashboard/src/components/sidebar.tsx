@@ -167,7 +167,7 @@ export function Sidebar({ terbuka }: { terbuka: boolean }) {
                 <span
                   data-testid="lencana-notifikasi"
                   aria-label={t("notif.belumDibaca").replace("{n}", String(belumDibaca))}
-                  className="inline-flex min-w-[20px] shrink-0 items-center justify-center rounded-full bg-rose-600 px-1.5 text-[10px] font-semibold leading-4 text-white"
+                  className="inline-flex min-w-[20px] shrink-0 items-center justify-center rounded-full bg-rose-600 px-1.5 text-[11px] font-semibold leading-4 text-white"
                 >
                   {belumDibaca > 99 ? "99+" : belumDibaca}
                 </span>

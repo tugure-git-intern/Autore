@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatDuration, formatLeadTime, inisial, relativeTime, shortSha } from "./format";
+import { formatDuration, formatLeadTime, inisial, rapikanJam, relativeTime, shortSha } from "./format";
 
 const SEKARANG = Date.parse("2026-11-04T10:00:00Z");
 
@@ -138,5 +138,18 @@ describe("relativeTime — umur log seminggu", () => {
     expect(relativeTime("2026-10-28T10:00:00Z", SEKARANG)).toBe("7 hari lalu");
     expect(relativeTime("2026-10-21T10:00:00Z", SEKARANG)).toBe("14 hari lalu");
     expect(relativeTime("2026-10-04T10:00:00Z", SEKARANG)).toBe("31 hari lalu");
+  });
+});
+
+describe("rapikanJam — jam Indonesia yang memakai titik", () => {
+  it("mengubah titik di antara digit jadi titik dua", () => {
+    expect(rapikanJam("16 Des 10.59")).toBe("16 Des 10:59");
+    expect(rapikanJam("16/12/2026, 11.26.17")).toBe("16/12/2026, 11:26:17");
+  });
+
+  it("tidak menyentuh tanggal, nomor versi, atau tanda pisah", () => {
+    expect(rapikanJam("16 Des 2026")).toBe("16 Des 2026");
+    expect(rapikanJam("Versi 1.0.0 rilis.")).toBe("Versi 1.0.0 rilis.");
+    expect(rapikanJam("—")).toBe("—");
   });
 });

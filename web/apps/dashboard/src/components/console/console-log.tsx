@@ -21,7 +21,7 @@ export function ConsoleLog({ baris, kosong }: { baris: ConsoleBaris[]; kosong: s
   return (
     <pre
       data-testid="konsol-keluaran"
-      className="h-[60vh] overflow-auto rounded-lg border border-gray-200 bg-gray-50 p-3 font-mono text-xs leading-relaxed text-gray-800 dark:border-[var(--color-line)] dark:bg-[var(--bg-canvas)] dark:text-[var(--color-ink)]"
+      className="h-[60vh] overflow-auto whitespace-pre-wrap break-words rounded-lg border border-gray-200 bg-gray-50 p-3 font-mono text-xs leading-relaxed text-gray-800 dark:border-[var(--color-line)] dark:bg-[var(--bg-canvas)] dark:text-[var(--color-ink)]"
     >
       {terbalik.length === 0 ? (
         <span className="text-gray-500 dark:text-[var(--color-muted)]">{kosong}</span>

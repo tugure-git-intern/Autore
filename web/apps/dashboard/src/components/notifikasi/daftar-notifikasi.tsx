@@ -159,7 +159,7 @@ export function DaftarNotifikasi({ items }: DaftarNotifikasiProps) {
                       // Chip sendiri, bukan teks abu: sebelumnya menyatu dengan badge
                       // status sehingga terbaca sebagai bagiannya. Kelas sama dengan
                       // chip nama app di papan lingkungan.
-                      <span className="rounded bg-gray-100 px-1.5 py-0.5 font-mono text-[11px] text-muted dark:bg-[var(--bg-sidebar)]">
+                      <span className="rounded bg-gray-100 px-1.5 py-0.5 font-mono text-xs text-muted dark:bg-[var(--bg-sidebar)]">
                         {item.app}
                       </span>
                     ) : null}

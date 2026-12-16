@@ -7,6 +7,7 @@ import { Suspense, useEffect, useState } from "react";
 
 import { useBahasa } from "@/components/bahasa-provider";
 import type { KunciTerjemah } from "@/lib/i18n";
+import { rapikanJam } from "@/lib/format";
 import { PageTabHeader } from "@/components/ui/page-tab-header";
 import type { BuktiRilis } from "@autore/contracts";
 import { fetchBuktiRilis, type HasilBukti } from "@/lib/bukti-rilis-client";
@@ -63,11 +64,13 @@ function waktuJakarta(ts: string): string {
   if (!ts) return "—";
   const nilai = /^\d+Z?$/.test(ts) ? Number(ts.replace(/Z$/, "")) * 1000 : Date.parse(ts);
   if (Number.isNaN(nilai)) return ts;
-  return new Intl.DateTimeFormat("id-ID", {
-    dateStyle: "medium",
-    timeStyle: "short",
-    timeZone: "Asia/Jakarta",
-  }).format(nilai);
+  return rapikanJam(
+    new Intl.DateTimeFormat("id-ID", {
+      dateStyle: "medium",
+      timeStyle: "short",
+      timeZone: "Asia/Jakarta",
+    }).format(nilai),
+  );
 }
 
 function Baris({ label, nilai }: { label: string; nilai: string }) {

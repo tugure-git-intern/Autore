@@ -48,7 +48,7 @@ export function UserMenu({ user }: { user: SessionUser }) {
         {/* Badge role: UI read-only saat token belum ber-role. Penegakan tetap di API. */}
         <span
           data-testid="badge-role"
-          className="rounded-full border border-gray-200 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-muted dark:border-[#50638b] dark:text-[#c9d1d9]"
+          className="rounded-full border border-gray-200 px-2 py-0.5 text-[11px] font-medium uppercase tracking-wide text-muted dark:border-[#50638b] dark:text-[#c9d1d9]"
         >
           {labelRole(user.role)}
         </span>

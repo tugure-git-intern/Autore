@@ -224,6 +224,18 @@ QG_STATUS="$(python3 -c "import sys, json; print(json.loads(sys.stdin.read()).ge
 
 if [[ "${QG_STATUS}" != "OK" ]]; then
   echo "ERROR: Quality Gate SonarQube GAGAL! Status: ${QG_STATUS}" >&2
+  # Rincian kondisi yang gagal ikut dicetak: tanpa ini log cuma berbunyi
+  # "Status: ERROR" dan penelusurannya harus lewat API SonarQube memakai token
+  # yang hanya dimiliki CI, jadi kegagalan gate tak bisa diperiksa dari log.
+  python3 -c "
+import sys, json
+data = json.loads(sys.stdin.read())
+for c in data.get('projectStatus', {}).get('conditions', []):
+    if c.get('status') != 'OK':
+        print('  - {}: aktual {} (batas {} {})'.format(
+            c.get('metricKey'), c.get('actualValue'),
+            c.get('comparator'), c.get('errorThreshold')), file=sys.stderr)
+" <<< "${QG_RESP}"
   exit 1
 fi
 log "Quality Gate LULUS (status: OK)!"

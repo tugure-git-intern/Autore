@@ -47,6 +47,7 @@ const nextConfig: NextConfig = {
       { source: "/api/sbom/:app", destination: `${API_ASAL}/api/sbom/:app` },
       { source: "/api/audit/log", destination: `${API_ASAL}/api/audit/log` },
       { source: "/api/notifikasi", destination: `${API_ASAL}/api/notifikasi` },
+      { source: "/api/cabang/:app", destination: `${API_ASAL}/api/cabang/:app` },
       { source: "/api/settings/users", destination: `${API_ASAL}/api/settings/users` },
       { source: "/api/settings/environments", destination: `${API_ASAL}/api/settings/environments` },
       { source: "/api/console", destination: `${API_ASAL}/api/console` },

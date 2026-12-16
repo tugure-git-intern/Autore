@@ -48,6 +48,8 @@ type PrApi = {
   created_at: string;
   draft?: boolean;
   user?: { login?: string } | null;
+  /** `ref` = nama cabang asal PR; dipakai mencocokkan build cabang. */
+  head?: { ref?: string } | null;
 };
 
 const URL_REMOTE = /^\s*url\s*=\s*(\S+)\s*$/;
@@ -181,6 +183,7 @@ async function ambilSatu(
       url: typeof item.html_url === "string" ? item.html_url : "",
       dibuat_pada: typeof item.created_at === "string" ? item.created_at : "",
       draft: item.draft === true,
+      cabang: typeof item.head?.ref === "string" ? item.head.ref : "",
     });
   }
   return hasil;

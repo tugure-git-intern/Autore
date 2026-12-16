@@ -82,6 +82,8 @@ export type PullRequestRingkas = {
   url: string;
   dibuat_pada: string;
   draft: boolean;
+  /** Nama cabang asal PR (`head.ref`); dipakai mencocokkan build cabang. */
+  cabang: string;
 };
 
 /**

@@ -19,9 +19,11 @@ const PETA: Record<Exclude<CabangStatus, "belum_dibangun">, AppStatus> = {
 };
 
 /**
- * Build cabang (PR) untuk satu aplikasi. Kartu ini hanya muncul kalau aplikasi
- * punya job cabang, jadi aplikasi lama tidak menampilkan kotak kosong. Isinya
- * sengaja TERPISAH dari perjalanan rilis: build cabang tidak pernah di-deploy.
+ * Cabang ber-PR untuk satu aplikasi: satu baris per cabang, berisi PR-nya
+ * (judul + penulis) supaya QA tahu pekerjaan apa yang sedang direview, bukan
+ * cuma "cabang ini hijau". Kartu hanya muncul kalau aplikasi punya job cabang,
+ * dan isinya sengaja TERPISAH dari perjalanan rilis: build cabang tidak pernah
+ * di-deploy.
  */
 export function CabangPanel({ app }: { app: string }) {
   const { bahasa, t, tf } = useBahasa();
@@ -58,33 +60,58 @@ export function CabangPanel({ app }: { app: string }) {
         <p className="mt-3 text-sm text-muted">{t("cabang.kosong")}</p>
       ) : (
         <ul className="mt-3 space-y-2">
-          {isi.cabang.map((baris) => (
-            <li
-              key={`${baris.nama}#${baris.build}`}
-              className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm"
-            >
-              <span className="break-all font-mono text-xs text-ink">{baris.nama}</span>
-              {baris.status === "belum_dibangun" ? (
-                <Badge tone="gray">{t("cabang.belumDibangun")}</Badge>
-              ) : (
-                <StatusBadge status={PETA[baris.status]} />
-              )}
-              <span className="text-xs text-muted">
-                {relativeTime(baris.mulai, Date.now(), bahasa)}
-              </span>
-              {baris.url ? (
-                <a
-                  href={baris.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1 text-xs text-blue-700 hover:underline dark:text-blue-300"
-                >
-                  <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                  {tf("cabang.buka", { build: baris.build })}
-                </a>
-              ) : null}
-            </li>
-          ))}
+          {isi.cabang.map((baris) => {
+            const pr = baris.pull_request;
+            return (
+              <li
+                key={baris.nama}
+                className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm"
+              >
+                <span className="break-all font-mono text-xs text-ink">{baris.nama}</span>
+                {baris.status === "belum_dibangun" ? (
+                  <Badge tone="gray">{t("cabang.belumDibangun")}</Badge>
+                ) : (
+                  <StatusBadge status={PETA[baris.status]} />
+                )}
+                {baris.build > 0 ? (
+                  <span className="text-xs text-muted">#{baris.build}</span>
+                ) : null}
+                <span className="text-xs text-muted">
+                  {relativeTime(baris.mulai, Date.now(), bahasa)}
+                </span>
+                {pr ? (
+                  <>
+                    <span className="text-xs text-ink">{pr.judul}</span>
+                    {pr.penulis ? (
+                      <span className="text-xs text-muted">
+                        {tf("cabang.oleh", { penulis: pr.penulis })}
+                      </span>
+                    ) : null}
+                    <a
+                      href={pr.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-xs text-blue-700 hover:underline dark:text-blue-300"
+                    >
+                      <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                      {tf("cabang.pr", { nomor: pr.nomor })}
+                    </a>
+                  </>
+                ) : null}
+                {baris.url ? (
+                  <a
+                    href={baris.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 text-xs text-blue-700 hover:underline dark:text-blue-300"
+                  >
+                    <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                    {t("cabang.buka")}
+                  </a>
+                ) : null}
+              </li>
+            );
+          })}
         </ul>
       )}
     </Card>

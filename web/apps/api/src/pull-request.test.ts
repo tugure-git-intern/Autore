@@ -29,6 +29,7 @@ const prApi = (nomor: number, extra: Record<string, unknown> = {}) => ({
   created_at: "2026-12-10T03:00:00Z",
   draft: false,
   user: { login: "budi" },
+  head: { ref: "uji/cabang-qa" },
   ...extra,
 });
 
@@ -130,7 +131,13 @@ describe("pembacaan PR terbuka", () => {
     });
     expect(hasil.status).toBe("ok");
     expect(hasil.data).toHaveLength(2);
-    expect(hasil.data[0]).toMatchObject({ app: APP, nomor: 12, penulis: "budi", draft: false });
+    expect(hasil.data[0]).toMatchObject({
+      app: APP,
+      nomor: 12,
+      penulis: "budi",
+      draft: false,
+      cabang: "uji/cabang-qa",
+    });
     expect(hasil.data[1]).toMatchObject({ nomor: 13, draft: true });
   });
 

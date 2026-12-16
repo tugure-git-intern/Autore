@@ -31,6 +31,20 @@ describe("validateCabang", () => {
     expect(validateCabang(kosong).cabang[0].build).toBe(0);
   });
 
+  it("menerima PR yang menempel dan menolak bentuk PR yang salah", () => {
+    const pr = { nomor: 1, judul: "Uji build cabang Autore (QA)", penulis: "budi", url: "https://github.com/o/r/pull/1" };
+    expect(validateCabang(laporan({ cabang: [build({ pull_request: pr })] })).cabang[0].pull_request).toEqual(pr);
+    expect(() => validateCabang(laporan({ cabang: [build({ pull_request: { nomor: "1" } })] }))).toThrow(
+      "invalid cabang payload",
+    );
+    expect(() =>
+      validateCabang(laporan({ cabang: [build({ pull_request: { ...pr, tambahan: 1 } })] })),
+    ).toThrow("invalid cabang payload");
+    expect(() => validateCabang(laporan({ cabang: [build({ tidak_dikenal: 1 })] }))).toThrow(
+      "invalid cabang payload",
+    );
+  });
+
   it("menolak status yang tidak dikenal dan bentuk yang longgar", () => {
     expect(() => validateCabang(laporan({ cabang: [build({ status: "sukses" })] }))).toThrow(
       "invalid cabang payload",

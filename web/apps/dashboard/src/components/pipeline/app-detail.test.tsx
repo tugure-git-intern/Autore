@@ -347,7 +347,7 @@ test("menampilkan build cabang (PR) beserta tautan Jenkins", async () => {
 
   expect(await screen.findByRole("heading", { name: "Cabang (PR)" })).toBeVisible();
   expect(screen.getByText("uji/cabang-qa")).toBeVisible();
-  expect(screen.getByRole("link", { name: /Build #2 di Jenkins/ })).toHaveAttribute(
+  expect(screen.getByRole("link", { name: "Jenkins" })).toHaveAttribute(
     "href",
     "http://j/job/portal-klaim-cabang/job/uji%252Fcabang-qa/2/",
   );

@@ -45,8 +45,11 @@ fn pipeline_melewati_build_selama_repo_masih_scaffold() {
 fn semua_gerbang_kecuali_checkout_dijaga_penanda_scaffold() {
     let isi = groovy();
     let jumlah_stage = isi.matches("stage('").count();
+    // Dicocokkan sebagai awalan, bukan kalimat utuh: penjaga boleh bertambah syarat
+    // (mis. `&& !buildCabang` untuk build cabang) tanpa membuat hitungannya salah —
+    // yang dijaga tes ini "tiap stage punya penjaga", bukan "penjaganya berbunyi persis begini".
     let jumlah_penjaga = isi
-        .matches("when { expression { env.AUTORE_SCAFFOLD_ONLY != 'true' } }")
+        .matches("when { expression { env.AUTORE_SCAFFOLD_ONLY != 'true'")
         .count();
 
     assert!(

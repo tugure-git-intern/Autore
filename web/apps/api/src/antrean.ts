@@ -70,6 +70,9 @@ export async function tandaiDibuka(
   return { dibuka_pada: pada };
 }
 
+/** Aplikasi yang fold-nya sudah pernah dilaporkan; lihat `susunAntrean`. */
+const sudahDiperingatkan = new Set<string>();
+
 /** Id rilis = `<app>:<commit>:<build>`; nomor build dipakai di kartu. */
 function nomorBuild(id: string): number | null {
   const bagian = Number(id.split(":")[2]);
@@ -133,8 +136,13 @@ export function susunAntrean(
     } catch (err) {
       // Satu aplikasi cacat — mis. environment-nya sudah dihapus tapi event
       // promosi production lamanya masih tersimpan — tidak boleh menjatuhkan
-      // seluruh antrean. Ditinggalkan juga tidak: jejaknya masuk jurnal unit API.
-      console.warn(`antrean: fold ${app} dilewati — ${(err as Error).message}`);
+      // seluruh antrean. Ditinggalkan juga tidak: jejaknya masuk jurnal unit API,
+      // sekali per aplikasi per proses (bukan sekali per permintaan, yang akan
+      // membanjiri jurnal begitu dashboard dibuka beberapa orang).
+      if (!sudahDiperingatkan.has(app)) {
+        sudahDiperingatkan.add(app);
+        console.warn(`antrean: fold ${app} dilewati — ${(err as Error).message}`);
+      }
       continue;
     }
 

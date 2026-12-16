@@ -102,8 +102,10 @@ export function Sidebar({ terbuka }: { terbuka: boolean }) {
   const belumDibaca = useBelumDibaca(60_000, pathname);
   // Berapa rilis menunggu persetujuan: hanya dipanggil untuk qa ke atas, sama
   // seperti menu yang dibadaninya. Ditaruh di menu (bukan topbar) supaya satu
-  // angka hanya punya satu penanda.
-  const jumlahAntrean = useJumlahAntrean(role, 60_000, pathname);
+  // angka hanya punya satu penanda. Tanpa pemicu pindah halaman — angkanya cuma
+  // berubah saat build baru naik ke staging, dan tiap permintaan tambahan per
+  // halaman memakan kuota baca bersama yang cuma 30/menit.
+  const jumlahAntrean = useJumlahAntrean(role, 60_000);
   const { tone, label, pulse } = indikatorServer({ state, failed, loading });
 
   return (

@@ -11,7 +11,7 @@ import { fetchAntrean } from "@/lib/antrean-client";
  * jadi permintaannya cuma beban tanpa manfaat. Angka dibiarkan apa adanya saat
  * gagal (bukan dipaksa nol) — angka lama lebih jujur daripada "tidak ada apa-apa".
  */
-export function useJumlahAntrean(role: Role | null | undefined, intervalMs = 60_000, kunci = ""): number {
+export function useJumlahAntrean(role: Role | null | undefined, intervalMs = 60_000): number {
   const [jumlah, setJumlah] = useState(0);
 
   useEffect(() => {
@@ -34,8 +34,10 @@ export function useJumlahAntrean(role: Role | null | undefined, intervalMs = 60_
       aktif = false;
       clearInterval(timer);
     };
-    // `kunci` (pathname) memicu hitung ulang setelah QA menandai kartu dibuka.
-  }, [role, intervalMs, kunci]);
+    // Tanpa pemicu pathname: menandai kartu "dibuka" tidak mengubah jumlah rilis
+    // yang menunggu, jadi menarik ulang tiap pindah halaman cuma membakar kuota
+    // baca bersama (30/menit) — dan itulah yang membuat halaman berikutnya 429.
+  }, [role, intervalMs]);
 
   return jumlah;
 }

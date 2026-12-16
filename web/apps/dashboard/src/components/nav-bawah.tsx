@@ -19,13 +19,17 @@ import type { KunciTerjemah } from "@/lib/i18n";
  */
 // Notifikasi punya pintu sendiri di topbar (lonceng), jadi bar bawah tidak
 // perlu kolom kedelapan yang akan memotong label di layar 360px.
-const SEMBUNYI_MOBILE: readonly string[] = ["/console", "/notifikasi"];
+// Antrean QA juga tidak masuk bar bawah: dengan admin, kolomnya jadi delapan
+// dan label terpotong di layar 360px. Halamannya memang kerja desktop
+// (keputusan butuh bukti staging + log build), dan sidebar menjaga pintunya.
+const SEMBUNYI_MOBILE: readonly string[] = ["/console", "/notifikasi", "/antrean"];
 
 const LABEL_PENDEK: Record<HrefMenu, KunciTerjemah> = {
   "/": "nav.dashboard",
   "/applications": "nav.aplikasiPendek",
   "/pipeline": "nav.pipelinePendek",
   "/kerja": "nav.kerjaPendek",
+  "/antrean": "nav.antreanPendek",
   "/security": "nav.keamananPendek",
   "/audit": "nav.auditPendek",
   "/notifikasi": "nav.notifikasiPendek",

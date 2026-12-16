@@ -27,7 +27,14 @@ export default function ConsolePage() {
   const { t, tf } = useBahasa();
   const { role } = useCurrentUser();
   const { state } = useStatus();
-  const [sumber, setSumber] = useState("");
+  // Sumber awal boleh datang dari tautan (mis. tombol "Log build" di Antrean QA).
+  // Dibaca dari window, bukan `useSearchParams`, supaya halaman ini tetap
+  // dirender statis tanpa perlu Suspense; pilihan tak sah tetap jatuh ke awal
+  // lewat `sumberDiizinkan` di bawah.
+  const [sumber, setSumber] = useState(() => {
+    if (typeof window === "undefined") return "";
+    return new URLSearchParams(window.location.search).get("sumber") ?? "";
+  });
   const [baris, setBaris] = useState<ConsoleBaris[]>([]);
   const [jalan, setJalan] = useState(true);
   // Pesan server dipakai apa adanya; cadangan diterjemahkan saat render.

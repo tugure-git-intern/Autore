@@ -10,6 +10,7 @@ import type { KunciTerjemah } from "@/lib/i18n";
 import { useBahasa } from "./bahasa-provider";
 import { isActiveHref, navItemsUntuk } from "./nav-items";
 import { useBelumDibaca } from "./belum-dibaca";
+import { useJumlahAntrean } from "./jumlah-antrean";
 
 /**
  * `NEXT_PUBLIC_APP_VERSION` disuntik `next.config.ts` dari `cli/Cargo.toml`
@@ -93,12 +94,16 @@ export function Sidebar({ terbuka }: { terbuka: boolean }) {
   // Role datang dari context (diisi `layout.tsx`), bukan dari prop: Sidebar
   // hidup di dalam AppShell yang sudah memegang user.
   const { role } = useCurrentUser();
-  const { t } = useBahasa();
+  const { t, tf } = useBahasa();
   const { versi, sumber } = useVersiCli();
   const menu = navItemsUntuk(role);
   // Angka notifikasi tinggal di sini, bukan di lonceng topbar: satu penanda untuk
   // satu angka, dan ia menempel pada menu yang membukanya.
   const belumDibaca = useBelumDibaca(60_000, pathname);
+  // Berapa rilis menunggu persetujuan: hanya dipanggil untuk qa ke atas, sama
+  // seperti menu yang dibadaninya. Ditaruh di menu (bukan topbar) supaya satu
+  // angka hanya punya satu penanda.
+  const jumlahAntrean = useJumlahAntrean(role, 60_000, pathname);
   const { tone, label, pulse } = indikatorServer({ state, failed, loading });
 
   return (
@@ -170,6 +175,19 @@ export function Sidebar({ terbuka }: { terbuka: boolean }) {
                   className="inline-flex min-w-[20px] shrink-0 items-center justify-center rounded-full bg-rose-600 px-1.5 text-[11px] font-semibold leading-4 text-white"
                 >
                   {belumDibaca > 99 ? "99+" : belumDibaca}
+                </span>
+              ) : null}
+              {href === "/antrean" && jumlahAntrean > 0 ? (
+                <span
+                  data-testid="lencana-antrean"
+                  aria-label={
+                    jumlahAntrean === 1
+                      ? t("antrean.menungguSatu")
+                      : tf("antrean.menunggu", { n: String(jumlahAntrean) })
+                  }
+                  className="inline-flex min-w-[20px] shrink-0 items-center justify-center rounded-full bg-[#496cc3] px-1.5 text-[11px] font-semibold leading-4 text-white dark:bg-[#839cff] dark:text-[#041e49]"
+                >
+                  {jumlahAntrean > 99 ? "99+" : jumlahAntrean}
                 </span>
               ) : null}
             </Link>

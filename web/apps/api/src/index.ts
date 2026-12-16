@@ -19,6 +19,7 @@ import { getNotifikasi } from "./notifikasi";
 import { getBuktiRilis } from "./bukti-rilis";
 import { getDokumenPeran } from "./peran";
 import { getKerja } from "./kerja";
+import { getAntrean, tandaiDibuka, type AntreanLoader, type TandaiAntreanDibuka } from "./antrean";
 import { buatDocxPeran } from "./peran-docx";
 import { loadReleases, type ReleaseLoader } from "./releases";
 import { hatchApprovals, type ApprovalHandler, type HasilKeputusan } from "./release-approval";
@@ -274,6 +275,10 @@ export function createApp(
   peran: PeranLoader = (oleh) => getDokumenPeran(oleh),
   kerja: KerjaLoader = () => getKerja(),
   cabang: CabangLoader = (app) => getCabang(app),
+  /** Antrean QA: agregat rilis menunggu persetujuan lintas aplikasi (baca saja). */
+  antrean: AntreanLoader = () => getAntrean(),
+  /** Penanda "sudah dibuka" per akun; tidak mengubah rilis apa pun. */
+  tandaiAntreanDibuka: TandaiAntreanDibuka = (login, id) => tandaiDibuka(login, id),
 ) {
   const app = new Hono<{ Variables: SesiVars }>();
   const limiterConsole = rateLimit({ limit: BATAS_CONSOLE, windowMs: 60_000, now: clock });
@@ -372,6 +377,36 @@ export function createApp(
 
   // Rekap kerja per developer: read-only, cache 60 detik di loader karena
   // endpoint ini menembak Jenkins untuk seluruh riwayat yang masih disimpan.
+  // Antrean QA: daftar rilis menunggu persetujuan, lintas aplikasi. Baca saja —
+  // keputusan tetap di `/api/releases/:id/{approve,reject}` supaya QA tidak bisa
+  // menyetujui tanpa membuka bukti. Gerbang role-nya sengaja sama (`qa`) dengan
+  // gerbang approval: menu QA-ke-atas dan API tidak boleh berbeda pendapat.
+  app.use("/api/antrean", requireSession(auth, "qa"));
+  app.use("/api/antrean/*", requireSession(auth, "qa"));
+  // Ember baca: membuka sepuluh kartu berturut-turut bukan aksi tulis, jadi
+  // tidak boleh menghabiskan kuota aksi tulis (BATAS_TULIS per menit).
+  app.use("/api/antrean", pembatasBaca);
+  app.use("/api/antrean/*", pembatasBaca);
+
+  app.get("/api/antrean", async (c) => {
+    c.header("Cache-Control", "no-store");
+    try {
+      return c.json({ data: await antrean(), stale: false });
+    } catch {
+      return c.json({ error: "gagal membaca antrean rilis" }, 502);
+    }
+  });
+
+  // Tanda "sudah dibuka": petunjuk, bukan syarat. Server yang menentukan nama
+  // dan waktunya supaya lencana tidak menebak pelaku dari luar.
+  app.post("/api/antrean/:id/dibuka", async (c) => {
+    const id = c.req.param("id");
+    if (!id) return c.json({ error: "id rilis kosong" }, 400);
+    const { login } = c.get("sesi");
+    const tanda = await tandaiAntreanDibuka(login, id);
+    return c.json({ ok: true, dibuka_oleh: login, dibuka_pada: tanda.dibuka_pada });
+  });
+
   app.use("/api/kerja", requireSession(auth, "dev"));
   app.use("/api/kerja", pembatasBaca);
 

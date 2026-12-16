@@ -65,6 +65,21 @@ describe("rewrites /api ke unit Hono", () => {
     });
   });
 
+  it("meneruskan /api/antrean dan penanda dibuka ke API loopback", async () => {
+    // Tanpa dua entri ini halaman Antrean QA dapat 404 HTML dari Next, bukan
+    // 200 JSON dari Hono — dan tombolnya diam tanpa sebab yang terlihat.
+    const daftar = await rewrites();
+
+    expect(daftar).toContainEqual({
+      source: "/api/antrean",
+      destination: "http://127.0.0.1:9121/api/antrean",
+    });
+    expect(daftar).toContainEqual({
+      source: "/api/antrean/:id/dibuka",
+      destination: "http://127.0.0.1:9121/api/antrean/:id/dibuka",
+    });
+  });
+
   it("tidak memakai pola liar yang akan menelan /api/auth/*", async () => {
     const sumber = (await rewrites()).map((r) => r.source);
 

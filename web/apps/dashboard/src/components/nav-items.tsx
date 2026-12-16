@@ -1,6 +1,7 @@
 import {
   Bell,
   History,
+  Inbox,
   LayoutDashboard,
   Layers,
   ListChecks,
@@ -28,6 +29,9 @@ const NAV_ITEMS = [
   { href: "/applications", kunci: "nav.aplikasi", icon: Layers },
   { href: "/pipeline", kunci: "nav.pipeline", icon: Workflow },
   { href: "/kerja", kunci: "nav.kerja", icon: ListChecks },
+  // Antrean QA: daftar baca-saja untuk yang menyetujui (qa + admin). Link-nya
+  // ke Pipeline, bukan tombol keputusan — lihat app/antrean/page.tsx.
+  { href: "/antrean", kunci: "nav.antrean", icon: Inbox, peran: "qa" },
   { href: "/notifikasi", kunci: "nav.notifikasi", icon: Bell },
   { href: "/security", kunci: "nav.keamanan", icon: ShieldCheck },
   { href: "/audit", kunci: "nav.audit", icon: History },

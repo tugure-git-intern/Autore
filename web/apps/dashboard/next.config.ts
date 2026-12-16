@@ -42,6 +42,7 @@ const nextConfig: NextConfig = {
       { source: "/api/status", destination: `${API_ASAL}/api/status` },
       { source: "/api/runs", destination: `${API_ASAL}/api/runs` },
       { source: "/api/kerja", destination: `${API_ASAL}/api/kerja` },
+      { source: "/api/kerja/isi", destination: `${API_ASAL}/api/kerja/isi` },
       { source: "/api/antrean", destination: `${API_ASAL}/api/antrean` },
       { source: "/api/antrean/:id/dibuka", destination: `${API_ASAL}/api/antrean/:id/dibuka` },
       { source: "/api/active", destination: `${API_ASAL}/api/active` },

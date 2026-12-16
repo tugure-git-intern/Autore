@@ -80,6 +80,21 @@ describe("rewrites /api ke unit Hono", () => {
     });
   });
 
+  it("meneruskan /api/kerja dan isi perubahannya ke API loopback", async () => {
+    // Tanpa entri /api/kerja/isi, laci rincian dapat 404 HTML dari Next
+    // (bukan 404 JSON dari Hono) dan menyimpulkan commitnya belum ditarik.
+    const daftar = await rewrites();
+
+    expect(daftar).toContainEqual({
+      source: "/api/kerja",
+      destination: "http://127.0.0.1:9121/api/kerja",
+    });
+    expect(daftar).toContainEqual({
+      source: "/api/kerja/isi",
+      destination: "http://127.0.0.1:9121/api/kerja/isi",
+    });
+  });
+
   it("tidak memakai pola liar yang akan menelan /api/auth/*", async () => {
     const sumber = (await rewrites()).map((r) => r.source);
 

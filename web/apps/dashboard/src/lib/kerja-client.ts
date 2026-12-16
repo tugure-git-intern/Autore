@@ -52,7 +52,15 @@ export async function fetchIsiPerubahan(
     const alamat = `${ALAMAT_KERJA}/isi?app=${encodeURIComponent(app)}&sha=${encodeURIComponent(sha)}`;
     const res = await fetch(alamat, { cache: "no-store", signal });
     if (res.status === 403) return { jenis: "terlarang" };
-    if (res.status === 404) return { jenis: "kosong" };
+    if (res.status === 404) {
+      // 404 dari API = commitnya belum ada di salinan repo; 404 berbentuk halaman
+      // datang dari dashboard (rewrite Next kurang satu entri). Yang kedua itu
+      // kerusakan konfigurasi, jadi jangan menyamar jadi "belum ditarik".
+      const tipe = res.headers.get("content-type") ?? "";
+      return tipe.includes("application/json")
+        ? { jenis: "kosong" }
+        : { jenis: "gagal", pesan: "HTTP 404 dari dashboard, bukan dari API" };
+    }
     if (!res.ok) return { jenis: "gagal", pesan: `HTTP ${res.status}` };
     const amplop = (await res.json()) as { data?: unknown };
     return { jenis: "ada", isi: validateIsiPerubahan(amplop.data) };

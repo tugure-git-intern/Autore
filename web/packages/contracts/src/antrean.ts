@@ -4,8 +4,10 @@ import { hasKeys, isCount, isString } from "./guards";
  * Satu baris Antrean QA: rilis yang menunggu persetujuan. Halaman antrean
  * read-only — keputusan (setujui/tolak) tetap di halaman aplikasi, tempat bukti
  * staging dan log build-nya bisa dibuka. `dibuka_*` hanya petunjuk siapa yang
- * sudah menengok, bukan tanda "sudah diperiksa": menyetujui tetap boleh tanpa
- * membukanya, dan yang mengunci tetap dua orang berbeda.
+ * sudah menengok milik pemanggil sendiri (penanda dikunci per akun, jadi
+ * menengok tidak memotong antrean orang lain), bukan tanda "sudah diperiksa":
+ * menyetujui tetap boleh tanpa membukanya, dan yang mengunci tetap dua orang
+ * berbeda.
  */
 export type ItemAntrean = {
   /** Id rilis: `<app>:<commit>:<build>`. Kunci penanda "sudah dibuka". */
@@ -20,7 +22,10 @@ export type ItemAntrean = {
   dibuat_pada: string;
   /** Saat rilis mulai menunggu persetujuan; dasar urutan antrean. */
   menunggu_sejak: string;
-  /** Login terakhir yang membuka antrean ini; null = belum dibuka siapa pun. */
+  /**
+   * Login yang membuka antrean ini — hanya penanda milik pemanggil yang dikirim
+   * server; null = kamu sendiri belum membukanya.
+   */
   dibuka_oleh: string | null;
   dibuka_pada: string | null;
 };

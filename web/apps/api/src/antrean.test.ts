@@ -89,15 +89,30 @@ describe("antrean QA", () => {
     expect(items[0]).toMatchObject({ app: "sering-dibangun", build: 4, commit_sha: COMMIT_C });
   });
 
-  it("menempelkan tanda dibuka hanya pada rilis yang cocok id-nya", () => {
+  it("menempelkan tanda dibuka milik pemanggil, bukan milik akun lain", () => {
     const events = [...menunggu("lama", COMMIT_B, 3, "2026-12-15T09:00:00Z")];
-    const { items } = susunAntrean(events, KONFIG, {
-      [`lama:${COMMIT_B}:3`]: { login: "ryusicode", pada: "2026-12-16T04:30:00Z" },
-      [`lama:${COMMIT_B}:2`]: { login: "admin", pada: "2026-12-15T04:30:00Z" },
-    });
+    const penanda = {
+      [`ryusicode:lama:${COMMIT_B}:3`]: { login: "ryusicode", pada: "2026-12-16T04:30:00Z" },
+      [`admin:lama:${COMMIT_B}:3`]: { login: "admin", pada: "2026-12-16T04:10:00Z" },
+      [`ryusicode:lama:${COMMIT_B}:2`]: { login: "ryusicode", pada: "2026-12-15T04:30:00Z" },
+    };
+
+    const { items } = susunAntrean(events, KONFIG, penanda, new Date(), undefined, "ryusicode");
 
     expect(items).toHaveLength(1);
     expect(items[0]).toMatchObject({ dibuka_oleh: "ryusicode", dibuka_pada: "2026-12-16T04:30:00Z" });
+  });
+
+  it("tidak menandai rilis yang hanya dibuka akun lain", () => {
+    // Admin yang sudah mengintip rilis tidak boleh memotong antrean QA.
+    const events = [...menunggu("lama", COMMIT_B, 3, "2026-12-15T09:00:00Z")];
+    const penanda = {
+      [`admin:lama:${COMMIT_B}:3`]: { login: "admin", pada: "2026-12-16T04:10:00Z" },
+    };
+
+    const { items } = susunAntrean(events, KONFIG, penanda, new Date(), undefined, "ryusicode");
+
+    expect(items[0]).toMatchObject({ dibuka_oleh: null, dibuka_pada: null });
   });
 
   it("aplikasi yang konfigurasinya rusak dilewati, aplikasi lain tetap tampil", () => {
@@ -144,6 +159,8 @@ describe("antrean QA", () => {
       async () => JSON.stringify({ version: 1, events }),
       KONFIG,
       jalur,
+      undefined,
+      "ryusicode",
     );
 
     expect(payload.items).toHaveLength(1);
@@ -151,7 +168,7 @@ describe("antrean QA", () => {
 
     const mentah = JSON.parse(await readFile(jalur, "utf8")) as Record<string, unknown>;
     expect(mentah).toEqual({
-      [`lama:${COMMIT_B}:3`]: { login: "ryusicode", pada: "2026-12-16T04:30:00.000Z" },
+      [`ryusicode:lama:${COMMIT_B}:3`]: { login: "ryusicode", pada: "2026-12-16T04:30:00.000Z" },
     });
     await expect(bacaPenanda(jalur)).resolves.toEqual(mentah);
   });

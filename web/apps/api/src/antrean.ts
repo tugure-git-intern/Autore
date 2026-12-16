@@ -12,11 +12,23 @@ import { bacaLingkungan, type KonfigLingkungan } from "./lingkungan";
 import { runReleaseStatus } from "./releases";
 import { jalurWorkspace } from "./workspace";
 
-export type AntreanLoader = (terdaftar?: ReadonlySet<string>) => Promise<AntreanPayload>;
+export type AntreanLoader = (
+  terdaftar?: ReadonlySet<string>,
+  login?: string,
+) => Promise<AntreanPayload>;
 export type TandaiAntreanDibuka = (login: string, id: string) => Promise<{ dibuka_pada: string }>;
 
-/** Peta id rilis -> pelaku terakhir yang membukanya. */
+/** Peta `<login>:<id rilis>` -> waktu akun itu membukanya. */
 type Penanda = Record<string, { login: string; pada: string }>;
+
+/**
+ * Penanda dikunci per akun: satu rilis bisa "sudah dibuka" bagi admin dan
+ * "belum dibuka" bagi QA — kalau dikunci per rilis saja, rilis yang sudah
+ * diintip satu orang langsung hilang dari antrean kerja orang lain.
+ */
+export function kunciPenanda(login: string, id: string): string {
+  return `${login}:${id}`;
+}
 
 const NAMA_BERKAS = "antrean-dibuka.json";
 
@@ -62,7 +74,7 @@ export async function tandaiDibuka(
   const pada = sekarang.toISOString();
   if (login.trim() === "" || id.trim() === "") return { dibuka_pada: pada };
   const penanda = await bacaPenanda(jalur);
-  penanda[id] = { login, pada };
+  penanda[kunciPenanda(login, id)] = { login, pada };
   await mkdir(dirname(jalur), { recursive: true });
   const sementara = `${jalur}.tmp-${process.pid}`;
   await writeFile(sementara, `${JSON.stringify(penanda, null, 2)}\n`, "utf8");
@@ -127,6 +139,7 @@ export function susunAntrean(
   penanda: Penanda = {},
   sekarang: Date = new Date(),
   terdaftar?: ReadonlySet<string>,
+  login = "",
 ): AntreanPayload {
   const perApp = new Map<string, ReleaseEvent[]>();
   for (const event of events) {
@@ -157,7 +170,7 @@ export function susunAntrean(
     const rilis = menungguUntuk(folded);
     if (!rilis) continue;
 
-    const tanda = penanda[rilis.id];
+    const tanda = penanda[kunciPenanda(login, rilis.id)];
     items.push({
       id: rilis.id,
       app,
@@ -186,7 +199,15 @@ export async function getAntrean(
   konfig: (app: string) => KonfigLingkungan = bacaLingkungan,
   jalur: string = jalurPenanda(),
   terdaftar?: ReadonlySet<string>,
+  login = "",
 ): Promise<AntreanPayload> {
   const payload = parseReleaseEvents(JSON.parse(await run()) as unknown);
-  return susunAntrean(payload.events, konfig, await bacaPenanda(jalur), new Date(), terdaftar);
+  return susunAntrean(
+    payload.events,
+    konfig,
+    await bacaPenanda(jalur),
+    new Date(),
+    terdaftar,
+    login,
+  );
 }

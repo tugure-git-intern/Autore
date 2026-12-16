@@ -276,7 +276,8 @@ export function createApp(
   kerja: KerjaLoader = () => getKerja(),
   cabang: CabangLoader = (app) => getCabang(app),
   /** Antrean QA: agregat rilis menunggu persetujuan lintas aplikasi (baca saja). */
-  antrean: AntreanLoader = (terdaftar) => getAntrean(undefined, undefined, undefined, terdaftar),
+  antrean: AntreanLoader = (terdaftar, login) =>
+    getAntrean(undefined, undefined, undefined, terdaftar, login),
   /** Penanda "sudah dibuka" per akun; tidak mengubah rilis apa pun. */
   tandaiAntreanDibuka: TandaiAntreanDibuka = (login, id) => tandaiDibuka(login, id),
 ) {
@@ -405,7 +406,7 @@ export function createApp(
       terdaftar = undefined;
     }
     try {
-      return c.json({ data: await antrean(terdaftar), stale: false });
+      return c.json({ data: await antrean(terdaftar, c.get("sesi").login), stale: false });
     } catch {
       return c.json({ error: "gagal membaca antrean rilis" }, 502);
     }

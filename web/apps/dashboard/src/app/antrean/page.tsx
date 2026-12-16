@@ -6,11 +6,15 @@ import { Inbox } from "lucide-react";
 import { roleAtLeast, type ItemAntrean } from "@autore/contracts";
 import { useCurrentUser, useSinkronHalaman } from "@/components/app-shell";
 import { useBahasa } from "@/components/bahasa-provider";
+import { IsiRincian, ringkasDariPekerjaan } from "@/components/pipeline/rincian-commit";
 import { gayaTombol } from "@/components/ui/button";
+import { Laci } from "@/components/ui/laci";
 import { PageTabHeader } from "@/components/ui/page-tab-header";
 import { fetchAntrean, GalatAntrean, tandaiDibuka } from "@/lib/antrean-client";
-import { rapikanJam, relativeTime } from "@/lib/format";
+import type { PekerjaanCommit } from "@/lib/contracts";
+import { pecahPenulis, rapikanJam, relativeTime } from "@/lib/format";
 import type { Bahasa } from "@/lib/i18n";
+import { fetchKerja } from "@/lib/kerja-client";
 
 type Saring = "belum" | "semua";
 
@@ -33,6 +37,18 @@ const jamAntrean: Record<Bahasa, Intl.DateTimeFormat> = {
 };
 
 /**
+ * Kunci pencocokan kartu antrean dengan baris Rekap Kerja: aplikasi + tujuh
+ * huruf pertama commit. Rekap Kerja memakai sha dari Jenkins, antrean memakai
+ * sha dari ledger rilis — commit yang sama, panjang tulisannya bisa beda.
+ */
+function kunciKerja(app: string, sha: string): string {
+  return `${app}:${sha.slice(0, 7)}`;
+}
+
+/** Satu baris Rekap Kerja beserta penulis commit-nya. */
+type PekerjaanPenulis = { pekerjaan: PekerjaanCommit; penulis: string };
+
+/**
  * Antrean QA: daftar rilis yang menunggu persetujuan, lintas aplikasi.
  *
  * SENGAJA tanpa tombol Setujui/Tolak. Keputusan tetap di halaman aplikasi
@@ -50,6 +66,8 @@ export default function AntreanPage() {
   // Pesan server dipakai apa adanya; cadangan diterjemahkan saat render.
   const [error, setError] = useState<{ pesan: string } | null>(null);
   const [saring, setSaring] = useState<Saring>("belum");
+  const [kerja, setKerja] = useState<Map<string, PekerjaanPenulis>>(new Map());
+  const [rincian, setRincian] = useState<ItemAntrean | null>(null);
 
   const muat = useCallback(async () => {
     try {
@@ -92,11 +110,41 @@ export default function AntreanPage() {
     };
   }, [role, muat]);
 
+  /**
+   * Rekap Kerja dibaca sekali: dari situ kartu tahu siapa penulis commit-nya dan
+   * lacinya bisa menggambar rincian tanpa permintaan kedua. Gagal membaca bukan
+   * alasan menahan antrean — kartu tetap terbit, cuma tanpa penulisnya.
+   */
+  useEffect(() => {
+    if (role != null && !roleAtLeast(role, "qa")) return;
+    let hidup = true;
+    void fetchKerja().then((hasil) => {
+      if (!hidup || hasil.jenis !== "ada") return;
+      const peta = new Map<string, PekerjaanPenulis>();
+      for (const dev of hasil.kerja.developers) {
+        for (const pekerjaan of dev.pekerjaan) {
+          peta.set(kunciKerja(pekerjaan.app, pekerjaan.sha), { pekerjaan, penulis: dev.penulis });
+        }
+      }
+      setKerja(peta);
+    });
+    return () => {
+      hidup = false;
+    };
+  }, [role]);
+
   const sekarang = Date.now();
   const tampil = useMemo(
-    () => (saring === "belum" ? items.filter((item) => item.dibuka_oleh === null) : items),
-    [items, saring],
+    () =>
+      (saring === "belum" ? items.filter((item) => item.dibuka_oleh === null) : items).map((item) => ({
+        item,
+        penulis: kerja.get(kunciKerja(item.app, item.commit_sha))?.penulis ?? null,
+      })),
+    [items, saring, kerja],
   );
+
+  const rincianKerja =
+    rincian === null ? null : kerja.get(kunciKerja(rincian.app, rincian.commit_sha)) ?? null;
 
   /** Menandai kartu dibuka saat salah satu tautan ditekan; respons server dipakai apa adanya. */
   const buka = useCallback((item: ItemAntrean) => {
@@ -187,7 +235,7 @@ export default function AntreanPage() {
         </p>
       ) : (
         <ul className="space-y-3">
-          {tampil.map((item) => (
+          {tampil.map(({ item, penulis }) => (
             <li
               key={item.id}
               data-testid="kartu-antrean"
@@ -206,10 +254,21 @@ export default function AntreanPage() {
                     </span>
                   </div>
                   {item.commit_subject ? (
-                    <p className="truncate text-sm text-gray-600 dark:text-[var(--color-muted)]">
+                    <button
+                      type="button"
+                      data-testid="buka-rincian"
+                      onClick={() => setRincian(item)}
+                      title={t("antrean.rincian")}
+                      className="block max-w-full truncate text-left text-sm text-gray-600 underline-offset-2 hover:underline dark:text-[var(--color-muted)]"
+                    >
                       {item.commit_subject}
-                    </p>
+                    </button>
                   ) : null}
+                  {penulis === null ? null : (
+                    <p className="text-xs text-gray-500 dark:text-[var(--color-muted)]">
+                      {tf("antrean.kerjaPenulis", { nama: pecahPenulis(penulis).nama })}
+                    </p>
+                  )}
                   <p className="text-xs text-gray-500 dark:text-[var(--color-muted)]">
                     {tf("antrean.dimintaOleh", { nama: item.dibuat_oleh })} ·{" "}
                     {relativeTime(item.dibuat_pada, sekarang, bahasa)} · {jamAbsolut(item.dibuat_pada)}
@@ -255,6 +314,38 @@ export default function AntreanPage() {
           ))}
         </ul>
       )}
+
+      <Laci
+        buka={rincian !== null}
+        judul={t("antrean.rincian")}
+        labelTutup={t("laci.tutup")}
+        onTutup={() => {
+          // Menutup rincian = sudah ditengok. Ditandai saat TUTUP, bukan saat
+          // buka: kalau ditandai saat buka, kartunya lenyap dari daftar sementara
+          // lacinya masih terbuka.
+          if (rincian !== null) buka(rincian);
+          setRincian(null);
+        }}
+      >
+        {rincianKerja === null ? (
+          <p className="text-sm text-gray-500 dark:text-[var(--color-muted)]">{t("antrean.tanpaRincian")}</p>
+        ) : (
+          <div className="space-y-4">
+            <IsiRincian
+              ringkas={ringkasDariPekerjaan(rincianKerja.pekerjaan, rincianKerja.penulis)}
+              pekerjaan={rincianKerja.pekerjaan}
+              rilis={null}
+            />
+            <p className="text-[11px] text-gray-500 dark:text-[var(--color-muted)]">{t("kerja.catatan")}</p>
+            <Link
+              href={`/kerja?dev=${encodeURIComponent(rincianKerja.penulis)}`}
+              className="inline-flex text-sm text-blue-600 hover:underline dark:text-blue-300"
+            >
+              {tf("antrean.semuaKerja", { nama: pecahPenulis(rincianKerja.penulis).nama })}
+            </Link>
+          </div>
+        )}
+      </Laci>
     </div>
   );
 }

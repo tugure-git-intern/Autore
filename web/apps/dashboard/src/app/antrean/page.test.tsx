@@ -1,11 +1,39 @@
-import type { ItemAntrean } from "@autore/contracts";
+import { susunKerja, type ItemAntrean, type RunRecord } from "@autore/contracts";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import * as klien from "@/lib/antrean-client";
+import * as kerjaKlien from "@/lib/kerja-client";
 import AntreanPage from "./page";
 
 const COMMIT = "a".repeat(40);
+const PENULIS = "Alif <alif@tugu-re.com>";
+
+/**
+ * Rekap Kerja seperti yang dibaca halaman antrean: satu commit untuk satu
+ * aplikasi. `sha` bisa diganti supaya tes "commitnya tak dikenal" punya bahan.
+ */
+function kerja(sha: string = COMMIT) {
+  const run: RunRecord = {
+    status: "passed",
+    duration_ms: 1000,
+    started_at: "2026-12-16T04:00:00.000Z",
+    app: "cek-cek",
+    number: 140,
+    commit_sha: sha,
+    commit_subject: "feat: rilis baru",
+    author: PENULIS,
+    url: "http://jenkins/job/cek-cek/140",
+    versi: "0.6.59",
+  };
+  return susunKerja(
+    [run],
+    "2026-12-16T05:00:00.000Z",
+    [],
+    "ok",
+    new Map([[sha, [{ status: "diubah", berkas: "VERSION", tambah: 1, hapus: 0 }]]]),
+  );
+}
 
 function item(ubah: Partial<ItemAntrean> = {}): ItemAntrean {
   return {
@@ -36,6 +64,9 @@ const KEDUA = item({
 describe("AntreanPage", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    // Halaman ini juga membaca Rekap Kerja; tes yang tidak mengujinya cukup
+    // dapat jawaban "tanpa wewenang" supaya tak ada permintaan sungguhan.
+    vi.spyOn(kerjaKlien, "fetchKerja").mockResolvedValue({ jenis: "terlarang" });
   });
 
   it("menampilkan rilis yang belum dibuka lebih dulu dan menyembunyikan yang sudah", async () => {
@@ -81,6 +112,69 @@ describe("AntreanPage", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Semua" }));
     expect(screen.getByText(/Dibuka ryusicode/)).toBeTruthy();
+  });
+
+  it("menampilkan penulis commit dan membuka rinciannya sebagai laci", async () => {
+    vi.spyOn(klien, "fetchAntrean").mockResolvedValue({
+      dibuat_pada: "2026-12-16T05:00:00Z",
+      items: [item()],
+    });
+    vi.spyOn(kerjaKlien, "fetchKerja").mockResolvedValue({ jenis: "ada", kerja: kerja() });
+
+    render(<AntreanPage />);
+
+    // Penulis diambil dari Rekap Kerja: antrean sendiri cuma menyimpan pengaju rilis.
+    await waitFor(() => expect(screen.getByText("Kerja: Alif")).toBeTruthy());
+
+    fireEvent.click(screen.getByTestId("buka-rincian"));
+
+    const laci = screen.getByRole("dialog");
+    expect(laci.textContent).toContain("VERSION");
+    expect(laci.textContent).toContain("Penulis = penulis commit");
+    const tautan = screen.getByRole("link", { name: "Semua pekerjaan Alif" });
+    expect(tautan.getAttribute("href")).toBe(`/kerja?dev=${encodeURIComponent(PENULIS)}`);
+  });
+
+  it("bilang jujur kalau commitnya belum ada di Rekap Kerja", async () => {
+    vi.spyOn(klien, "fetchAntrean").mockResolvedValue({
+      dibuat_pada: "2026-12-16T05:00:00Z",
+      items: [item()],
+    });
+    vi.spyOn(kerjaKlien, "fetchKerja").mockResolvedValue({
+      jenis: "ada",
+      kerja: kerja("b".repeat(40)),
+    });
+
+    render(<AntreanPage />);
+    await waitFor(() => expect(screen.getByTestId("kartu-antrean")).toBeTruthy());
+
+    fireEvent.click(screen.getByTestId("buka-rincian"));
+
+    expect(screen.getByRole("dialog").textContent).toContain("belum ada di Rekap Kerja");
+  });
+
+  it("menandai kartu sudah dibuka saat rinciannya ditutup, bukan saat dibuka", async () => {
+    const tandai = vi.spyOn(klien, "tandaiDibuka").mockResolvedValue({
+      dibuka_oleh: "ryusicode",
+      dibuka_pada: "2026-12-16T04:40:00Z",
+    });
+    vi.spyOn(klien, "fetchAntrean").mockResolvedValue({
+      dibuat_pada: "2026-12-16T05:00:00Z",
+      items: [item()],
+    });
+    vi.spyOn(kerjaKlien, "fetchKerja").mockResolvedValue({ jenis: "ada", kerja: kerja() });
+
+    render(<AntreanPage />);
+    await waitFor(() => expect(screen.getByTestId("kartu-antrean")).toBeTruthy());
+
+    fireEvent.click(screen.getByTestId("buka-rincian"));
+    // Selama lacinya terbuka kartunya tetap di daftar "Belum dibuka".
+    expect(screen.getByTestId("kartu-antrean")).toBeTruthy();
+    expect(tandai).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Tutup" }));
+
+    expect(tandai).toHaveBeenCalledWith(`cek-cek:${COMMIT}:140`);
   });
 
   it("menolak halaman untuk role di bawah QA alih-alih menampilkan daftar kosong", async () => {

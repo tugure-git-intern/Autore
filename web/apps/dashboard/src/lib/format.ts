@@ -77,6 +77,13 @@ export function shortSha(sha: string): string {
 }
 
 /** Avatar kartu: dua huruf pertama nama. Format CLI `Nama <email>`; tanpa nama jadi "?". */
+/** "Nama <email>" -> dua baris; email panjang tidak perlu membungkus di tengah kata. */
+export function pecahPenulis(penulis: string): { nama: string; surel: string } {
+  const cocok = penulis.match(/^(.*?)\s*<(.+)>$/);
+  if (cocok === null) return { nama: penulis, surel: "" };
+  return { nama: cocok[1].trim() || cocok[2], surel: cocok[2] };
+}
+
 export function inisial(nama: string): string {
   const kata = (nama.split("<")[0] ?? "")
     .trim()

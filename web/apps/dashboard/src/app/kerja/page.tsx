@@ -6,7 +6,7 @@ import { IsiRincian, ringkasDariPekerjaan, type RilisKerja } from "@/components/
 import { StatusBadge, type AppStatus } from "@/components/status-badge";
 import { Laci } from "@/components/ui/laci";
 import { type KerjaPayload, type PekerjaanCommit } from "@/lib/contracts";
-import { inisial, relativeTime, shortSha } from "@/lib/format";
+import { inisial, pecahPenulis, relativeTime, shortSha } from "@/lib/format";
 import type { KunciTerjemah } from "@/lib/i18n";
 import { fetchAuditLog, type AuditEntry } from "@/lib/audit-client";
 import { fetchKerja } from "@/lib/kerja-client";
@@ -17,13 +17,6 @@ type Isi =
   | { jenis: "tolak" }
   | { jenis: "gagal" }
   | { jenis: "ada"; kerja: KerjaPayload };
-
-/** "Nama <email>" -> dua baris; email yang panjang tidak perlu membungkus di tengah kata. */
-function pecahPenulis(penulis: string): { nama: string; surel: string } {
-  const cocok = penulis.match(/^(.*?)\s*<(.+)>$/);
-  if (cocok === null) return { nama: penulis, surel: "" };
-  return { nama: cocok[1].trim() || cocok[2], surel: cocok[2] };
-}
 
 /**
  * Cari baris promosi yang cocok dengan pekerjaan ini: aplikasi sama, versi sama,
@@ -69,6 +62,17 @@ const KOLOM =
   "grid grid-cols-1 gap-y-1 sm:grid-cols-[7rem_1fr_5.5rem_5.5rem] sm:items-baseline sm:gap-x-3";
 
 /**
+ * `?dev=` membuat halaman ini bisa dikirim ke orang tertentu (mis. dari laci
+ * Antrean QA). Nama yang tidak dikenal jatuh ke orang pertama — alamat yang
+ * salah ketik tidak boleh membuat halaman kosong.
+ */
+function pilihDariAlamat(kerja: KerjaPayload): string | null {
+  const diminta = new URLSearchParams(window.location.search).get("dev");
+  if (diminta === null || diminta === "") return null;
+  return kerja.developers.some((dev) => dev.penulis === diminta) ? diminta : null;
+}
+
+/**
  * Rekap Kerja: siapa mengerjakan apa. Kiri daftar orang (dari penulis commit),
  * kanan pekerjaan orang itu; satu pekerjaan dibuka sebagai laci yang sama
  * dengan halaman Pipeline, jadi rinciannya cuma punya satu bentuk.
@@ -92,7 +96,7 @@ export default function KerjaPage() {
         return;
       }
       setIsi({ jenis: "ada", kerja: hasil.kerja });
-      setPilih(hasil.kerja.developers[0]?.penulis ?? null);
+      setPilih(pilihDariAlamat(hasil.kerja) ?? hasil.kerja.developers[0]?.penulis ?? null);
     });
     // Jejak promosi diambil terpisah: gagal membacanya tidak boleh menggagalkan
     // halaman — akibatnya cuma blok Rilis tidak muncul.

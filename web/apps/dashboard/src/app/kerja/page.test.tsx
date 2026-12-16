@@ -87,6 +87,21 @@ describe("KerjaPage", () => {
     expect(laci.textContent).toContain("−1");
   });
 
+  it("memilih orang dari ?dev= supaya tautannya bisa dibagikan", async () => {
+    vi.spyOn(klien, "fetchKerja").mockResolvedValue({ jenis: "ada", kerja: KERJA });
+    window.history.pushState({}, "", `/kerja?dev=${encodeURIComponent("Budi <budi@tugu-re.com>")}`);
+
+    try {
+      render(<KerjaPage />);
+
+      // Budi yang terpilih dari alamat, bukan Alif yang biasanya paling atas.
+      await waitFor(() => expect(screen.getByText("fix: hapus URL http harfiah")).toBeTruthy());
+      expect(screen.queryByText("chore: naikkan versi aplikasi ke 1.0.1")).toBeNull();
+    } finally {
+      window.history.pushState({}, "", "/kerja");
+    }
+  });
+
   it("membedakan akun tanpa wewenang dari server yang rusak", async () => {
     vi.spyOn(klien, "fetchKerja").mockResolvedValue({ jenis: "terlarang" });
     render(<KerjaPage />);

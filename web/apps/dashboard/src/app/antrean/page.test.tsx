@@ -67,6 +67,7 @@ describe("AntreanPage", () => {
     // Halaman ini juga membaca Rekap Kerja; tes yang tidak mengujinya cukup
     // dapat jawaban "tanpa wewenang" supaya tak ada permintaan sungguhan.
     vi.spyOn(kerjaKlien, "fetchKerja").mockResolvedValue({ jenis: "terlarang" });
+    vi.spyOn(kerjaKlien, "fetchIsiPerubahan").mockResolvedValue({ jenis: "kosong" });
   });
 
   it("menampilkan rilis yang belum dibuka lebih dulu dan menyembunyikan yang sudah", async () => {

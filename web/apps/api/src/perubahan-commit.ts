@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { join } from "node:path";
 
-import type { PerubahanBerkas, PetaPerubahan } from "@autore/contracts";
+import type { IsiPerubahan, PerubahanBerkas, PetaPerubahan } from "@autore/contracts";
 
 import { jalurWorkspace } from "./workspace";
 
@@ -194,4 +194,46 @@ export async function bacaPerubahan(
 
   await Promise.allSettled(tugas);
   return peta;
+}
+
+/** Ukuran teks isi perubahan yang dikirim ke dashboard; lebih dari ini dipotong. */
+const BATAS_ISI = 200_000;
+
+/**
+ * Isi perubahan satu commit — baris kodenya, bukan cuma daftar berkasnya.
+ * Dipotong di batas baris: baris yang terbelah tengah lebih menyesatkan daripada
+ * tidak ada, dan sisanya ditandai `dipotong` supaya halaman bilang apa adanya.
+ *
+ * `null` = commit itu tidak ada di salinan repo (belum ditarik, atau sudah
+ * hilang). Beda dari commit yang isinya memang kosong — yang itu tetap punya
+ * teks kosong, bukan null.
+ */
+export async function bacaIsiPerubahan(
+  app: string,
+  sha: string,
+  git: ExecGit = execGit,
+  workspace: () => string = jalurWorkspace,
+): Promise<IsiPerubahan | null> {
+  const dir = join(workspace(), app);
+  await tarikTerbaru(git, dir);
+  const [ada] = await shaAda(git, dir, [sha]);
+  if (!ada) return null;
+
+  const keluaran = await git(dir, [
+    "show",
+    "--patch",
+    "--no-color",
+    "--no-ext-diff",
+    // Kepala commit sudah tampil di laci; yang diminta di sini isinya saja.
+    "--format=",
+    ada,
+  ]);
+  if (keluaran.length <= BATAS_ISI) return { sha: ada, teks: keluaran, dipotong: false };
+
+  const potong = keluaran.lastIndexOf("\n", BATAS_ISI);
+  return {
+    sha: ada,
+    teks: keluaran.slice(0, potong > 0 ? potong : BATAS_ISI),
+    dipotong: true,
+  };
 }

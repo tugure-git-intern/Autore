@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { bacaPerubahan, type ExecGit, uraiAngkaBaris, uraiPerubahan } from "./perubahan-commit";
+import {
+  bacaIsiPerubahan,
+  bacaPerubahan,
+  type ExecGit,
+  uraiAngkaBaris,
+  uraiPerubahan,
+} from "./perubahan-commit";
 
 const KELUARAN = [
   "\u0001aaa111",
@@ -240,5 +246,69 @@ describe("bacaPerubahan dengan angka baris", () => {
       { status: "diubah", berkas: "VERSION", tambah: null, hapus: null },
       { status: "ditambah", berkas: "server.py", tambah: null, hapus: null },
     ]);
+  });
+});
+
+describe("bacaIsiPerubahan", () => {
+  const PATCH = [
+    "diff --git a/VERSION b/VERSION",
+    "--- a/VERSION",
+    "+++ b/VERSION",
+    "@@ -1 +1 @@",
+    "-1.0.0",
+    "+1.0.1",
+    "",
+  ].join("\n");
+
+  /** Git palsu: `cat-file` mengenali sha yang disebut, `show` mengembalikan patch. */
+  function execIsi(keluaran: string, hilang: readonly string[] = []): ExecGit {
+    return async (_cwd, args, masukan) => {
+      if (args[0] === "cat-file") {
+        return (masukan ?? "")
+          .trim()
+          .split("\n")
+          .filter((baris) => baris !== "")
+          .map((sha) => (hilang.includes(sha) ? `${sha} missing` : `${sha} commit 12`))
+          .join("\n");
+      }
+      if (args[0] === "show") return keluaran;
+      return "";
+    };
+  }
+
+  it("mengembalikan teks perubahannya apa adanya", async () => {
+    const isi = await bacaIsiPerubahan("cek", "aaa111", execIsi(PATCH), () => "/ws");
+    expect(isi).toEqual({ sha: "aaa111", teks: PATCH, dipotong: false });
+  });
+
+  it("meminta git show tanpa kepala commit dan tanpa warna", async () => {
+    const catatan: string[][] = [];
+    const exec: ExecGit = async (_cwd, args) => {
+      catatan.push([...args]);
+      return args[0] === "cat-file" ? "aaa111 commit 12" : "";
+    };
+    await bacaIsiPerubahan("cek", "aaa111", exec, () => "/ws");
+
+    const show = catatan.find((args) => args[0] === "show");
+    expect(show).toContain("--patch");
+    expect(show).toContain("--format=");
+    expect(show).toContain("--no-color");
+    // Commit yang diminta adalah sha YANG SUDAH dipastikan ada di salinan repo.
+    expect(show?.at(-1)).toBe("aaa111");
+  });
+
+  it("sha yang tidak ada di salinan repo dijawab null, bukan teks kosong", async () => {
+    const isi = await bacaIsiPerubahan("cek", "ccc333", execIsi(PATCH, ["ccc333"]), () => "/ws");
+    expect(isi).toBeNull();
+  });
+
+  it("commit raksasa dipotong di batas baris dan ditandai", async () => {
+    const besar = Array.from({ length: 30_000 }, (_, i) => `+baris ${i}`).join("\n");
+    const isi = await bacaIsiPerubahan("cek", "aaa111", execIsi(besar), () => "/ws");
+
+    expect(isi?.dipotong).toBe(true);
+    expect(isi?.teks.length).toBeLessThanOrEqual(200_000);
+    // Tidak ada baris yang terbelah tengah.
+    expect(isi?.teks.split("\n").every((baris) => /^\+baris \d+$/.test(baris))).toBe(true);
   });
 });

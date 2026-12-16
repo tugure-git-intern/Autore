@@ -48,6 +48,8 @@ describe("KerjaPage", () => {
     vi.restoreAllMocks();
     // Tanpa catatan promosi: mayoritas tes tidak menguji blok Rilis.
     vi.spyOn(auditKlien, "fetchAuditLog").mockResolvedValue({ data: [], total: 0 });
+    // Laci meminta isi perubahannya; tes di sini bukan tentang itu.
+    vi.spyOn(klien, "fetchIsiPerubahan").mockResolvedValue({ jenis: "kosong" });
   });
 
   it("mendaftar orang dulu, pekerjaan orang terpilih di sebelahnya", async () => {

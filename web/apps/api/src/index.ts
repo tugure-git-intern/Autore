@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 import { hatchActions, spawnAutore, type ActionResult, type Actions } from "./actions";
 import { loadDashboardStatus, runAutore, type RunAutore } from "./status";
 import { loadVersiCli } from "./version";
-import { roleAtLeast, roleFor, type ActivePayload, type BuktiRilis, type CabangPayload, type DokumenPeran, type KerjaPayload, type NotifikasiPayload, type RunsPayload, type SbomResult, type UsersSaveBody } from "@autore/contracts";
+import { roleAtLeast, roleFor, type ActivePayload, type BuktiRilis, type CabangPayload, type DokumenPeran, type IsiPerubahan, type KerjaPayload, type NotifikasiPayload, type RunsPayload, type SbomResult, type UsersSaveBody } from "@autore/contracts";
 import { getRunsLengkap } from "./runs";
 import { getActive } from "./active";
 import { getCabang } from "./cabang";
@@ -19,6 +19,7 @@ import { getNotifikasi } from "./notifikasi";
 import { getBuktiRilis } from "./bukti-rilis";
 import { getDokumenPeran } from "./peran";
 import { getKerja } from "./kerja";
+import { bacaIsiPerubahan } from "./perubahan-commit";
 import { getAntrean, tandaiDibuka, type AntreanLoader, type TandaiAntreanDibuka } from "./antrean";
 import { buatDocxPeran } from "./peran-docx";
 import { loadReleases, type ReleaseLoader } from "./releases";
@@ -84,6 +85,12 @@ export type PeranLoader = (dicetakOleh: string) => Promise<DokumenPeran>;
 
 /** Rekap kerja per developer: turunan riwayat build, tanpa berkas baru. */
 export type KerjaLoader = () => Promise<{ data: KerjaPayload; stale: boolean }>;
+
+/**
+ * Isi perubahan satu commit, dibaca saat laci dibuka. `null` = commitnya tidak
+ * ada di salinan repo, jadi halaman tidak boleh mengarang teks kosong.
+ */
+export type IsiKerjaLoader = (app: string, sha: string) => Promise<IsiPerubahan | null>;
 
 /**
  * Aksi (deploy/scan) membaca konfigurasi unit. Tanpa `AUTORE_WORKSPACE` aksi
@@ -280,6 +287,8 @@ export function createApp(
     getAntrean(undefined, undefined, undefined, terdaftar, login),
   /** Penanda "sudah dibuka" per akun; tidak mengubah rilis apa pun. */
   tandaiAntreanDibuka: TandaiAntreanDibuka = (login, id) => tandaiDibuka(login, id),
+  /** Isi perubahan satu commit; dibaca dari salinan repo di workspace. */
+  isiKerja: IsiKerjaLoader = (app, sha) => bacaIsiPerubahan(app, sha),
 ) {
   const app = new Hono<{ Variables: SesiVars }>();
   const limiterConsole = rateLimit({ limit: BATAS_CONSOLE, windowMs: 60_000, now: clock });
@@ -428,6 +437,45 @@ export function createApp(
   app.get("/api/kerja", async (c) => {
     c.header("Cache-Control", "no-store");
     return c.json(await kerja());
+  });
+
+  // Isi perubahan satu commit (baris kodenya). Dipisah dari `/api/kerja`
+  // karena satu commit bisa ratusan kilobita sementara rekap memuat seluruh
+  // riwayat: payload diff ditahan sampai lacinya dibuka. Gerbang role-nya sama
+  // dengan rekap (`dev` ke atas, jadi termasuk QA).
+  app.use("/api/kerja/isi", requireSession(auth, "dev"));
+  app.use("/api/kerja/isi", pembatasBaca);
+
+  app.get("/api/kerja/isi", async (c) => {
+    c.header("Cache-Control", "no-store");
+    const aplikasi = c.req.query("app") ?? "";
+    const sha = (c.req.query("sha") ?? "").trim();
+    // Nama aplikasi dipakai menyusun jalur salinan repo, jadi ia wajib polos:
+    // satu `/` atau `..` cukup untuk membaca direktori lain di mesin ini.
+    if (!/^[0-9a-zA-Z._-]+$/.test(aplikasi)) return c.json({ error: "app tidak sah" }, 400);
+    if (!/^[0-9a-fA-F]{7,40}$/.test(sha)) return c.json({ error: "sha tidak sah" }, 400);
+
+    // Lapis kedua: aplikasi yang tidak ada di daftar hidup tidak punya salinan
+    // repo yang boleh dibaca. Kalau daftar itu sendiri tak terbaca (CLI mati),
+    // saringan bentuk di atas yang berlaku.
+    let terdaftar: ReadonlySet<string> | undefined;
+    try {
+      const { data } = await loadDashboardStatus(run, clock);
+      terdaftar = new Set(data.applications.map((aplikasiHidup) => aplikasiHidup.name));
+    } catch {
+      terdaftar = undefined;
+    }
+    if (terdaftar && !terdaftar.has(aplikasi)) {
+      return c.json({ error: "aplikasi tidak dikenal" }, 404);
+    }
+
+    try {
+      const isi = await isiKerja(aplikasi, sha);
+      if (!isi) return c.json({ error: "commit tidak ada di salinan repo" }, 404);
+      return c.json({ data: isi, stale: false });
+    } catch {
+      return c.json({ error: "gagal membaca isi perubahan" }, 502);
+    }
   });
 
   // Dokumen pemisahan peran untuk audit: read-only, dibaca ulang tiap request

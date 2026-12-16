@@ -7,7 +7,7 @@ import { StatusBadge, type AppStatus } from "@/components/status-badge";
 import type { KunciTerjemah } from "@/lib/i18n";
 import { type PekerjaanCommit, type PerubahanBerkas, type RunRecord } from "@/lib/contracts";
 import { dash, formatDuration, relativeTime, shortSha } from "@/lib/format";
-import { fetchKerja } from "@/lib/kerja-client";
+import { fetchIsiPerubahan, fetchKerja, type HasilIsi } from "@/lib/kerja-client";
 
 const LABEL_STATUS: Record<PerubahanBerkas["status"], KunciTerjemah> = {
   ditambah: "laci.statusDitambah",
@@ -23,6 +23,8 @@ const LABEL_STATUS: Record<PerubahanBerkas["status"], KunciTerjemah> = {
  */
 export type RingkasCommit = {
   status: string;
+  /** Perlu untuk meminta isi perubahannya: salinan repo dipilih per aplikasi. */
+  app: string;
   sha: string;
   nomor: number;
   judul: string;
@@ -38,6 +40,7 @@ export type RingkasCommit = {
 export function ringkasDariRun(run: RunRecord): RingkasCommit {
   return {
     status: run.status,
+    app: run.app,
     sha: run.commit_sha ?? "",
     nomor: run.number,
     judul: (run.commit_subject ?? "").trim(),
@@ -53,6 +56,7 @@ export function ringkasDariRun(run: RunRecord): RingkasCommit {
 export function ringkasDariPekerjaan(pekerjaan: PekerjaanCommit, penulis: string): RingkasCommit {
   return {
     status: pekerjaan.status,
+    app: pekerjaan.app,
     sha: pekerjaan.sha,
     nomor: pekerjaan.nomor,
     judul: pekerjaan.judul.trim(),
@@ -84,10 +88,96 @@ export type RilisKerja = {
   ts: string;
 };
 
+/** Hanya sha bentuk ini yang bisa diminta ke server; sisanya tak ada gunanya. */
+const SHA_SAH = /^[0-9a-fA-F]{7,40}$/;
+
+/** Satu baris diff diwarnai menurut bentuk barisnya, seperti tampilan commit. */
+function kelasBaris(baris: string): string {
+  if (baris.startsWith("+++") || baris.startsWith("---")) return "text-muted";
+  if (baris.startsWith("@@")) return "text-sky-700 dark:text-sky-300";
+  if (baris.startsWith("+")) {
+    return "bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300";
+  }
+  if (baris.startsWith("-")) {
+    return "bg-rose-50 text-rose-800 dark:bg-rose-950/40 dark:text-rose-300";
+  }
+  if (/^(diff --git|index |new file|deleted file|rename |similarity )/.test(baris)) {
+    return "text-gray-500 dark:text-[var(--color-muted)]";
+  }
+  return "text-ink";
+}
+
+/**
+ * Isi perubahan satu commit — baris kodenya, bukan cuma jumlah barisnya.
+ * Diminta saat laci dibuka: satu commit bisa ratusan kilobita, sementara halaman
+ * Rekap Kerja memuat seluruh riwayat sekaligus. Kegagalannya tidak menjatuhkan
+ * rincian lain di laci yang sama.
+ */
+function IsiKode({ app, sha }: { app: string; sha: string }) {
+  const { t, tf } = useBahasa();
+  const [isi, setIsi] = useState<HasilIsi | { jenis: "memuat" }>({ jenis: "memuat" });
+
+  useEffect(() => {
+    if (!SHA_SAH.test(sha)) return;
+    let hidup = true;
+    const batal = new AbortController();
+    void fetchIsiPerubahan(app, sha, batal.signal).then((hasil) => {
+      if (hidup) setIsi(hasil);
+    });
+    return () => {
+      hidup = false;
+      batal.abort();
+    };
+  }, [app, sha]);
+
+  if (!SHA_SAH.test(sha)) return null;
+
+  const baris = isi.jenis === "ada" ? isi.isi.teks.split("\n") : [];
+
+  return (
+    <div>
+      <p className="text-xs uppercase tracking-wide text-muted">{t("laci.isiJudul")}</p>
+      {isi.jenis === "memuat" ? (
+        <p className="mt-2 text-sm text-muted">{t("laci.memuat")}</p>
+      ) : null}
+      {isi.jenis === "terlarang" ? (
+        <p className="mt-2 text-sm text-muted">{t("laci.terlarang")}</p>
+      ) : null}
+      {isi.jenis === "kosong" ? (
+        <p className="mt-2 text-sm text-muted">{t("laci.isiHilang")}</p>
+      ) : null}
+      {isi.jenis === "gagal" ? (
+        <p role="alert" className="mt-2 text-sm text-red-700 dark:text-red-300">
+          {t("laci.gagal")}
+        </p>
+      ) : null}
+      {isi.jenis === "ada" && isi.isi.teks.trim() === "" ? (
+        <p className="mt-2 text-sm text-muted">{t("laci.isiKosong")}</p>
+      ) : null}
+      {isi.jenis === "ada" && isi.isi.teks.trim() !== "" ? (
+        <>
+          <pre className="mt-2 max-h-80 overflow-auto rounded-md border border-gray-200 bg-gray-50 p-3 text-xs leading-5 dark:border-[var(--color-line)] dark:bg-[var(--color-surface)]">
+            {baris.map((satu, nomor) => (
+              <div key={nomor} className={kelasBaris(satu)}>
+                {satu === "" ? " " : satu}
+              </div>
+            ))}
+          </pre>
+          {isi.isi.dipotong ? (
+            <p className="mt-2 text-xs text-gray-500 dark:text-[var(--color-muted)]">
+              {tf("laci.isiDipotong", { n: String(baris.length) })}
+            </p>
+          ) : null}
+        </>
+      ) : null}
+    </div>
+  );
+}
+
 /**
  * Isi rincian satu commit: apa yang dikerjakan, siapa yang mengerjakan, berkas
- * mana saja yang berubah beserta jumlah barisnya, dan — kalau ada — siapa yang
- * menaikkan versinya ke production.
+ * mana saja yang berubah beserta jumlah barisnya, isi perubahannya sendiri, dan
+ * — kalau ada — siapa yang menaikkan versinya ke production.
  */
 export function IsiRincian({
   ringkas,
@@ -181,6 +271,8 @@ export function IsiRincian({
           </p>
         ) : null}
       </div>
+
+      <IsiKode app={ringkas.app} sha={ringkas.sha} />
 
       {rilis ? (
         <div className="border-t border-gray-200 pt-3 dark:border-[var(--color-line)]">

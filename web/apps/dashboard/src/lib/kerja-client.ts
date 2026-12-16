@@ -1,4 +1,4 @@
-import { validateKerjaPayload, type KerjaPayload } from "@autore/contracts";
+import { validateIsiPerubahan, validateKerjaPayload, type IsiPerubahan, type KerjaPayload } from "@autore/contracts";
 
 /**
  * Hasil pembacaan rekap kerja. "terlarang" dipisahkan dari "gagal" supaya
@@ -24,6 +24,38 @@ export async function fetchKerja(signal?: AbortSignal): Promise<HasilKerja> {
     if (!res.ok) return { jenis: "gagal", pesan: `HTTP ${res.status}` };
     const amplop = (await res.json()) as { data?: unknown };
     return { jenis: "ada", kerja: validateKerjaPayload(amplop.data) };
+  } catch (galat) {
+    return { jenis: "gagal", pesan: galat instanceof Error ? galat.message : String(galat) };
+  }
+}
+
+/**
+ * Hasil pembacaan isi perubahan. "kosong" dipisah dari "gagal": commit yang
+ * belum ada di salinan repo bukan kerusakan, cuma belum ditarik.
+ */
+export type HasilIsi =
+  | { jenis: "ada"; isi: IsiPerubahan }
+  | { jenis: "terlarang" }
+  | { jenis: "kosong" }
+  | { jenis: "gagal"; pesan: string };
+
+/**
+ * Isi perubahan satu commit. Alamatnya turunan dari alamat rekap kerja supaya
+ * hanya ada satu tempat yang menulis `/api/kerja`.
+ */
+export async function fetchIsiPerubahan(
+  app: string,
+  sha: string,
+  signal?: AbortSignal,
+): Promise<HasilIsi> {
+  try {
+    const alamat = `${ALAMAT_KERJA}/isi?app=${encodeURIComponent(app)}&sha=${encodeURIComponent(sha)}`;
+    const res = await fetch(alamat, { cache: "no-store", signal });
+    if (res.status === 403) return { jenis: "terlarang" };
+    if (res.status === 404) return { jenis: "kosong" };
+    if (!res.ok) return { jenis: "gagal", pesan: `HTTP ${res.status}` };
+    const amplop = (await res.json()) as { data?: unknown };
+    return { jenis: "ada", isi: validateIsiPerubahan(amplop.data) };
   } catch (galat) {
     return { jenis: "gagal", pesan: galat instanceof Error ? galat.message : String(galat) };
   }

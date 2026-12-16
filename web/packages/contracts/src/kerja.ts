@@ -405,3 +405,29 @@ export function validateKerjaPayload(raw: unknown): KerjaPayload {
   if (!isKerjaPayload(raw)) throw new Error("invalid Autore kerja payload");
   return raw;
 }
+
+/**
+ * Isi perubahan satu commit: teks diff apa adanya dari salinan repo di
+ * workspace. Dibaca per permintaan (bukan bagian dari KerjaPayload) supaya
+ * halaman rekap tidak memikul diff seluruh riwayat sekaligus.
+ */
+export type IsiPerubahan = {
+  sha: string;
+  teks: string;
+  /** Benar kalau commitnya lebih besar dari batas tampilan; teksnya dipotong. */
+  dipotong: boolean;
+};
+
+function isIsiPerubahan(value: unknown): value is IsiPerubahan {
+  return (
+    hasKeys(value, ["sha", "teks", "dipotong"]) &&
+    isString(value.sha) &&
+    isString(value.teks) &&
+    typeof value.dipotong === "boolean"
+  );
+}
+
+export function validateIsiPerubahan(raw: unknown): IsiPerubahan {
+  if (!isIsiPerubahan(raw)) throw new Error("invalid Autore change content payload");
+  return raw;
+}

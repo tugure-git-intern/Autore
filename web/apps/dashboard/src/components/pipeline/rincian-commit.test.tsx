@@ -1,5 +1,5 @@
 import { render, screen, waitFor } from "@testing-library/react";
-import { expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import { BahasaProvider } from "@/components/bahasa-provider";
 import type { KerjaPayload, RunRecord } from "@/lib/contracts";
 import * as klien from "@/lib/kerja-client";
@@ -62,6 +62,13 @@ const gambar = (isi: KerjaPayload) => {
   );
 };
 
+/** Isi perubahan selalu diminta saat laci terbuka; tes yang bukan tentangnya
+ * cukup dapat jawaban "belum ada di salinan repo". */
+beforeEach(() => {
+  vi.restoreAllMocks();
+  vi.spyOn(klien, "fetchIsiPerubahan").mockResolvedValue({ jenis: "kosong" });
+});
+
 test("menampilkan berkas yang berubah dengan angka baris dan totalnya", async () => {
   gambar(
     payload([
@@ -101,6 +108,50 @@ test("commit yang salinan repo tak terbaca tetap menjelaskan keadaannya", async 
 
   await waitFor(() =>
     expect(screen.getByText("Rincian perubahan belum tersedia untuk commit ini.")).toBeTruthy(),
+  );
+});
+
+test("menampilkan isi perubahannya, bukan cuma jumlah barisnya", async () => {
+  vi.spyOn(klien, "fetchIsiPerubahan").mockResolvedValue({
+    jenis: "ada",
+    isi: {
+      sha: "9d18c72aaaa",
+      teks: [
+        "diff --git a/VERSION b/VERSION",
+        "--- a/VERSION",
+        "+++ b/VERSION",
+        "@@ -1 +1 @@",
+        "-1.0.0",
+        "+1.0.1",
+      ].join("\n"),
+      dipotong: false,
+    },
+  });
+  gambar(payload([{ status: "diubah", berkas: "VERSION", tambah: 1, hapus: 1 }]));
+
+  await waitFor(() => expect(screen.getByText("Isi perubahan")).toBeTruthy());
+  expect(await screen.findByText("-1.0.0")).toBeTruthy();
+  expect(screen.getByText("+1.0.1")).toBeTruthy();
+  expect(screen.queryByText(/batas tampilan/)).toBeNull();
+});
+
+test("commit raksasa ditandai dipotong, bukan diam-diam terpangkas", async () => {
+  vi.spyOn(klien, "fetchIsiPerubahan").mockResolvedValue({
+    jenis: "ada",
+    isi: { sha: "9d18c72aaaa", teks: "+satu\n+dua\n+tiga", dipotong: true },
+  });
+  gambar(payload([{ status: "diubah", berkas: "VERSION", tambah: 3, hapus: 0 }]));
+
+  await waitFor(() =>
+    expect(screen.getByText("Ditampilkan 3 baris pertama; perubahannya lebih besar dari batas tampilan.")).toBeTruthy(),
+  );
+});
+
+test("commit yang belum ada di salinan repo tidak dikarang isinya", async () => {
+  gambar(payload([{ status: "diubah", berkas: "VERSION", tambah: 1, hapus: 0 }]));
+
+  await waitFor(() =>
+    expect(screen.getByText(/Commit ini belum ada di salinan repo/)).toBeTruthy(),
   );
 });
 

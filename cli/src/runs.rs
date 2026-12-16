@@ -199,9 +199,15 @@ pub fn susun_laporan(
     }
 
     let hari_ini = sekarang_ms / HARI_MS;
-    let mut daily: Vec<DailyPoint> = (0..days as u64)
+    // Jendela harian tidak mungkin lebih panjang dari umur epoch. `/api/kerja`
+    // meminta 36500 hari untuk arti "semua build", dan tanpa potongan ini
+    // `hari_ini - (days - 1 - i)` meluap: panic di build debug, tanggal jauh di
+    // masa depan plus puluhan ribu baris sampah di build release.
+    let hari_deret = (days as u64).min(hari_ini + 1);
+    let days = hari_deret as u32;
+    let mut daily: Vec<DailyPoint> = (0..hari_deret)
         .map(|i| DailyPoint {
-            date: tanggal_utc(hari_ini - (days as u64 - 1 - i)),
+            date: tanggal_utc(hari_ini - (hari_deret - 1 - i)),
             passed: 0,
             failed: 0,
         })
@@ -441,6 +447,22 @@ mod tes {
     fn build_dilewati_bukan_gagal() {
         // Pipeline melewati build selama repo masih scaffold; itu bukan kegagalan.
         assert_eq!(status_dari_result(Some("NOT_BUILT")), "dilewati");
+    }
+
+    #[test]
+    fn jendela_harian_dipotong_pada_umur_epoch_bukan_meluap() {
+        // 2.000 hari sejak epoch, tapi minta 36.500 hari - angka yang dipakai
+        // /api/kerja untuk "semua build". Dulu di sini pengurangannya meluap.
+        let sekarang = 2_000 * HARI_MS + 12_345;
+        let laporan = susun_laporan(Vec::new(), &HashMap::new(), 36_500, 10, sekarang);
+        assert_eq!(
+            laporan.daily.len(),
+            2_001,
+            "tidak boleh mengarang hari sebelum epoch"
+        );
+        assert_eq!(laporan.daily[0].date, tanggal_utc(0));
+        assert_eq!(laporan.daily[2_000].date, tanggal_utc(2_000));
+        assert_eq!(laporan.window_days, 2_001);
     }
 
     #[test]

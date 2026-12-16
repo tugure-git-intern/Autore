@@ -18,6 +18,17 @@ const sizes: Record<Size, string> = {
   icon: "h-11 w-11",
 };
 
+const DASAR =
+  "inline-flex items-center justify-center gap-2 rounded-full font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#496cc3] focus-visible:ring-offset-2 dark:focus-visible:ring-[#839cff] dark:focus-visible:ring-offset-[var(--bg-canvas)]";
+
+/**
+ * Gaya tombol dipakai bersama `Button`; tautan yang harus terlihat sepil tombol
+ * (mis. tautan Evidence) memakai ini supaya tingginya tidak berbeda sendiri.
+ */
+export function gayaTombol(variant: Variant = "secondary", size: Size = "md"): string {
+  return `${DASAR} ${variants[variant]} ${sizes[size]}`;
+}
+
 export function Button({
   variant = "secondary",
   size = "md",
@@ -28,7 +39,7 @@ export function Button({
   return (
     <button
       type={type}
-      className={`inline-flex items-center justify-center gap-2 rounded-full font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#496cc3] focus-visible:ring-offset-2 dark:focus-visible:ring-[#839cff] dark:focus-visible:ring-offset-[var(--bg-canvas)] ${variants[variant]} ${sizes[size]} ${className}`}
+      className={`${gayaTombol(variant, size)} ${className}`}
       {...props}
     />
   );

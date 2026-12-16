@@ -11,6 +11,7 @@ import Link from "next/link";
 import { alamatHalamanBukti } from "@/lib/bukti-rilis-client";
 import type { ReactNode } from "react";
 import { Badge, type BadgeTone } from "./ui/badge";
+import { gayaTombol } from "./ui/button";
 import { useBahasa } from "./bahasa-provider";
 import { isiPola, terjemah, type Bahasa, type KunciTerjemah } from "@/lib/i18n";
 
@@ -118,7 +119,7 @@ function waktuBuild(iso: string, bahasa: Bahasa): string {
 function ringkasDigest(digest: string | null): string {
   if (!digest) return "—";
   const [algo, nilai] = digest.split(":", 2);
-  return `${algo}:${(nilai ?? "").slice(0, 12)}...`;
+  return `${algo}:${(nilai ?? "").slice(0, 12)}…`;
 }
 
 function DaftarRelease({
@@ -156,8 +157,12 @@ function ReleaseRow({
   const { t, tf, bahasa } = useBahasa();
   const commitUrl = tautanCommit(release.repo_url, release.commit_sha);
   const kunciTindakan = TINDAKAN[release.status];
+  // Umur antrean dihitung dengan kamus yang sedang dipakai; memakai default
+  // Indonesia membuat barisnya campur bahasa ("waiting 4 menit").
   const umur =
-    release.status === "menunggu_persetujuan" ? umurPersetujuan(release.menunggu_sejak) : null;
+    release.status === "menunggu_persetujuan"
+      ? umurPersetujuan(release.menunggu_sejak, Date.now(), tf)
+      : null;
   // Rilis pengganti tidak bisa disetujui, dan umur antreannya sudah tidak relevan.
   const tampilkanTindakan = !(pengganti && release.status === "menunggu_persetujuan");
   const tampilkanUmur = tampilkanTindakan && umur !== null;
@@ -266,8 +271,8 @@ function ReleaseRow({
       ) : null}
 
       {/* Digest penuh tetap ada di tooltip; baris tidak lagi memenuhi lebar kartu. */}
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+        <p className="flex min-w-0 flex-1 items-center gap-1.5 text-xs text-muted">
           <span>image</span>
           <code
             data-testid="release-digest"
@@ -279,22 +284,24 @@ function ReleaseRow({
           </code>
         </p>
 
-        <div className="shrink-0">
+        {/* Evidence dan keputusan satu gugus: kalau dipisah dengan justify-between,
+            posisi Evidence ikut panjang digest dan melompat antar baris. */}
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
           <Link
             href={alamatHalamanBukti(release.application_id, release.id)}
-            className="rounded border border-gray-300 px-2 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-[var(--color-line)] dark:text-gray-200 dark:hover:bg-[var(--bg-sidebar)]"
+            className={gayaTombol("secondary")}
           >
             {t("rilis.bukti")}
           </Link>
-        </div>
 
-        <div className="empty:hidden shrink-0">
-          <ReleaseKeputusan
-            releaseId={release.id}
-            role={role}
-            status={release.status}
-            digantikan={pengganti !== null}
-          />
+          <div className="empty:hidden">
+            <ReleaseKeputusan
+              releaseId={release.id}
+              role={role}
+              status={release.status}
+              digantikan={pengganti !== null}
+            />
+          </div>
         </div>
       </div>
     </article>

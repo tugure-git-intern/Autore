@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Deployment, Environment, Release } from "@autore/contracts";
+import { isiPola, terjemah } from "@/lib/i18n";
 import { ReleaseEnvironmentBoard, umurPersetujuan } from "./release-environment-board";
 
 const fetchMock = vi.fn();
@@ -144,6 +145,15 @@ describe("ReleaseEnvironmentBoard", () => {
     expect(umurPersetujuan(null)).toBeNull();
   });
 
+  it("umur antrean ikut bahasa yang dipilih, bukan selalu Indonesia", () => {
+    const awal = "2026-12-16T02:00:00.000Z";
+    const en = (kunci: Parameters<typeof terjemah>[1], isi: Record<string, string | number>) =>
+      isiPola(terjemah("en", kunci), isi);
+
+    expect(umurPersetujuan(awal, Date.parse(awal) + 4 * 60_000, en)).toBe("4 min");
+    expect(umurPersetujuan(awal, Date.parse(awal) + 3 * 60 * 60_000)).toBe("3 jam");
+  });
+
   it("menampilkan production belum dikonfigurasi, bukan online", () => {
     render(<ReleaseEnvironmentBoard releases={releases} environments={environments} deployments={deployments} />);
 
@@ -159,7 +169,7 @@ describe("ReleaseEnvironmentBoard", () => {
     const staging = screen.getByTestId("environment-staging");
     expect(within(staging).getByText("Sehat")).toBeVisible();
     expect(screen.getByText("Menunggu Persetujuan")).toBeVisible();
-    expect(screen.getByTestId("release-digest")).toHaveTextContent(`sha256:${"a".repeat(12)}...`);
+    expect(screen.getByTestId("release-digest")).toHaveTextContent(`sha256:${"a".repeat(12)}…`);
     expect(screen.getByTestId("release-digest")).toHaveAttribute("title", digest);
   });
 

@@ -372,7 +372,7 @@ cargo test --bin autore          # 658 passed
 cargo test --test admin_cli      # 7 passed
 cargo test --test launcher_cli   # 5 passed
 
-# Web unit and contract tests (from web/) - 1505 tests across 155 files
+# Web unit and contract tests (from web/) - 1538 tests across 158 files
 npx vitest run                   # contracts + api + dashboard
 
 # Web typechecks and production build (from web/)

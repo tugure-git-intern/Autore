@@ -65,7 +65,12 @@ const BATAS_UJI = (() => {
 
 const BATAS_TULIS = BATAS_UJI ?? 10;
 /** Baca: 30/menit cukup untuk 3 tab + klik; sisanya ditahan cache server. */
-const BATAS_BACA = BATAS_UJI ?? 30;
+// Kuota baca per akun per menit. Nilai 30 terlampaui oleh dashboard itu sendiri:
+// satu tab menarik status 12x/menit + active 12x/menit selama ada build jalan
+// (interval 5 detik), dan satu putaran tinjauan QA menambah satu permintaan per
+// kartu bukti yang dibuka. Pemakaian normal jangan pernah melihat 429; penjaga
+// tetap ada untuk klien yang mengamuk.
+const BATAS_BACA = BATAS_UJI ?? 120;
 /** Scan SBOM memanggil Trivy: satu-satunya baca yang benar-benar mahal. */
 const BATAS_SCAN = BATAS_UJI ?? 5;
 

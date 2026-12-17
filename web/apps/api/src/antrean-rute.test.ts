@@ -65,4 +65,21 @@ describe("rute /api/antrean", () => {
     expect(await tanda.json()).toMatchObject({ ok: true, dibuka_oleh: "qa-orang" });
     expect(jalurPenanda()).toBe(join(workspace, "antrean-dibuka.json"));
   });
+
+  it("satu putaran tinjauan QA tidak menghabiskan kuota baca", async () => {
+    // Halaman QA menarik antrean, lalu satu permintaan per kartu bukti yang
+    // dibuka; lencana notifikasi menarik ember yang sama. Kuota 30/menit
+    // terlampaui hanya oleh pemakaian normal, dan yang dilihat QA adalah
+    // "terlalu banyak permintaan" padahal ia baru mengklik beberapa kartu.
+    const aplikasi = app();
+    const statuses: number[] = [];
+    for (let i = 0; i < 40; i++) {
+      const res = await aplikasi.request("http://localhost/api/antrean", {
+        headers: { cookie: await cookie("qa-orang") },
+      });
+      statuses.push(res.status);
+    }
+
+    expect(statuses.filter((s) => s === 429)).toEqual([]);
+  });
 });

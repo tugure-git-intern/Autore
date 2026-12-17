@@ -149,7 +149,7 @@ The **Promote to Production** button has a separate gate: only `admin`, only aft
 | Rollback staging via API | `qa` | Status must allow rollback; healthy prior deployment required. |
 | Rollback production via API | `admin` | Active release and healthy prior deployment required. |
 
-Dashboard may show **Rollback Production** to QA accounts, but the API rejects QA with HTTP `403`; only admins can roll back production. Staging rollback is API-only; there is no supported staging rollback button. Do not use a production button for testing. Use API rollback only with admin approval and an approved isolated non-production test app.
+The **Rollback Production** button is hidden for every role below `admin`, and the API rejects those roles with HTTP `403` as well. Staging rollback is API-only; there is no supported staging rollback button. Do not use a production button for testing. Use API rollback only with admin approval and an approved isolated non-production test app.
 
 The API also enforces a two-person rule: the account that approved the release
 cannot trigger its promotion — the request is rejected with `403`. A different

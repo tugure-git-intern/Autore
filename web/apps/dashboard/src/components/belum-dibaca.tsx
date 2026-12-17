@@ -10,7 +10,7 @@ import { bacaTerakhirDibaca, fetchNotifikasi, hitungBelumDibaca } from "@/lib/no
  * dua penanda untuk satu angka hanya menambah tempat yang bisa basi. Endpoint-nya
  * sama dengan halamannya.
  */
-export function useBelumDibaca(intervalMs = 60_000, kunci = ""): number {
+export function useBelumDibaca(intervalMs = 60_000, kunci = "", login = ""): number {
   const [belum, setBelum] = useState(0);
 
   useEffect(() => {
@@ -18,7 +18,7 @@ export function useBelumDibaca(intervalMs = 60_000, kunci = ""): number {
     const tarik = async () => {
       try {
         const payload = await fetchNotifikasi();
-        if (aktif) setBelum(hitungBelumDibaca(payload.items, bacaTerakhirDibaca()));
+        if (aktif) setBelum(hitungBelumDibaca(payload.items, bacaTerakhirDibaca(login)));
       } catch {
         // Endpoint diam saat Jenkins mati: angka dibiarkan apa adanya, bukan
         // dipaksa nol — angka lama lebih jujur daripada "tidak ada apa-apa".
@@ -32,8 +32,10 @@ export function useBelumDibaca(intervalMs = 60_000, kunci = ""): number {
     };
     // `kunci` (pathname) memicu hitung ulang saat pindah halaman: membuka
     // Notifikasi menandai semuanya terbaca, dan lencana harus ikut turun saat itu
-    // juga - bukan setelah poll berikutnya.
-  }, [intervalMs, kunci]);
+    // juga - bukan setelah poll berikutnya. `login` ikut jadi pemicu karena
+    // catatan baca milik akun: ganti akun di peramban yang sama berarti angka
+    // berbeda, tanpa menunggu poll.
+  }, [intervalMs, kunci, login]);
 
   return belum;
 }

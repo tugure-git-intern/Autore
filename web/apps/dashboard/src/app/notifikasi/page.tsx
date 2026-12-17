@@ -2,7 +2,7 @@
 
 import { AlertCircle, Bell } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import { useSinkronHalaman } from "@/components/app-shell";
+import { useCurrentUser, useSinkronHalaman } from "@/components/app-shell";
 import { useBahasa } from "@/components/bahasa-provider";
 import { DaftarNotifikasi } from "@/components/notifikasi/daftar-notifikasi";
 import { PageTabHeader } from "@/components/ui/page-tab-header";
@@ -16,6 +16,8 @@ import {
 
 export default function NotifikasiPage() {
   const { t, tf } = useBahasa();
+  // Catatan baca milik akun: akun lain di peramban yang sama tidak ikut tereset.
+  const { login } = useCurrentUser();
   const [payload, setPayload] = useState<NotifikasiPayload | null>(null);
   const [loading, setLoading] = useState(true);
   // Pesan server dipakai apa adanya; cadangan diterjemahkan saat render.
@@ -24,10 +26,10 @@ export default function NotifikasiPage() {
 
   const terapkan = useCallback((data: NotifikasiPayload) => {
     // Hitung dulu sebelum waktu kunjungan disimpan; sesudah itu angkanya nol.
-    setBaru(hitungBelumDibaca(data.items, bacaTerakhirDibaca()));
+    setBaru(hitungBelumDibaca(data.items, bacaTerakhirDibaca(login)));
     setPayload(data);
-    simpanTerakhirDibaca(data.items[0]?.ts ?? data.generated_at);
-  }, []);
+    simpanTerakhirDibaca(data.items[0]?.ts ?? data.generated_at, login);
+  }, [login]);
 
   const loadData = useCallback(async () => {
     setLoading(true);

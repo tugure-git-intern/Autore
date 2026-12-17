@@ -8,6 +8,7 @@ import {
   filterNotifikasi,
   hitungBelumDibaca,
   KUNCI_TERAKHIR_DIBACA,
+  kunciTerakhirDibaca,
   SARINGAN_AWAL,
   simpanTerakhirDibaca,
 } from "./notifikasi-client";
@@ -111,5 +112,27 @@ describe("fetchNotifikasi", () => {
 
     await expect(fetchNotifikasi()).rejects.toThrow("invalid Autore notifikasi payload");
     vi.unstubAllGlobals();
+  });
+});
+
+describe("catatan baca per akun", () => {
+  beforeEach(() => window.localStorage.clear());
+
+  it("kunci akun berbeda tidak saling menimpa", () => {
+    simpanTerakhirDibaca("2026-12-13T10:20:00Z", "budi");
+    simpanTerakhirDibaca("2026-12-13T11:00:00Z", "siti");
+
+    expect(bacaTerakhirDibaca("budi")).toBe("2026-12-13T10:20:00Z");
+    expect(bacaTerakhirDibaca("siti")).toBe("2026-12-13T11:00:00Z");
+    expect(window.localStorage.getItem(kunciTerakhirDibaca("budi"))).toBe("2026-12-13T10:20:00Z");
+    // Akun lain tetap dianggap belum pernah buka, bukan ikut terbaca.
+    expect(bacaTerakhirDibaca("tugure-git-intern")).toBe("");
+  });
+
+  it("tanpa login tetap memakai kunci lama", () => {
+    simpanTerakhirDibaca("2026-12-13T10:20:00Z");
+
+    expect(window.localStorage.getItem(KUNCI_TERAKHIR_DIBACA)).toBe("2026-12-13T10:20:00Z");
+    expect(bacaTerakhirDibaca()).toBe("2026-12-13T10:20:00Z");
   });
 });

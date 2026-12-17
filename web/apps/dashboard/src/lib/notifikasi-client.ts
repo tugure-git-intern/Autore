@@ -13,6 +13,16 @@ import {
 
 export const KUNCI_TERAKHIR_DIBACA = "autore-notifikasi-terakhir";
 
+/**
+ * Kunci catatan kunjungan per akun. Satu peramban sering dipakai beberapa akun
+ * (qa lalu admin), dan satu penanda bersama membuat akun kedua kehilangan
+ * pekerjaannya secara diam-diam. Tanpa login (render di luar sesi) jatuh ke
+ * kunci lama supaya tak ada yang berubah untuk pemanggil anonim.
+ */
+export function kunciTerakhirDibaca(login: string): string {
+  return login === "" ? KUNCI_TERAKHIR_DIBACA : `${KUNCI_TERAKHIR_DIBACA}:${login}`;
+}
+
 export async function fetchNotifikasi(signal?: AbortSignal): Promise<NotifikasiPayload> {
   const res = await fetch("/api/notifikasi", {
     method: "GET",
@@ -28,19 +38,19 @@ export async function fetchNotifikasi(signal?: AbortSignal): Promise<NotifikasiP
 }
 
 /** Waktu buka terakhir halaman notifikasi; "" berarti belum pernah dibuka. */
-export function bacaTerakhirDibaca(): string {
+export function bacaTerakhirDibaca(login = ""): string {
   if (typeof window === "undefined") return "";
   try {
-    return window.localStorage.getItem(KUNCI_TERAKHIR_DIBACA) ?? "";
+    return window.localStorage.getItem(kunciTerakhirDibaca(login)) ?? "";
   } catch {
     return "";
   }
 }
 
-export function simpanTerakhirDibaca(ts: string): void {
+export function simpanTerakhirDibaca(ts: string, login = ""): void {
   if (typeof window === "undefined" || ts === "") return;
   try {
-    window.localStorage.setItem(KUNCI_TERAKHIR_DIBACA, ts);
+    window.localStorage.setItem(kunciTerakhirDibaca(login), ts);
   } catch {
     // Peramban menolak localStorage (mode privat): badge tetap jalan, hanya
     // tidak pernah mengingat. Bukan alasan mematikan halaman.

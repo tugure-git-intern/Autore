@@ -2,6 +2,7 @@ import type { NotifikasiPayload } from "@autore/contracts";
 import { render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { UserContext } from "@/components/app-shell";
 import * as klien from "@/lib/notifikasi-client";
 import NotifikasiPage from "./page";
 
@@ -41,6 +42,20 @@ describe("NotifikasiPage", () => {
       expect(screen.getByText("Versi cek-cek naik 1.0.0 → 1.0.1 (staging)")).toBeTruthy();
     });
     expect(screen.getByText(/5 aktivitas hari ini/)).toBeTruthy();
+  });
+
+  it("menyimpan catatan baca di kunci akun yang sedang masuk", async () => {
+    vi.spyOn(klien, "fetchNotifikasi").mockResolvedValue(payload);
+
+    render(
+      <UserContext.Provider value={{ login: "budi", name: "Budi", image: null, role: "qa" }}>
+        <NotifikasiPage />
+      </UserContext.Provider>,
+    );
+
+    await waitFor(() => expect(klien.bacaTerakhirDibaca("budi")).toBe("2026-12-13T10:18:41Z"));
+    // Akun lain di peramban yang sama tidak ikut tertandai terbaca.
+    expect(klien.bacaTerakhirDibaca("siti")).toBe("");
   });
 
   it("menandai sudah dibaca dengan waktu kejadian terbaru", async () => {

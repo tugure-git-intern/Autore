@@ -28,8 +28,8 @@ const feed = [
   },
 ];
 
-function Uji() {
-  const belum = useBelumDibaca(60_000);
+function Uji({ login = "" }: { login?: string }) {
+  const belum = useBelumDibaca(60_000, "", login);
   return <span data-testid="angka">{belum}</span>;
 }
 
@@ -91,6 +91,24 @@ describe("useBelumDibaca", () => {
     await waitFor(() => expect(screen.getByTestId("angka").textContent).toBe("1"));
 
     fireEvent.click(screen.getByTestId("pindah"));
+
+    await waitFor(() => expect(screen.getByTestId("angka").textContent).toBe("0"));
+  });
+
+  it("yang sudah dibaca akun lain tidak menutup akun ini", async () => {
+    klien.simpanTerakhirDibaca("2026-12-13T10:18:00Z", "siti");
+    vi.spyOn(klien, "fetchNotifikasi").mockResolvedValue(payload(feed));
+
+    render(<Uji login="budi" />);
+
+    await waitFor(() => expect(screen.getByTestId("angka").textContent).toBe("1"));
+  });
+
+  it("catatan baca akun ini dipakai, bukan milik akun lain", async () => {
+    klien.simpanTerakhirDibaca("2026-12-13T10:18:00Z", "budi");
+    vi.spyOn(klien, "fetchNotifikasi").mockResolvedValue(payload(feed));
+
+    render(<Uji login="budi" />);
 
     await waitFor(() => expect(screen.getByTestId("angka").textContent).toBe("0"));
   });

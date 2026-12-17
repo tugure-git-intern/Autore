@@ -11,6 +11,7 @@ import {
 import { catatAudit, type PencatatAudit } from "./audit";
 import { ambilKunci, pemegangKunci } from "./kunci";
 import { bacaLingkungan, type KonfigLingkungan } from "./lingkungan";
+import { bacaPenanda, kunciPenanda } from "./antrean";
 import { jalurWorkspace } from "./workspace";
 import type { Identitas } from "./session";
 
@@ -42,7 +43,8 @@ export type HasilKeputusan =
   | { ok: false; status: 400 | 403 | 404 | 409; error: string };
 
 export type ApprovalHandler = {
-  approve(id: string, actor: Identitas): Promise<HasilKeputusan>;
+  /** `catatan` wajib: persetujuan tanpa alasan tertulis tidak punya jejak audit. */
+  approve(id: string, actor: Identitas, catatan: string): Promise<HasilKeputusan>;
   reject(id: string, actor: Identitas, alasan: string): Promise<HasilKeputusan>;
 };
 
@@ -135,6 +137,7 @@ function bangunEvent(input: {
   actor: string;
   ts: string;
   alasan?: string;
+  catatan?: string;
 }): ReleaseEvent {
   const { kind, release, build, actor, ts } = input;
   const dasar = {
@@ -150,7 +153,9 @@ function bangunEvent(input: {
     actor,
   };
   if (kind === "rejected") return { ...dasar, error: (input.alasan ?? "").trim() };
-  return dasar;
+  // Catatan persetujuan ikut ke ledger: itu yang dibaca audit, bukan layar.
+  const catatan = (input.catatan ?? "").trim();
+  return catatan ? { ...dasar, catatan } : dasar;
 }
 
 /** Pesan fold kontrak → kode HTTP: keputusan yang ditolak fold selalu soal status (409). */
@@ -200,6 +205,12 @@ export type ApprovalDeps = {
    * tanpa harus membuka ledger. Gagal menulis audit tidak menggagalkan keputusan.
    */
   audit?: PencatatAudit;
+  /**
+   * Sudah dibukakah kartu rilis ini oleh orang itu? Gerbang audit: persetujuan
+   * hanya sah kalau bukti rilisnya pernah dibuka. Default membaca penanda antrean
+   * (`antrean-dibuka.json`) - sumber yang sama dengan lencana "dibuka" di kartu.
+   */
+  sudahDibuka?: (login: string, id: string) => Promise<boolean>;
 };
 
 /**
@@ -212,18 +223,38 @@ export function hatchApprovals(deps: ApprovalDeps = {}): ApprovalHandler {
   const jam = deps.clock ?? (() => new Date().toISOString());
   const konfig = deps.lingkungan ?? bacaLingkungan;
   const audit = deps.audit ?? catatAudit;
+  const sudahDibuka =
+    deps.sudahDibuka ??
+    (async (login: string, id: string) => {
+      const penanda = await bacaPenanda();
+      return Boolean(penanda[kunciPenanda(login, id)]);
+    });
 
   async function keputusan(
     kind: "approved" | "rejected",
     id: string,
     actor: Identitas,
     alasan?: string,
+    catatan?: string,
   ): Promise<HasilKeputusan> {
     const dipangkasId = id.trim();
     const app = appDariId(dipangkasId);
     if (!app) return { ok: false, status: 404, error: `release "${id}" tidak dikenal` };
     if (kind === "rejected" && !(alasan ?? "").trim()) {
       return { ok: false, status: 400, error: "alasan penolakan wajib diisi" };
+    }
+    // Dua syarat jejak audit, dan keduanya di API - bukan cuma di layar:
+    // 1) persetujuan wajib beralasan, 2) kartunya harus pernah dibuka.
+    if (kind === "approved" && !(catatan ?? "").trim()) {
+      return { ok: false, status: 400, error: "catatan persetujuan wajib diisi" };
+    }
+    if (kind === "approved" && !(await sudahDibuka(actor.login, dipangkasId))) {
+      return {
+        ok: false,
+        status: 409,
+        error:
+          "kartu rilis ini belum kamu buka; buka bukti rilisnya dulu sebelum menyetujui",
+      };
     }
 
     // Kunci aplikasi yang sama dengan deploy/scan/quick-start: keputusan tidak
@@ -295,6 +326,7 @@ export function hatchApprovals(deps: ApprovalDeps = {}): ApprovalHandler {
         actor: actor.login,
         ts: jam(),
         alasan,
+        catatan,
       });
 
       let sesudah: FoldResult;
@@ -340,7 +372,7 @@ export function hatchApprovals(deps: ApprovalDeps = {}): ApprovalHandler {
   }
 
   return {
-    approve: (id, actor) => keputusan("approved", id, actor),
+    approve: (id, actor, catatan) => keputusan("approved", id, actor, undefined, catatan),
     reject: (id, actor, alasan) => keputusan("rejected", id, actor, alasan),
   };
 }

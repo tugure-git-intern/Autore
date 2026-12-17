@@ -89,7 +89,9 @@ function keLangkah(event: ReleaseEvent, audit: BarisAuditBukti[]): LangkahRilis 
     build_number: event.build_number,
     digest: event.digest ?? "",
     pelaku: keputusan ? pelakuKeputusan(event, audit) : "",
-    catatan: event.error?.trim() ?? "",
+    // `rejected` memakai `error` sebagai alasan penolakan, `approved` memakai
+    // `catatan`: satu kolom tampilan untuk dua-duanya.
+    catatan: (event.error ?? event.catatan ?? "").trim(),
   };
 }
 

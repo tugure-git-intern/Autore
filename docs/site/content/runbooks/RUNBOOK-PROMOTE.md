@@ -27,11 +27,17 @@ The server reads roles from `web/allowed-users.json` on each request, not from t
 
 | Action | Minimum role | Release status |
 |---|---|---|
-| Approve / reject staging | `qa` | `menunggu_persetujuan` |
+| Approve / reject staging | `qa` | `menunggu_persetujuan`; approval needs the card opened + a note |
 | Promote to production | `admin` | `disetujui` |
 | Roll back production | `admin` | `aktif`, with a healthy prior deployment |
 
 The four-eyes rule is enforced by both the API and Jenkins: the approver cannot promote the same release. The Jenkins job rechecks `autore release verify-approval` against the same ledger, so triggering the job directly does not bypass approval.
+
+QA approval leaves a trail. `POST /api/releases/:id/approve` rejects a body without a
+`catatan` note (400) and rejects accounts that never opened the release (409) - opening
+the card in the Antrean page and reading the release evidence both count as opened. The
+note is written to the `approved` event and shows up as the decision step note on the
+Release Evidence page, so the reason is readable without opening the ledger.
 
 ## Route 1 — dashboard UI (production)
 

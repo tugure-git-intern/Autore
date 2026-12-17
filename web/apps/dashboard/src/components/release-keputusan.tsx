@@ -33,6 +33,8 @@ export function ReleaseKeputusan({
   const tfJob = (job: string) => tf("rilis.jobDipicu", { job });
   const [alasan, setAlasan] = useState("");
   const [tanyaAlasan, setTanyaAlasan] = useState(false);
+  const [catatan, setCatatan] = useState("");
+  const [tanyaCatatan, setTanyaCatatan] = useState(false);
   const [pesan, setPesan] = useState<string | null>(null);
   const [galat, setGalat] = useState(false);
   const [kirim, setKirim] = useState(false);
@@ -81,7 +83,12 @@ export function ReleaseKeputusan({
     <div className="space-y-2">
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-end">
         {bolehSetujui ? (
-          <Button variant="primary" disabled={kirim} onClick={() => void jalankan("approve", {})}>
+          <Button
+            variant="primary"
+            disabled={kirim}
+            aria-expanded={tanyaCatatan}
+            onClick={() => setTanyaCatatan((lama) => !lama)}
+          >
             <Check size={16} aria-hidden="true" />
             {t("rilis.setujui")}
           </Button>
@@ -138,6 +145,34 @@ export function ReleaseKeputusan({
             >
               <Send size={16} aria-hidden="true" />
               {t("rilis.kirimPenolakan")}
+            </Button>
+          </div>
+        </div>
+      ) : null}
+      {bolehSetujui && tanyaCatatan ? (
+        <div className="space-y-2">
+          <label className="block text-xs text-muted" htmlFor={`catatan-${releaseId}`}>
+            {t("rilis.catatanWajib")}
+          </label>
+          <textarea
+            id={`catatan-${releaseId}`}
+            value={catatan}
+            onChange={(e) => setCatatan(e.target.value)}
+            rows={2}
+            className="w-full rounded-md border border-gray-200 bg-white p-2 text-sm dark:border-[#50638b] dark:bg-[#353b43] dark:text-[#DDE0E5]"
+          />
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button variant="secondary" disabled={kirim} onClick={() => setTanyaCatatan(false)}>
+              <X size={16} aria-hidden="true" />
+              {t("rilis.batal")}
+            </Button>
+            <Button
+              variant="primary"
+              disabled={kirim || catatan.trim() === ""}
+              onClick={() => void jalankan("approve", { catatan })}
+            >
+              <Send size={16} aria-hidden="true" />
+              {t("rilis.kirimPersetujuan")}
             </Button>
           </div>
         </div>

@@ -117,11 +117,16 @@ describe("jalurLedger", () => {
   });
 });
 
+/** Kartu dianggap sudah dibuka: sasaran describe di bawah keputusannya, bukan gerbangnya. */
+const sudahDibuka = async () => true;
+/** Catatan persetujuan yang dipakai tes; isinya tidak penting, keberadaannya penting. */
+const CATATAN = "Sudah dicek: diff dan hasil scan aman.";
+
 describe("approve", () => {
   it("menyetujui release dan menulis satu event approved ke ledger yang sama", async () => {
     const berkas = ledgerTemp(menungguPersetujuan());
-    const hasil = await hatchApprovals({ ledger: () => berkas, clock: () => "2026-11-13T05:00:00Z" })
-      .approve(ID, orang("budi"));
+    const hasil = await hatchApprovals({ sudahDibuka, ledger: () => berkas, clock: () => "2026-11-13T05:00:00Z" })
+      .approve(ID, orang("budi"), CATATAN);
 
     expect(hasil.ok && hasil.release.status).toBe("disetujui");
     expect(hasil.ok && hasil.release.approved_by).toBe("budi");
@@ -142,9 +147,9 @@ describe("approve", () => {
 
   it("idempoten: approve kedua tidak menulis event kedua dan tidak mengubah approved_by", async () => {
     const berkas = ledgerTemp(menungguPersetujuan());
-    const handler = hatchApprovals({ ledger: () => berkas });
-    await handler.approve(ID, orang("budi"));
-    const ulang = await handler.approve(ID, orang("siti"));
+    const handler = hatchApprovals({ sudahDibuka, ledger: () => berkas });
+    await handler.approve(ID, orang("budi"), CATATAN);
+    const ulang = await handler.approve(ID, orang("siti"), CATATAN);
 
     expect(ulang.ok && ulang.release.approved_by).toBe("budi");
     expect(eventsDi(berkas).filter((event) => event.kind === "approved")).toHaveLength(1);
@@ -152,7 +157,7 @@ describe("approve", () => {
 
   it("abaikan bila status bukan menunggu_persetujuan", async () => {
     const berkas = ledgerTemp(stagingBerjalan());
-    const hasil = await hatchApprovals({ ledger: () => berkas }).approve(ID, orang("budi"));
+    const hasil = await hatchApprovals({ sudahDibuka, ledger: () => berkas }).approve(ID, orang("budi"), CATATAN);
 
     // abaikan: event tidak ditulis, status tidak berubah
     expect(hasil.ok).toBe(true);
@@ -161,22 +166,23 @@ describe("approve", () => {
 
   it("404 bila release tidak ada di ledger", async () => {
     const berkas = ledgerTemp(menungguPersetujuan());
-    const hasil = await hatchApprovals({ ledger: () => berkas }).approve(
+    const hasil = await hatchApprovals({ sudahDibuka, ledger: () => berkas }).approve(
       `${APP}:${COMMIT}:9`,
       orang("budi"),
+      CATATAN,
     );
     expect(hasil.ok === false && hasil.status).toBe(404);
   });
 
   it("404 bila id release tidak berisi id aplikasi", async () => {
     const berkas = ledgerTemp(menungguPersetujuan());
-    const hasil = await hatchApprovals({ ledger: () => berkas }).approve("commit:1", orang("budi"));
+    const hasil = await hatchApprovals({ sudahDibuka, ledger: () => berkas }).approve("commit:1", orang("budi"), CATATAN);
     expect(hasil.ok === false && hasil.status).toBe(404);
   });
 
   it("approve oleh pembuat commit ditolak 403 tanpa menulis event", async () => {
     const berkas = ledgerTemp(menungguPersetujuan(1, "operator"));
-    const hasil = await hatchApprovals({ ledger: () => berkas }).approve(ID, orang("  Operator  "));
+    const hasil = await hatchApprovals({ sudahDibuka, ledger: () => berkas }).approve(ID, orang("  Operator  "), CATATAN);
 
     expect(hasil.ok === false && hasil.status).toBe(403);
     expect(eventsDi(berkas)).toHaveLength(4);
@@ -184,9 +190,9 @@ describe("approve", () => {
 
   it("abaikan lewat handler, bukan 403", async () => {
     const berkas = ledgerTemp(menungguPersetujuan(1, "operator"));
-    const handler = hatchApprovals({ ledger: () => berkas });
+    const handler = hatchApprovals({ sudahDibuka, ledger: () => berkas });
     await handler.reject(ID, orang("budi"), "Regresi klaim.");
-    const hasil = await handler.approve(ID, orang("budi"));
+    const hasil = await handler.approve(ID, orang("budi"), CATATAN);
 
     // abaikan: tidak menulis event baru
     expect(hasil.ok).toBe(true);
@@ -195,7 +201,7 @@ describe("approve", () => {
   it("409 saat kunci aplikasi masih dipegang aksi lain", async () => {
     const berkas = ledgerTemp(menungguPersetujuan());
     const lepas = ambilKunci(APP, "deploy");
-    const hasil = await hatchApprovals({ ledger: () => berkas }).approve(ID, orang("budi"));
+    const hasil = await hatchApprovals({ sudahDibuka, ledger: () => berkas }).approve(ID, orang("budi"), CATATAN);
     lepas?.();
     lepasSemuaKunci();
 
@@ -205,10 +211,10 @@ describe("approve", () => {
 
   it("dua approve bersamaan hanya menghasilkan satu event (idempotensi + kunci)", async () => {
     const berkas = ledgerTemp(menungguPersetujuan());
-    const handler = hatchApprovals({ ledger: () => berkas });
+    const handler = hatchApprovals({ sudahDibuka, ledger: () => berkas });
     const hasil = await Promise.all([
-      handler.approve(ID, orang("budi")),
-      handler.approve(ID, orang("siti")),
+      handler.approve(ID, orang("budi"), CATATAN),
+      handler.approve(ID, orang("siti"), CATATAN),
     ]);
 
     expect(hasil.every((satu) => satu.ok)).toBe(true);
@@ -223,7 +229,7 @@ describe("approve", () => {
     const berkas = ledgerTemp(isi);
     expect(eventsDi(berkas)).toHaveLength(500);
 
-    const hasil = await hatchApprovals({ ledger: () => berkas }).approve(ID, orang("budi"));
+    const hasil = await hatchApprovals({ sudahDibuka, ledger: () => berkas }).approve(ID, orang("budi"), CATATAN);
     const events = eventsDi(berkas);
     expect(hasil.ok).toBe(true);
     // 500 event lama tetap ada, event baru ditambahkan: tidak ada yang dipangkas.
@@ -236,7 +242,7 @@ describe("approve", () => {
 describe("reject", () => {
   it("400 bila alasan kosong atau hanya spasi, tanpa menulis event", async () => {
     const berkas = ledgerTemp(menungguPersetujuan());
-    const handler = hatchApprovals({ ledger: () => berkas });
+    const handler = hatchApprovals({ sudahDibuka, ledger: () => berkas });
 
     expect((await handler.reject(ID, orang("budi"), "")).ok).toBe(false);
     expect((await handler.reject(ID, orang("budi"), "   ")).ok).toBe(false);
@@ -245,7 +251,7 @@ describe("reject", () => {
 
   it("reject sah membuat release ditolak dan alasannya tercatat sebagai error event", async () => {
     const berkas = ledgerTemp(menungguPersetujuan());
-    const hasil = await hatchApprovals({ ledger: () => berkas }).reject(
+    const hasil = await hatchApprovals({ sudahDibuka, ledger: () => berkas }).reject(
       ID,
       orang("budi"),
       "  Regresi pembayaran klaim.  ",
@@ -263,8 +269,8 @@ describe("reject", () => {
 
   it("abaikan bila release sudah disetujui (tidak ada jalan disetujui -> ditolak)", async () => {
     const berkas = ledgerTemp(menungguPersetujuan());
-    const handler = hatchApprovals({ ledger: () => berkas });
-    await handler.approve(ID, orang("budi"));
+    const handler = hatchApprovals({ sudahDibuka, ledger: () => berkas });
+    await handler.approve(ID, orang("budi"), CATATAN);
     const hasil = await handler.reject(ID, orang("siti"), "berubah pikiran");
 
     // abaikan: tidak menulis event baru
@@ -274,7 +280,7 @@ describe("reject", () => {
 
   it("404 bila release tidak ada", async () => {
     const berkas = ledgerTemp(menungguPersetujuan());
-    const hasil = await hatchApprovals({ ledger: () => berkas }).reject(
+    const hasil = await hatchApprovals({ sudahDibuka, ledger: () => berkas }).reject(
       `${APP}:${COMMIT}:7`,
       orang("budi"),
       "tidak ada",
@@ -288,14 +294,14 @@ describe("ledger rusak", () => {
     const dir = mkdtempSync(join(tmpdir(), "autore-approval-"));
     const berkas = join(dir, "release-state.json");
     writeFileSync(berkas, "{bukan json", "utf8");
-    const hasil = await hatchApprovals({ ledger: () => berkas }).approve(ID, orang("budi"));
+    const hasil = await hatchApprovals({ sudahDibuka, ledger: () => berkas }).approve(ID, orang("budi"), CATATAN);
     expect(hasil.ok === false && hasil.status).toBe(404);
   });
 
   it("berkas belum ada tidak dibuat saat release tidak ditemukan", async () => {
     const dir = mkdtempSync(join(tmpdir(), "autore-approval-"));
     const berkas = join(dir, "release-state.json");
-    const hasil = await hatchApprovals({ ledger: () => berkas }).approve(ID, orang("budi"));
+    const hasil = await hatchApprovals({ sudahDibuka, ledger: () => berkas }).approve(ID, orang("budi"), CATATAN);
     expect(hasil.ok === false && hasil.status).toBe(404);
   });
 });
@@ -305,7 +311,7 @@ describe("jejak audit keputusan rilis", () => {
     const berkas = ledgerTemp(menungguPersetujuan());
     const audit = vi.fn();
 
-    const hasil = await hatchApprovals({ ledger: () => berkas, audit }).approve(ID, orang("budi"));
+    const hasil = await hatchApprovals({ sudahDibuka, ledger: () => berkas, audit }).approve(ID, orang("budi"), CATATAN);
 
     expect(hasil.ok).toBe(true);
     expect(audit).toHaveBeenCalledTimes(1);
@@ -323,7 +329,7 @@ describe("jejak audit keputusan rilis", () => {
     const berkas = ledgerTemp(menungguPersetujuan());
     const audit = vi.fn();
 
-    const hasil = await hatchApprovals({ ledger: () => berkas, audit }).reject(
+    const hasil = await hatchApprovals({ sudahDibuka, ledger: () => berkas, audit }).reject(
       ID,
       orang("sari"),
       "hasil uji tidak lolos",
@@ -345,10 +351,64 @@ describe("jejak audit keputusan rilis", () => {
     const berkas = ledgerTemp(menungguPersetujuan(1, "budi"));
     const audit = vi.fn();
 
-    const hasil = await hatchApprovals({ ledger: () => berkas, audit }).approve(ID, orang("budi"));
+    const hasil = await hatchApprovals({ sudahDibuka, ledger: () => berkas, audit }).approve(ID, orang("budi"), CATATAN);
 
     expect(hasil).toMatchObject({ ok: false, status: 403 });
     expect(audit).not.toHaveBeenCalled();
     expect(eventsDi(berkas)).toHaveLength(4);
+  });
+});
+
+describe("jejak audit approve", () => {
+  it("menolak persetujuan tanpa catatan (400) dan tidak menulis event", async () => {
+    const berkas = ledgerTemp(menungguPersetujuan());
+    const hasil = await hatchApprovals({ sudahDibuka, ledger: () => berkas }).approve(
+      ID,
+      orang("budi"),
+      "   ",
+    );
+
+    expect(hasil).toMatchObject({ ok: false, status: 400 });
+    expect(eventsDi(berkas)).toHaveLength(4);
+  });
+
+  it("menolak persetujuan kalau kartu rilisnya belum pernah dibuka (409)", async () => {
+    const berkas = ledgerTemp(menungguPersetujuan());
+    const hasil = await hatchApprovals({ sudahDibuka: async () => false, ledger: () => berkas }).approve(
+      ID,
+      orang("budi"),
+      CATATAN,
+    );
+
+    expect(hasil).toMatchObject({ ok: false, status: 409 });
+    expect(hasil.ok === false ? hasil.error : "").toContain("buka");
+    expect(eventsDi(berkas)).toHaveLength(4);
+  });
+
+  it("gerbang buka diperiksa per akun, bukan per rilis", async () => {
+    const berkas = ledgerTemp(menungguPersetujuan());
+    const diperiksa: string[] = [];
+    const hasil = await hatchApprovals({
+      ledger: () => berkas,
+      sudahDibuka: async (login, id) => {
+        diperiksa.push(`${login}:${id}`);
+        return login === "siti";
+      },
+    }).approve(ID, orang("budi"), CATATAN);
+
+    expect(diperiksa).toEqual([`budi:${ID}`]);
+    expect(hasil).toMatchObject({ ok: false, status: 409 });
+  });
+
+  it("menyimpan catatan di event approved dan di rilis", async () => {
+    const berkas = ledgerTemp(menungguPersetujuan());
+    const hasil = await hatchApprovals({ sudahDibuka, ledger: () => berkas }).approve(
+      ID,
+      orang("budi"),
+      CATATAN,
+    );
+
+    expect(hasil.ok && hasil.release.catatan).toBe(CATATAN);
+    expect(eventsDi(berkas)[4]).toMatchObject({ kind: "approved", catatan: CATATAN });
   });
 });

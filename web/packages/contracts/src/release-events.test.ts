@@ -594,3 +594,36 @@ describe("promosi ulang setelah promosi gagal", () => {
     expect(prod?.active_deployment_id).toBe("dep-prod-1");
   });
 });
+
+describe("catatan persetujuan di event dan rilis", () => {
+  it("menerima event approved dengan catatan", () => {
+    const denganCatatan = event({
+      id: "approve-1",
+      kind: "approved",
+      catatan: "Sudah dicek: diff dan hasil scan aman.",
+    });
+    expect(isReleaseEvent(denganCatatan)).toBe(true);
+    expect(isReleaseEvent({ ...denganCatatan, catatan: 42 })).toBe(false);
+  });
+
+  it("menyimpan catatan di rilis dan tetap menghitungnya sebagai disetujui", () => {
+    const hasil = fold([
+      ...sukses(1, DIGEST_1, "dep-1"),
+      event({ id: "approve-1", kind: "approved", actor: "budi", catatan: "aman" }),
+    ]);
+
+    expect(hasil.releases[0]?.status).toBe("disetujui");
+    expect(hasil.releases[0]?.approved_by).toBe("budi");
+    expect(hasil.releases[0]?.catatan).toBe("aman");
+  });
+
+  it("rilis lama tanpa catatan tetap disetujui dengan catatan null", () => {
+    const hasil = fold([
+      ...sukses(1, DIGEST_1, "dep-1"),
+      event({ id: "approve-1", kind: "approved", actor: "budi" }),
+    ]);
+
+    expect(hasil.releases[0]?.status).toBe("disetujui");
+    expect(hasil.releases[0]?.catatan).toBeNull();
+  });
+});

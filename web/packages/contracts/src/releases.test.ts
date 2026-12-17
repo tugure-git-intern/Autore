@@ -32,6 +32,7 @@ export function release(status: Release["status"] = "staging_berjalan"): Release
     status,
     approved_by: null,
     alasan: null,
+    catatan: null,
     dibuat_oleh: "developer",
     dibuat_pada: waktu,
     commit_subject: null,

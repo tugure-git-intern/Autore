@@ -31,11 +31,18 @@ Role dibaca server dari `web/allowed-users.json` tiap request, bukan dari token 
 
 | Aksi | Role minimum | Syarat status release |
 |---|---|---|
-| Setujui / Tolak staging | `qa` | `menunggu_persetujuan` |
+| Setujui / Tolak staging | `qa` | `menunggu_persetujuan`; setujui butuh kartu sudah dibuka + catatan |
 | Promosikan ke production | `admin` | `disetujui` |
 | Rollback production | `admin` | `aktif` dengan deployment sehat sebelumnya |
 
 Gerbang empat mata berlaku dua lapis: API menolak promosi oleh penyetuju, dan Jenkins job memeriksa ulang aturan yang sama lewat `autore release verify-approval` atas ledger yang sama. Jadi memicu job langsung ke Jenkins tidak melewati aturan.
+
+Persetujuan QA wajib berjejak. `POST /api/releases/:id/approve` menolak badan tanpa
+`catatan` (400) dan menolak akun yang belum pernah membuka rilis itu (409) — membuka
+kartu di halaman Antrean atau membaca bukti rilisnya sama-sama tercatat sebagai
+"dibuka". Catatannya ikut ditulis ke event `approved` dan muncul sebagai `catatan`
+pada langkah keputusan di halaman Bukti rilis, jadi alasannya terbaca tanpa perlu
+membongkar ledger.
 
 ## Jalur 1 — UI (production)
 

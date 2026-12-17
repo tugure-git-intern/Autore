@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { encode } from "@auth/core/jwt";
 import type { Context, MiddlewareHandler } from "hono";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -9,6 +9,7 @@ import type { ReleaseEvent } from "@autore/contracts";
 import type { ActionResult } from "./actions";
 import { createApp, type ActiveLoader, type RunsLoader, type SbomLoader } from "./index";
 import { lepasSemuaKunci } from "./kunci";
+import { bacaPenanda, jalurPenanda } from "./antrean";
 import { bacaLedgerMentah, hatchApprovals } from "./release-approval";
 import { hatchRollback } from "./release-rollback";
 import { hatchPromote } from "./release-promote";
@@ -18,6 +19,7 @@ const COMMIT = "b".repeat(40);
 const APP = "tes-testing";
 const idRelease = (build: number) => `${APP}:${COMMIT}:${build}`;
 const DIGEST = "sha256:" + "2".repeat(64);
+const CATATAN = "Sudah dicek: diff dan hasil scan aman.";
 
 /** Cookie asli dari `encode()`: jalur dekripsi JWE yang diuji sama dengan dashboard. */
 const cookie = (login: string, role?: string) =>
@@ -71,8 +73,24 @@ function ledgerTemp(events: ReleaseEvent[]): string {
 }
 
 /** Ledger gabungan (berkas lama + segmen), persis seperti yang dibaca produksi. */
+/** Ledger gabungan (berkas lama + segmen), persis seperti yang dibaca produksi. */
 function eventsDi(berkas: string): ReleaseEvent[] {
   return bacaLedgerMentah(berkas).events as ReleaseEvent[];
+}
+
+/**
+ * Kartu dibuka lewat halaman antrean: syarat gerbang approve. Ditulis langsung
+ * ke penanda di workspace yang sama dengan ledger, tanpa perlu UI.
+ */
+function tandaiKartuDibuka(berkas: string, login: string, id: string): void {
+  const dir = dirname(berkas);
+  const jalur = jalurPenanda(dir);
+  const penanda = existsSync(jalur)
+    ? (JSON.parse(readFileSync(jalur, "utf8")) as Record<string, unknown>)
+    : {};
+  penanda[`${login}:${id}`] = { login, pada: "2026-11-13T04:59:00Z" };
+  vi.stubEnv("AUTORE_WORKSPACE", dir);
+  writeFileSync(jalur, JSON.stringify(penanda, null, 2), "utf8");
 }
 
 // Loader di luar sasaran tes: tipenya cukup, isinya kosong supaya tidak menyentuh
@@ -160,6 +178,7 @@ describe("gerbang role endpoint approval", () => {
     const tolak = await app.request(`http://localhost/api/releases/${idRelease(1)}/approve`, {
       method: "POST",
       headers: { cookie: `authjs.session-token=${await cookie("budi")}` },
+      body: JSON.stringify({ catatan: CATATAN }),
     });
     expect(tolak.status).toBe(403);
 
@@ -176,9 +195,11 @@ describe("gerbang role endpoint approval", () => {
   it("qa boleh approve walau tokennya tidak membawa role", async () => {
     const berkas = ledgerTemp(menungguPersetujuan(1));
     vi.stubEnv("AUTORE_ALLOWED_USERS", "budi:qa");
+    tandaiKartuDibuka(berkas, "budi", idRelease(1));
     const res = await api(berkas).request(`http://localhost/api/releases/${idRelease(1)}/approve`, {
       method: "POST",
       headers: { cookie: `authjs.session-token=${await cookie("budi")}` },
+      body: JSON.stringify({ catatan: CATATAN }),
     });
 
     expect(res.status).toBe(200);
@@ -188,9 +209,11 @@ describe("gerbang role endpoint approval", () => {
   it("admin boleh approve", async () => {
     const berkas = ledgerTemp(menungguPersetujuan(1));
     vi.stubEnv("AUTORE_ALLOWED_USERS", "tugure-git-intern:admin");
+    tandaiKartuDibuka(berkas, "Tugure-Git-Intern", idRelease(1));
     const res = await api(berkas).request(`http://localhost/api/releases/${idRelease(1)}/approve`, {
       method: "POST",
       headers: { cookie: `authjs.session-token=${await cookie("Tugure-Git-Intern")}` },
+      body: JSON.stringify({ catatan: CATATAN }),
     });
 
     expect(res.status).toBe(200);
@@ -203,6 +226,7 @@ describe("gerbang role endpoint approval", () => {
     const res = await api(berkas).request(`http://localhost/api/releases/${idRelease(1)}/approve`, {
       method: "POST",
       headers: { cookie: `authjs.session-token=${await cookie("budi", "admin")}` },
+      body: JSON.stringify({ catatan: CATATAN }),
     });
 
     expect(res.status).toBe(403);
@@ -215,6 +239,7 @@ describe("gerbang role endpoint approval", () => {
     const res = await api(berkas).request(`http://localhost/api/releases/${idRelease(1)}/approve`, {
       method: "POST",
       headers: { cookie: `authjs.session-token=${await cookie("budi")}` },
+      body: JSON.stringify({ catatan: CATATAN }),
     });
 
     expect(res.status).toBe(403);
@@ -227,12 +252,21 @@ describe("gerbang role endpoint approval", () => {
     const app = api(berkas);
     const sesi = `authjs.session-token=${await cookie("budi")}`;
     const jalur = `http://localhost/api/releases/${idRelease(1)}/approve`;
+    tandaiKartuDibuka(berkas, "budi", idRelease(1));
 
     expect((await app.request(jalur, { method: "POST", headers: { cookie: sesi } })).status).toBe(403);
 
     // Cookie yang sama, tanpa login ulang: allowlist dibaca ulang tiap request.
     vi.stubEnv("AUTORE_ALLOWED_USERS", "budi:qa");
-    expect((await app.request(jalur, { method: "POST", headers: { cookie: sesi } })).status).toBe(200);
+    expect(
+      (
+        await app.request(jalur, {
+          method: "POST",
+          headers: { cookie: sesi },
+          body: JSON.stringify({ catatan: CATATAN }),
+        })
+      ).status,
+    ).toBe(200);
   });
 
   it("demosi admin -> dev menolak request tulis berikutnya tanpa login ulang", async () => {
@@ -242,9 +276,11 @@ describe("gerbang role endpoint approval", () => {
     const sesi = `authjs.session-token=${await cookie("budi")}`;
 
     // Build 2 yang sedang aktif di staging: build 1 sudah digantikan.
+    tandaiKartuDibuka(berkas, "budi", idRelease(2));
     const pertama = await app.request(`http://localhost/api/releases/${idRelease(2)}/approve`, {
       method: "POST",
       headers: { cookie: sesi },
+      body: JSON.stringify({ catatan: CATATAN }),
     });
     expect(pertama.status).toBe(200);
 
@@ -252,6 +288,7 @@ describe("gerbang role endpoint approval", () => {
     const kedua = await app.request(`http://localhost/api/releases/${idRelease(1)}/approve`, {
       method: "POST",
       headers: { cookie: sesi },
+      body: JSON.stringify({ catatan: CATATAN }),
     });
     expect(kedua.status).toBe(403);
     expect(eventsDi(berkas).filter((event) => event.kind === "approved")).toHaveLength(1);
@@ -299,6 +336,7 @@ describe("gerbang role endpoint approval", () => {
     const res = await tanpaRahasia.request(`http://localhost/api/releases/${idRelease(1)}/approve`, {
       method: "POST",
       headers: { cookie: `authjs.session-token=${await cookie("budi")}` },
+      body: JSON.stringify({ catatan: CATATAN }),
     });
 
     expect(res.status).toBe(503);
@@ -367,16 +405,21 @@ describe("approve bersamaan lewat HTTP", () => {
   it("dua approve paralel hanya menulis satu event", async () => {
     const berkas = ledgerTemp(menungguPersetujuan(1));
     vi.stubEnv("AUTORE_ALLOWED_USERS", "budi:qa,siti:admin");
+    tandaiKartuDibuka(berkas, "budi", idRelease(1));
+    tandaiKartuDibuka(berkas, "siti", idRelease(1));
     const app = api(berkas);
     const jalur = `http://localhost/api/releases/${idRelease(1)}/approve`;
+    tandaiKartuDibuka(berkas, "budi", idRelease(1));
     const [a, b] = await Promise.all([
       app.request(jalur, {
         method: "POST",
         headers: { cookie: `authjs.session-token=${await cookie("budi")}` },
+        body: JSON.stringify({ catatan: CATATAN }),
       }),
       app.request(jalur, {
         method: "POST",
         headers: { cookie: `authjs.session-token=${await cookie("siti")}` },
+        body: JSON.stringify({ catatan: CATATAN }),
       }),
     ]);
 
@@ -542,11 +585,13 @@ describe("rilis yang sudah digantikan di staging", () => {
     vi.stubEnv("AUTORE_ALLOWED_USERS", "budi:qa");
     const app = api(berkas);
     const sesi = `authjs.session-token=${await cookie("budi")}`;
+    tandaiKartuDibuka(berkas, "budi", idRelease(1));
     const awal = eventsDi(berkas).length;
 
     const ditolak = await app.request(`http://localhost/api/releases/${idRelease(1)}/approve`, {
       method: "POST",
       headers: { cookie: sesi },
+      body: JSON.stringify({ catatan: CATATAN }),
     });
     expect(ditolak.status).toBe(409);
     expect(eventsDi(berkas)).toHaveLength(awal);
@@ -564,9 +609,11 @@ describe("rilis yang sudah digantikan di staging", () => {
     const berkas = ledgerTemp(duaMenunggu());
     vi.stubEnv("AUTORE_ALLOWED_USERS", "budi:qa");
 
+    tandaiKartuDibuka(berkas, "budi", idRelease(2));
     const res = await api(berkas).request(`http://localhost/api/releases/${idRelease(2)}/approve`, {
       method: "POST",
       headers: { cookie: `authjs.session-token=${await cookie("budi")}` },
+      body: JSON.stringify({ catatan: CATATAN }),
     });
     expect(res.status).toBe(200);
   });
@@ -586,5 +633,105 @@ describe("rilis yang sudah digantikan di staging", () => {
     });
     expect(res.status).toBe(409);
     expect(panggilan).toHaveLength(0);
+  });
+});
+
+describe("gerbang jejak audit approve", () => {
+  const jalurApprove = (build: number) => `http://localhost/api/releases/${idRelease(build)}/approve`;
+
+  it("tanpa catatan 400 dan tidak ada event ditulis", async () => {
+    const berkas = ledgerTemp(menungguPersetujuan(1));
+    vi.stubEnv("AUTORE_ALLOWED_USERS", "budi:qa");
+    tandaiKartuDibuka(berkas, "budi", idRelease(1));
+    const app = api(berkas);
+    const sesi = `authjs.session-token=${await cookie("budi")}`;
+
+    for (const body of [
+      undefined,
+      {},
+      { catatan: "" },
+      { catatan: "   " },
+      { catatan: 42 },
+      { alasan: "bukan catatan" },
+    ]) {
+      const res = await app.request(jalurApprove(1), {
+        method: "POST",
+        headers: { cookie: sesi, "content-type": "application/json" },
+        body: JSON.stringify(body ?? {}),
+      });
+      expect(res.status).toBe(400);
+    }
+    expect(eventsDi(berkas)).toHaveLength(4);
+  });
+
+  it("catatan tersimpan di event approved", async () => {
+    const berkas = ledgerTemp(menungguPersetujuan(1));
+    vi.stubEnv("AUTORE_ALLOWED_USERS", "budi:qa");
+    tandaiKartuDibuka(berkas, "budi", idRelease(1));
+
+    const res = await api(berkas).request(jalurApprove(1), {
+      method: "POST",
+      headers: {
+        cookie: `authjs.session-token=${await cookie("budi")}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ catatan: CATATAN }),
+    });
+
+    expect(res.status).toBe(200);
+    expect(eventsDi(berkas)[4]).toMatchObject({ kind: "approved", actor: "budi", catatan: CATATAN });
+  });
+
+  it("409 kalau kartunya belum pernah dibuka akun itu, tanpa menulis event", async () => {
+    const berkas = ledgerTemp(menungguPersetujuan(1));
+    vi.stubEnv("AUTORE_ALLOWED_USERS", "budi:qa");
+    // Workspace ada dan ledger terbaca, tapi penanda buka belum dibuat akun ini.
+    vi.stubEnv("AUTORE_WORKSPACE", dirname(berkas));
+
+    const res = await api(berkas).request(jalurApprove(1), {
+      method: "POST",
+      headers: {
+        cookie: `authjs.session-token=${await cookie("budi")}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ catatan: CATATAN }),
+    });
+
+    expect(res.status).toBe(409);
+    const badan = (await res.json()) as { error: string };
+    expect(badan.error).toContain("buka");
+    expect(eventsDi(berkas)).toHaveLength(4);
+  });
+
+  it("kartu yang dibuka akun lain tetap 409", async () => {
+    const berkas = ledgerTemp(menungguPersetujuan(1));
+    vi.stubEnv("AUTORE_ALLOWED_USERS", "budi:qa,siti:qa");
+    tandaiKartuDibuka(berkas, "siti", idRelease(1));
+
+    const res = await api(berkas).request(jalurApprove(1), {
+      method: "POST",
+      headers: {
+        cookie: `authjs.session-token=${await cookie("budi")}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ catatan: CATATAN }),
+    });
+
+    expect(res.status).toBe(409);
+  });
+
+  it("membaca bukti rilis menandai kartunya dibuka untuk akun itu", async () => {
+    const berkas = ledgerTemp(menungguPersetujuan(1));
+    vi.stubEnv("AUTORE_ALLOWED_USERS", "budi:qa");
+    vi.stubEnv("AUTORE_WORKSPACE", dirname(berkas));
+
+    // Loader bukti menjalankan CLI sungguhan; yang diuji di sini penandanya,
+    // bukan isi buktinya, jadi status responsnya tidak dipatok.
+    await api(berkas).request(`http://localhost/api/releases/${idRelease(1)}/bukti?app=${APP}`, {
+      headers: { cookie: `authjs.session-token=${await cookie("budi")}` },
+    });
+
+    const penanda = await bacaPenanda(jalurPenanda(dirname(berkas)));
+    expect(penanda[`budi:${idRelease(1)}`]).toMatchObject({ login: "budi" });
   });
 });

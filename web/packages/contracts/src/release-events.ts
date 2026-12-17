@@ -39,6 +39,11 @@ export type ReleaseEvent = {
   health?: string;
   health_url?: string;
   error?: string;
+  /**
+   * Catatan persetujuan QA pada event `approved`. Wajib diisi lewat API, tapi
+   * tetap opsional di tipe ini karena ledger lama punya approval tanpa catatan.
+   */
+  catatan?: string;
   /** Versi aplikasi dari gerbang versi pipeline; event lama tidak punya. */
   versi?: string;
 };
@@ -85,7 +90,7 @@ export function isReleaseEvent(value: unknown): value is ReleaseEvent {
     value,
     ["id", "ts", "kind", "app", "environment", "request_id", "commit", "build_number"],
     ["actor", "digest", "image_ref", "deployment_id", "outcome", "active_before",
-      "active_after", "health", "health_url", "error",
+      "active_after", "health", "health_url", "error", "catatan",
       "commit_subject", "branch", "repo_url", "versi"],
   )) {
     return false;
@@ -94,7 +99,7 @@ export function isReleaseEvent(value: unknown): value is ReleaseEvent {
     (value.environment !== "staging" && value.environment !== "production") || !nonEmpty(value.request_id) ||
     !SHA.test(String(value.commit)) || !Number.isInteger(value.build_number)) return false;
   // Metadata commit opsional (event lama tidak punya); kalau ada harus teks berisi.
-  for (const key of ["commit_subject", "branch", "repo_url", "versi"] as const) {
+  for (const key of ["commit_subject", "branch", "repo_url", "versi", "catatan"] as const) {
     if (value[key] !== undefined && !nonEmpty(value[key])) return false;
   }
   if (!["requested", "build_started", "digest_verified", "deploy_result", "build_failed",
@@ -157,6 +162,7 @@ function releaseAwal(event: ReleaseEvent): Release {
     status: "draft",
     approved_by: null,
     alasan: null,
+    catatan: null,
     dibuat_oleh: event.actor?.trim() || "pipeline",
     dibuat_pada: event.ts,
     commit_subject: event.commit_subject ?? null,
@@ -303,7 +309,10 @@ export function foldReleaseEvents(
       // approve kedua pada release yang sudah disetujui idempoten: tidak mengubah
       // apa pun (termasuk approved_by) supaya event ganda tidak merusak jejak.
       if (release.status === "menunggu_persetujuan") {
-        release = transisiRelease(release, "approve", { actor: event.actor });
+        release = transisiRelease(release, "approve", {
+          actor: event.actor,
+          catatan: event.catatan,
+        });
       } else if (release.status !== "disetujui") {
         // Approve untuk status selain menunggu_persetujuan: abaikan.
         abaikan(event, "approve hanya untuk release menunggu_persetujuan");

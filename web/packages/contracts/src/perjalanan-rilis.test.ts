@@ -277,3 +277,27 @@ describe("susunPerjalananRilis", () => {
     expect(isPerjalananRilis(null)).toBe(false);
   });
 });
+describe("catatan persetujuan di perjalanan rilis", () => {
+  it("menampilkan catatan penyetuju sebagai catatan langkah", () => {
+    const disetujui = { ...APPROVE, catatan: "Sudah dicek: diff dan hasil scan aman." };
+    const hasil = susunPerjalananRilis({
+      app: "cek-cek",
+      kunci: { versi: "1.0.1", commit: COMMIT },
+      events: [STAGING, disetujui, PRODUKSI],
+      audit: [],
+    });
+
+    expect(hasil!.langkah[1]!.catatan).toBe("Sudah dicek: diff dan hasil scan aman.");
+  });
+
+  it("approval lama tanpa catatan tetap tampil sebagai langkah tanpa catatan", () => {
+    const hasil = susunPerjalananRilis({
+      app: "cek-cek",
+      kunci: { versi: "1.0.1", commit: COMMIT },
+      events: [STAGING, APPROVE, PRODUKSI],
+      audit: [],
+    });
+
+    expect(hasil!.langkah[1]!.catatan).toBe("");
+  });
+});

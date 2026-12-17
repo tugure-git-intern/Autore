@@ -24,6 +24,7 @@ const release: Release = {
   status: "aktif",
   approved_by: "ryusicode",
   alasan: null,
+  catatan: null,
   dibuat_oleh: "maliffadlan",
   dibuat_pada: "2026-12-13T10:10:00Z",
   commit_subject: "chore: naikkan versi",

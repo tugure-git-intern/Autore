@@ -15,6 +15,7 @@ const payload = {
         status: "menunggu_persetujuan",
         approved_by: null,
         alasan: null,
+        catatan: null,
         dibuat_oleh: "operator",
         dibuat_pada: "2026-11-13T04:00:00Z",
         commit_subject: null,

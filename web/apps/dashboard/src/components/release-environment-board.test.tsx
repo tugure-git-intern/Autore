@@ -42,6 +42,7 @@ const releases: Release[] = [
     status: "menunggu_persetujuan",
     approved_by: null,
     alasan: null,
+    catatan: null,
     dibuat_oleh: "developer",
     dibuat_pada: "2026-11-12T06:00:00.000Z",
     commit_subject: null,

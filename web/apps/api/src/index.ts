@@ -245,6 +245,30 @@ async function readAlasanBody(
   return { ok: true, alasan: alasan.trim() };
 }
 
+/** Body approve wajib `{"catatan":"<alasan persetujuan>"}`: satu kunci, teks berisi. */
+async function readCatatanBody(
+  request: Request,
+): Promise<{ ok: true; catatan: string } | { ok: false; error: string }> {
+  let parsed: unknown;
+  try {
+    parsed = await request.json();
+  } catch {
+    return { ok: false, error: 'body harus JSON {"catatan":"<catatan persetujuan>"}' };
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    return { ok: false, error: 'body harus JSON {"catatan":"<catatan persetujuan>"}' };
+  }
+  const record = parsed as Record<string, unknown>;
+  if (Object.keys(record).length !== 1 || !Object.hasOwn(record, "catatan")) {
+    return { ok: false, error: "body hanya boleh memuat kunci catatan" };
+  }
+  const catatan = record.catatan;
+  if (typeof catatan !== "string" || !catatan.trim()) {
+    return { ok: false, error: "catatan harus string yang tidak kosong" };
+  }
+  return { ok: true, catatan: catatan.trim() };
+}
+
 /** HTTP status mengikuti hasil aksi; body-nya sama persis dengan hasil itu. */
 function replyKeputusan(c: Context, hasil: HasilKeputusan) {
   c.header("Cache-Control", "no-store");
@@ -374,6 +398,10 @@ export function createApp(
   app.get("/api/releases/:id/bukti", async (c) => {
     const app = c.req.query("app")?.trim();
     if (!app) return c.json({ error: "app wajib diisi" }, 400);
+    // Membaca bukti = membuka bukti. Penanda ini yang membuat gerbang "harus
+    // dibuka dulu" bisa dipercaya: siapa pun yang mengambil buktinya tercatat,
+    // dari halaman mana pun. Gagal menandai tidak boleh menggagalkan pembacaan.
+    await tandaiDibuka(c.get("sesi").login, c.req.param("id")).catch(() => {});
     try {
       const data = await bukti(app, c.req.param("id"), c.get("sesi").login);
       if (!data) return c.json({ error: "rilis tidak ditemukan" }, 404);
@@ -504,8 +532,16 @@ export function createApp(
 
 
   // Approve idempoten: release yang sudah disetujui tetap 200 tanpa event kedua.
+  // Persetujuan wajib punya catatan: keputusan tanpa alasan tertulis tidak bisa
+  // diperiksa orang lain saat audit.
   app.post("/api/releases/:id/approve", async (c) => {
-    return replyKeputusan(c, await approvals.approve(c.req.param("id"), c.get("sesi")));
+    const body = await readCatatanBody(c.req.raw);
+    c.header("Cache-Control", "no-store");
+    if (!body.ok) return c.json({ ok: false, status: 400 as const, error: body.error }, 400);
+    return replyKeputusan(
+      c,
+      await approvals.approve(c.req.param("id"), c.get("sesi"), body.catatan),
+    );
   });
 
   // Reject wajib beralasan: alasan ditulis ke field `error` event rejected, jadi

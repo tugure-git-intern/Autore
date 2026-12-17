@@ -31,6 +31,8 @@ export type Release = {
   status: StatusRelease;
   approved_by: string | null;
   alasan: string | null;
+  /** Catatan yang ditulis penyetuju; null untuk rilis lama yang disetujui tanpa catatan. */
+  catatan: string | null;
   dibuat_oleh: string;
   dibuat_pada: string;
   /** Metadata commit dari pipeline; null untuk event lama yang belum merekamnya. */
@@ -98,6 +100,8 @@ export type KonteksTransisi = {
   environment?: Environment;
   actor?: string;
   alasan?: string;
+  /** Catatan persetujuan; dipakai aksi `approve`. */
+  catatan?: string;
   /** Waktu event pemicu; dipakai mencatat umur antrean persetujuan. */
   waktu?: string;
 };
@@ -172,6 +176,9 @@ export function transisiRelease(
     status: aturan.ke,
     approved_by: aksi === "approve" ? konteks.actor!.trim() : release.approved_by,
     alasan: aksi === "reject" ? konteks.alasan!.trim() : release.alasan,
+    // Catatan ikut melekat pada rilis supaya jejak keputusan terbaca tanpa harus
+    // membuka ledger. Approval lama tanpa catatan tidak menghapus catatan lama.
+    catatan: aksi === "approve" && konteks.catatan?.trim() ? konteks.catatan.trim() : release.catatan,
     menunggu_sejak: aksi === "staging_sehat" ? (konteks.waktu ?? release.menunggu_sejak) : release.menunggu_sejak,
   };
 }
@@ -244,7 +251,7 @@ export function isRegisteredApplication(value: unknown): value is RegisteredAppl
 export function isRelease(value: unknown): value is Release {
   if (!hasKeys(value, [
     "id", "application_id", "commit_sha", "image_digest", "status",
-    "approved_by", "alasan", "dibuat_oleh", "dibuat_pada",
+    "approved_by", "alasan", "catatan", "dibuat_oleh", "dibuat_pada",
     "commit_subject", "branch", "repo_url", "versi", "menunggu_sejak",
   ])) return false;
   if (!isNonEmpty(value.id) || !isNonEmpty(value.application_id) ||
@@ -252,6 +259,7 @@ export function isRelease(value: unknown): value is Release {
     (value.image_digest !== null && !/^sha256:[0-9a-f]{64}$/.test(String(value.image_digest))) ||
     !STATUS_RELEASE.includes(value.status as StatusRelease) ||
     !isNullableString(value.approved_by) || !isNullableString(value.alasan) ||
+    !isNullableString(value.catatan) ||
     !isNonEmpty(value.dibuat_oleh) || !isNonEmpty(value.dibuat_pada) ||
     !isNullableString(value.commit_subject) || !isNullableString(value.branch) ||
     !isNullableString(value.repo_url) || !isNullableString(value.versi) ||

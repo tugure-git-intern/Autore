@@ -93,6 +93,20 @@ pub const AWALAN_RAHASIA: &[&str] = &[
 ];
 
 /// Nilai contoh/dokumentasi, bukan kredensial sebenarnya.
+/// Skema URI yang kredensialnya sering ikut tertulis di dalam DSN. Gate repo
+/// memakai daftar ini supaya bentuk `skema://user:sandi@host` tertangkap di
+/// pre-commit, bukan baru ketahuan SonarQube (`secrets:S6698`) setelah build penuh.
+pub const SKEMA_DSN: &[&str] = &[
+    "postgres",
+    "postgresql",
+    "mysql",
+    "mongodb",
+    "mongodb+srv",
+    "redis",
+    "amqp",
+    "mssql",
+];
+
 pub const PLACEHOLDER_RAHASIA: &[&str] = &[
     "changeme",
     "example",

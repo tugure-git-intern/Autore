@@ -45,6 +45,8 @@ struct AturanRahasia {
     nama_polos: Regex,
     /// Token berbentuk khas: `sk-…`, `ghp_…`, JWT (`eyJ…`), header kunci privat.
     awalan: Regex,
+    /// DSN dengan kredensial di dalam URI: `postgres://user:sandi@host`.
+    dsn: Regex,
 }
 
 impl AturanRahasia {
@@ -70,10 +72,19 @@ impl AturanRahasia {
         ))
         .map_err(|e| format!("Gagal menyusun pola awalan rahasia: {e}"))?;
 
+        let daftar_skema = crate::rahasia::SKEMA_DSN
+            .iter()
+            .map(|s| regex::escape(s))
+            .collect::<Vec<_>>()
+            .join("|");
+        let dsn = Regex::new(&format!(r"(?i)(?:{daftar_skema})://[^\s:/@]+:([^@\s/]+)@"))
+            .map_err(|e| format!("Gagal menyusun pola DSN: {e}"))?;
+
         Ok(Self {
             nama_berkutip,
             nama_polos,
             awalan,
+            dsn,
         })
     }
 
@@ -91,6 +102,14 @@ impl AturanRahasia {
         }
         if rahasia_bernilai(self.nama_berkutip.captures_iter(baris)) {
             return true;
+        }
+        for ketemu in self.dsn.captures_iter(baris) {
+            if let Some(sandi) = ketemu.get(1) {
+                let sandi = String::from_utf8_lossy(sandi.as_bytes());
+                if !crate::rahasia::nilai_bukan_rahasia(&sandi) {
+                    return true;
+                }
+            }
         }
         polos && rahasia_bernilai(self.nama_polos.captures_iter(baris))
     }
@@ -668,6 +687,106 @@ mod tests {
         assert!(
             rules(&report).is_empty(),
             "berkas contoh tidak boleh dianggap bocor: {:?}",
+            report.violations
+        );
+    }
+
+    /// DSN dengan sandi sungguhan harus tertangkap di pre-commit.
+    #[test]
+    fn dsn_dengan_sandi_ditangkap() {
+        let tmp = TempDir::new().unwrap();
+        fs::write(
+            tmp.path().join(".env"),
+            concat!(
+                "DATABASE_URL=postgres",
+                "://user:",
+                "SandiManusia",
+                "@db:5432/app\n"
+            ),
+        )
+        .unwrap();
+
+        let report = scan_directory(tmp.path()).unwrap();
+        assert!(
+            rules(&report).contains(&"hardcoded-secret".to_string()),
+            "DSN bersandi lolos gate: {:?}",
+            report.violations
+        );
+    }
+
+    /// Sandi contoh (`changeme`) bukan temuan.
+    #[test]
+    fn dsn_dengan_placeholder_dilewati() {
+        let tmp = TempDir::new().unwrap();
+        fs::write(
+            tmp.path().join(".env"),
+            concat!(
+                "DATABASE_URL=postgres",
+                "://user:",
+                "changeme",
+                "@db:5432/app\n"
+            ),
+        )
+        .unwrap();
+
+        let report = scan_directory(tmp.path()).unwrap();
+        assert!(
+            report.violations.is_empty(),
+            "placeholder DSN ikut ditandai: {:?}",
+            report.violations
+        );
+    }
+
+    /// Rujukan variabel (`${DB_URL}`) bukan DSN, jadi tidak dipindai.
+    #[test]
+    fn rujukan_variabel_bukan_dsn() {
+        let tmp = TempDir::new().unwrap();
+        fs::write(
+            tmp.path().join(".env"),
+            concat!("DATABASE_URL=", "${DB_", "URL}\n"),
+        )
+        .unwrap();
+
+        let report = scan_directory(tmp.path()).unwrap();
+        assert!(
+            report.violations.is_empty(),
+            "rujukan variabel ikut ditandai: {:?}",
+            report.violations
+        );
+    }
+
+    /// Elipsis dokumentasi bukan temuan.
+    #[test]
+    fn dsn_dengan_elipsis_dilewati() {
+        let tmp = TempDir::new().unwrap();
+        fs::write(
+            tmp.path().join("README.md"),
+            concat!("contoh: postgres", "://user:", "...", "@db:5432/app\n"),
+        )
+        .unwrap();
+
+        let report = scan_directory(tmp.path()).unwrap();
+        assert!(
+            report.violations.is_empty(),
+            "contoh dokumentasi ikut ditandai: {:?}",
+            report.violations
+        );
+    }
+
+    /// Skema di luar daftar (mis. http) tidak dipindai.
+    #[test]
+    fn skema_luar_daftar_dilewati() {
+        let tmp = TempDir::new().unwrap();
+        fs::write(
+            tmp.path().join("app.conf"),
+            concat!("proxy=http", "://user:", "SandiManusia", "@host:8080\n"),
+        )
+        .unwrap();
+
+        let report = scan_directory(tmp.path()).unwrap();
+        assert!(
+            report.violations.is_empty(),
+            "skema di luar daftar ikut ditandai: {:?}",
             report.violations
         );
     }

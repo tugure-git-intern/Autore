@@ -97,7 +97,7 @@ describe("fetchBuktiRilis", () => {
 
     await expect(fetchBuktiRilis("cek-cek", ID_RILIS)).resolves.toEqual({
       jenis: "gagal",
-      pesan: "HTTP 502",
+      pesan: "gagal menyusun",
     });
   });
 
@@ -119,7 +119,27 @@ describe("fetchBuktiRilis", () => {
 
     await expect(fetchBuktiRilis("cek-cek", ID_RILIS)).resolves.toEqual({
       jenis: "gagal",
-      pesan: "gagal jaringan",
+      pesan: null,
+    });
+  });
+});
+
+describe("sebab gagal dari server", () => {
+  it("badan non-JSON jatuh ke kode HTTP", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 502 })));
+
+    await expect(fetchBuktiRilis("cek-cek", ID_RILIS)).resolves.toEqual({
+      jenis: "gagal",
+      pesan: "HTTP 502",
+    });
+  });
+
+  it("kuota habis terbaca sebabnya, bukan cuma kodenya", async () => {
+    balas({ error: "Terlalu banyak permintaan (maksimal 120 aksi per menit). Silakan tunggu sebentar." }, 429);
+
+    await expect(fetchBuktiRilis("cek-cek", ID_RILIS)).resolves.toEqual({
+      jenis: "gagal",
+      pesan: "Terlalu banyak permintaan (maksimal 120 aksi per menit). Silakan tunggu sebentar.",
     });
   });
 });

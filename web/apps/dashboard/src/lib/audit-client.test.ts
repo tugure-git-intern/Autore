@@ -55,3 +55,15 @@ describe("fetchAuditLog", () => {
     expect(hasil).toEqual({ data: [], total: 0 });
   });
 });
+
+describe("sebab gagal dari server", () => {
+  it("memakai kalimat dari tubuh balasan bila ada", async () => {
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 429,
+      json: async () => ({ error: "Terlalu banyak permintaan (maksimal 120 aksi per menit). Silakan tunggu sebentar." }),
+    } as Response);
+
+    await expect(fetchAuditLog()).rejects.toThrow("Terlalu banyak permintaan (maksimal 120 aksi per menit). Silakan tunggu sebentar.");
+  });
+});

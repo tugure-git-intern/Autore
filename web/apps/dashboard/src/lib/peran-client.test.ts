@@ -49,7 +49,7 @@ describe("fetchDokumenPeran", () => {
   it("melaporkan galat server apa adanya", async () => {
     balas({ error: "gagal menyusun" }, 502);
 
-    await expect(fetchDokumenPeran()).resolves.toEqual({ jenis: "gagal", pesan: "HTTP 502" });
+    await expect(fetchDokumenPeran()).resolves.toEqual({ jenis: "gagal", pesan: "gagal menyusun" });
   });
 
   it("menandai payload yang tidak sesuai kontrak sebagai gagal, bukan merender sampah", async () => {
@@ -70,6 +70,23 @@ describe("fetchDokumenPeran", () => {
       }),
     );
 
-    await expect(fetchDokumenPeran()).resolves.toEqual({ jenis: "gagal", pesan: "gagal jaringan" });
+    await expect(fetchDokumenPeran()).resolves.toEqual({ jenis: "gagal", pesan: null });
+  });
+});
+
+describe("sebab gagal dari server", () => {
+  it("badan non-JSON jatuh ke kode HTTP", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 502 })));
+
+    await expect(fetchDokumenPeran()).resolves.toEqual({ jenis: "gagal", pesan: "HTTP 502" });
+  });
+
+  it("kuota habis terbaca sebabnya, bukan cuma kodenya", async () => {
+    balas({ error: "Terlalu banyak permintaan (maksimal 120 aksi per menit). Silakan tunggu sebentar." }, 429);
+
+    await expect(fetchDokumenPeran()).resolves.toEqual({
+      jenis: "gagal",
+      pesan: "Terlalu banyak permintaan (maksimal 120 aksi per menit). Silakan tunggu sebentar.",
+    });
   });
 });

@@ -4,22 +4,13 @@ import {
   type EnvironmentsSaveBody,
 } from "@autore/contracts";
 import { GalatPengaturan } from "./settings-client";
+import { pesanGalat } from "./pesan-galat";
 
 /**
  * Klien halaman Pengaturan → Lingkungan. Server boleh membalas 403 (role berubah
  * sejak halaman dibuka), 409 (berkas berubah di tempat lain), atau 400 (port
  * kembar / app tak dikenal); semuanya harus sampai ke admin sebagai kalimat.
  */
-
-async function pesanDari(res: Response, cadangan: string): Promise<string> {
-  try {
-    const body = (await res.json()) as { error?: unknown };
-    if (typeof body.error === "string" && body.error.trim()) return body.error;
-  } catch {
-    // Balasan tanpa JSON: pakai kalimat cadangan.
-  }
-  return cadangan;
-}
 
 export async function fetchLingkungan(signal?: AbortSignal): Promise<EnvironmentsPayload> {
   const res = await fetch("/api/settings/environments", {
@@ -32,7 +23,7 @@ export async function fetchLingkungan(signal?: AbortSignal): Promise<Environment
   if (res.status === 403) throw new GalatPengaturan("Halaman ini hanya untuk admin.", 403);
   if (!res.ok) {
     throw new GalatPengaturan(
-      await pesanDari(res, `Gagal memuat lingkungan: HTTP ${res.status}`),
+      await pesanGalat(res, `Gagal memuat lingkungan: HTTP ${res.status}`),
       res.status,
     );
   }
@@ -60,7 +51,7 @@ export async function simpanLingkungan(
 
   if (!res.ok) {
     throw new GalatPengaturan(
-      await pesanDari(res, `Gagal menyimpan: HTTP ${res.status}`),
+      await pesanGalat(res, `Gagal menyimpan: HTTP ${res.status}`),
       res.status,
     );
   }

@@ -1,4 +1,5 @@
 import { validateBuktiRilis, type BuktiRilis } from "@autore/contracts";
+import { pesanGalat } from "./pesan-galat";
 
 /**
  * Hasil pembacaan bukti rilis. Tiga keadaan dibedakan supaya halaman bisa
@@ -7,7 +8,7 @@ import { validateBuktiRilis, type BuktiRilis } from "@autore/contracts";
 export type HasilBukti =
   | { jenis: "ada"; bukti: BuktiRilis }
   | { jenis: "tidak-ada" }
-  | { jenis: "gagal"; pesan: string };
+  | { jenis: "gagal"; pesan: string | null };
 
 /** Alamat data mentah (JSON) untuk satu rilis. Dipakai pembaca halaman. */
 export function alamatBukti(app: string, idRilis: string): string {
@@ -33,13 +34,20 @@ export async function fetchBuktiRilis(
   idRilis: string,
   signal?: AbortSignal,
 ): Promise<HasilBukti> {
+  let res: Response;
   try {
-    const res = await fetch(alamatBukti(app, idRilis), { cache: "no-store", signal });
-    if (res.status === 404) return { jenis: "tidak-ada" };
-    if (!res.ok) return { jenis: "gagal", pesan: `HTTP ${res.status}` };
+    res = await fetch(alamatBukti(app, idRilis), { cache: "no-store", signal });
+  } catch {
+    // Tidak sampai ke server: tidak ada sebab untuk ditampilkan.
+    return { jenis: "gagal", pesan: null };
+  }
+  if (res.status === 404) return { jenis: "tidak-ada" };
+  if (!res.ok) return { jenis: "gagal", pesan: await pesanGalat(res) };
+  try {
     const amplop = (await res.json()) as { data?: unknown };
     return { jenis: "ada", bukti: validateBuktiRilis(amplop.data) };
   } catch (galat) {
+    // Balasan tidak sesuai kontrak: itu sebab sungguhan, jangan disamarkan.
     return { jenis: "gagal", pesan: galat instanceof Error ? galat.message : String(galat) };
   }
 }

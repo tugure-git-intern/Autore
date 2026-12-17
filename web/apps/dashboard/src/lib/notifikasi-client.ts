@@ -4,6 +4,7 @@ import {
   type NotifikasiItem,
   type NotifikasiPayload,
 } from "@autore/contracts";
+import { pesanGalat } from "./pesan-galat";
 
 /**
  * Klien feed notifikasi: satu endpoint, satu validator kontrak.
@@ -46,7 +47,7 @@ export async function fetchNotifikasi(signal?: AbortSignal): Promise<NotifikasiP
     headers: { Accept: "application/json" },
     signal,
   });
-  if (!res.ok) throw new Error(`Gagal memuat notifikasi: HTTP ${res.status}`);
+  if (!res.ok) throw new Error(await pesanGalat(res, `Gagal memuat notifikasi: HTTP ${res.status}`));
   // API membungkus payload seperti endpoint lain: { data, stale }. Validator
   // menerima bentuk isinya saja, jadi amplopnya dibuka di sini.
   const amplop = (await res.json()) as { data?: unknown };

@@ -1,4 +1,5 @@
 import { validateConsolePayload, type ConsolePayload } from "@autore/contracts";
+import { pesanGalat } from "./pesan-galat";
 
 /**
  * Daftar unit tetap yang boleh dibaca halaman. Cermin `UNIT_SAH` di
@@ -50,21 +51,12 @@ export async function fetchConsole(
   });
 
   if (!res.ok) {
-    throw new GalatKonsol(await pesanGalat(res), res.status);
+    throw new GalatKonsol(await pesanGalat(res, `Gagal memuat konsol: HTTP ${res.status}`), res.status);
   }
   return validateConsolePayload(await res.json());
 }
 
 /** Server menjawab `{error}`; kalau tidak terbaca, statusnya jangan ditelan diam-diam. */
-async function pesanGalat(res: Response): Promise<string> {
-  try {
-    const json = (await res.json()) as { error?: unknown };
-    if (typeof json?.error === "string" && json.error.trim()) return json.error;
-  } catch {
-    // Body bukan JSON: pakai pesan cadangan di bawah.
-  }
-  return `Gagal memuat konsol: HTTP ${res.status}`;
-}
 
 /** Sama seperti `sumber.startsWith("build:")` di halaman; satu tempat saja. */
 export const menambah = (sumber: string): boolean => sumber.startsWith("build:");

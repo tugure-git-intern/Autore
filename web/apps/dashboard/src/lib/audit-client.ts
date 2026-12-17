@@ -1,3 +1,5 @@
+import { pesanGalat } from "./pesan-galat";
+
 /**
  * Batas baris yang benar-benar dikirim `/api/audit/log`; harus sama dengan
  * `audit(100)` di `apps/api/src/index.ts`. Dipakai juga oleh catatan di bawah
@@ -35,7 +37,7 @@ export async function fetchAuditLog(signal?: AbortSignal): Promise<AuditResponse
   });
 
   if (!res.ok) {
-    throw new Error(`Gagal memuat audit log: HTTP ${res.status}`);
+    throw new Error(await pesanGalat(res, `Gagal memuat audit log: HTTP ${res.status}`));
   }
 
   const json = (await res.json()) as { data?: unknown; total?: unknown };

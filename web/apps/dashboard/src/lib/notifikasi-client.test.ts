@@ -150,3 +150,15 @@ describe("catatSudahDibaca", () => {
     window.removeEventListener(EVENT_DIBACA, dengar);
   });
 });
+
+describe("sebab gagal dari server", () => {
+  it("429 dibawa sebagai kalimat server, bukan cuma kode", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => balas({ error: "Terlalu banyak permintaan (maksimal 120 aksi per menit). Silakan tunggu sebentar." }, 429)),
+    );
+
+    await expect(fetchNotifikasi()).rejects.toThrow("Terlalu banyak permintaan (maksimal 120 aksi per menit). Silakan tunggu sebentar.");
+    vi.unstubAllGlobals();
+  });
+});

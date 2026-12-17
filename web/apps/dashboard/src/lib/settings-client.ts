@@ -1,4 +1,5 @@
 import { isUsersPayload, type UsersPayload, type UsersSaveBody } from "@autore/contracts";
+import { pesanGalat } from "./pesan-galat";
 
 /**
  * Klien halaman Pengaturan → Pengguna & Role. Server boleh membalas 403 (role
@@ -16,16 +17,6 @@ export class GalatPengaturan extends Error {
   }
 }
 
-async function pesanDari(res: Response, cadangan: string): Promise<string> {
-  try {
-    const body = (await res.json()) as { error?: unknown };
-    if (typeof body.error === "string" && body.error.trim()) return body.error;
-  } catch {
-    // Balasan tanpa JSON (mis. halaman 403 Next.js): pakai kalimat cadangan.
-  }
-  return cadangan;
-}
-
 export async function fetchUsers(signal?: AbortSignal): Promise<UsersPayload> {
   const res = await fetch("/api/settings/users", {
     method: "GET",
@@ -38,7 +29,7 @@ export async function fetchUsers(signal?: AbortSignal): Promise<UsersPayload> {
     throw new GalatPengaturan("Halaman ini hanya untuk admin.", 403);
   }
   if (!res.ok) {
-    throw new GalatPengaturan(await pesanDari(res, `Gagal memuat pengguna: HTTP ${res.status}`), res.status);
+    throw new GalatPengaturan(await pesanGalat(res, `Gagal memuat pengguna: HTTP ${res.status}`), res.status);
   }
 
   const json: unknown = await res.json();

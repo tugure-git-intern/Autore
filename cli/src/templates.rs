@@ -823,18 +823,16 @@ mod tests {
             app_port: 8000,
             deploy_port: 8081,
         };
-        let dibuat = generate_project_files_dengan_health(
-            &cfg,
-            tmp.path(),
-            false,
-            8084,
-            PATH_HEALTH_BAWAAN,
-        )
-        .unwrap();
+        let dibuat =
+            generate_project_files_dengan_health(&cfg, tmp.path(), false, 8084, PATH_HEALTH_BAWAAN)
+                .unwrap();
 
         let versi = tmp.path().join(BERKAS_VERSI);
         assert!(versi.is_file(), "scaffold tidak membuat {BERKAS_VERSI}");
-        assert!(dibuat.contains(&versi), "berkas versi tidak dilaporkan sebagai dibuat");
+        assert!(
+            dibuat.contains(&versi),
+            "berkas versi tidak dilaporkan sebagai dibuat"
+        );
         assert_eq!(
             std::fs::read_to_string(&versi).unwrap().trim(),
             VERSI_AWAL,
@@ -1311,7 +1309,11 @@ mod tests {
                 deploy_port: 8081,
             };
             let created = generate_project_files(&cfg, tmp.path()).unwrap();
-            assert_eq!(created.len(), 4, "Dockerfile, Jenkinsfile, .dockerignore, VERSION");
+            assert_eq!(
+                created.len(),
+                4,
+                "Dockerfile, Jenkinsfile, .dockerignore, VERSION"
+            );
             let contoh = tulis_kode_contoh(tmp.path(), stack).unwrap();
             assert!(
                 !contoh.is_empty(),

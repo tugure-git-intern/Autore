@@ -114,9 +114,14 @@ fn terbitkan() -> Result<(), String> {
 
 fn baca_keadaan() -> Result<Keadaan, String> {
     let p = Proses;
-    let kini = std::env::current_dir().map_err(|e| format!("Gagal membaca direktori kerja: {e}"))?;
-    let akar = cari_akar_repo(&kini)
-        .ok_or_else(|| format!("Bukan repo Autore: {} tidak punya {CARGO_TOML}", kini.display()))?;
+    let kini =
+        std::env::current_dir().map_err(|e| format!("Gagal membaca direktori kerja: {e}"))?;
+    let akar = cari_akar_repo(&kini).ok_or_else(|| {
+        format!(
+            "Bukan repo Autore: {} tidak punya {CARGO_TOML}",
+            kini.display()
+        )
+    })?;
     let isi = fs::read_to_string(akar.join(CARGO_TOML))
         .map_err(|e| format!("Gagal membaca {CARGO_TOML}: {e}"))?;
     let versi_repo =
@@ -128,8 +133,8 @@ fn baca_keadaan() -> Result<Keadaan, String> {
     let rilis_repo_utuh = tag_repo_ada && rilis_lengkap(&p, &akar, &tag_repo);
     let biner_terpasang = versi_terpasang(&p, &akar);
     let head_awal = git(&akar, &["rev-parse", "HEAD"])?;
-    let head_pada_tag_repo = commit_dari_tag(&akar, &tag_repo)
-        .is_some_and(|c| c == head_awal.trim());
+    let head_pada_tag_repo =
+        commit_dari_tag(&akar, &tag_repo).is_some_and(|c| c == head_awal.trim());
     let versi_rilis = versi_untuk(
         &versi_repo,
         tag_repo_ada,
@@ -191,7 +196,11 @@ fn cetak_temuan(k: &Keadaan) {
         println!(
             "  • Pohon di commit tag v{}: {}",
             k.versi_rilis,
-            if k.head_pada_tag { "ya" } else { "tidak (sudah maju)" }
+            if k.head_pada_tag {
+                "ya"
+            } else {
+                "tidak (sudah maju)"
+            }
         );
     }
     println!("  • Versi yang akan diterbitkan: v{}", k.versi_rilis);
@@ -233,7 +242,15 @@ fn tulis_versi(p: &dyn Penjalankan, akar: &Path, versi: &str) -> Result<(), Stri
     jalankan_atau_gagal(
         p,
         akar,
-        &["cargo", "update", "--manifest-path", CARGO_TOML, "-p", "autore", "--offline"],
+        &[
+            "cargo",
+            "update",
+            "--manifest-path",
+            CARGO_TOML,
+            "-p",
+            "autore",
+            "--offline",
+        ],
         &[],
         "menyegarkan Cargo.lock",
     )?;
@@ -250,7 +267,13 @@ fn tulis_versi(p: &dyn Penjalankan, akar: &Path, versi: &str) -> Result<(), Stri
 
 fn commit_dan_push(p: &dyn Penjalankan, akar: &Path, versi: &str) -> Result<(), String> {
     println!("==> Commit + push versi v{versi}...");
-    jalankan_atau_gagal(p, akar, &["git", "add", CARGO_TOML, CARGO_LOCK], &[], "git add")?;
+    jalankan_atau_gagal(
+        p,
+        akar,
+        &["git", "add", CARGO_TOML, CARGO_LOCK],
+        &[],
+        "git add",
+    )?;
     let pesan = format!("chore(rilis) v{versi}");
     jalankan_atau_gagal(
         p,
@@ -259,7 +282,13 @@ fn commit_dan_push(p: &dyn Penjalankan, akar: &Path, versi: &str) -> Result<(), 
         &[],
         "git commit versi rilis",
     )?;
-    if let Err(galat) = jalankan_atau_gagal(p, akar, &["git", "push", "origin", "main"], &[], "git push main") {
+    if let Err(galat) = jalankan_atau_gagal(
+        p,
+        akar,
+        &["git", "push", "origin", "main"],
+        &[],
+        "git push main",
+    ) {
         return Err(format!(
             "{galat}\nCommit versi v{versi} sudah dibuat lokal. Jalankan `git push origin main` \
              lalu `autore rilis` lagi untuk melanjutkan."
@@ -283,10 +312,14 @@ fn build(p: &dyn Penjalankan, akar: &Path, versi: &str) -> Result<PathBuf, Strin
         &[("DIST_DIR", dist.to_string_lossy().as_ref())],
         "build rilis dua platform",
     )?;
-    let kurang: Vec<&str> = ["autore-linux-x86_64-musl", "autore-windows-x86_64.exe", "SHA256SUMS"]
-        .into_iter()
-        .filter(|nama| !dist.join(nama).is_file())
-        .collect();
+    let kurang: Vec<&str> = [
+        "autore-linux-x86_64-musl",
+        "autore-windows-x86_64.exe",
+        "SHA256SUMS",
+    ]
+    .into_iter()
+    .filter(|nama| !dist.join(nama).is_file())
+    .collect();
     if !kurang.is_empty() {
         return Err(format!(
             "Build selesai tapi aset belum lengkap di {}: {}",
@@ -302,7 +335,11 @@ fn unggah(p: &dyn Penjalankan, akar: &Path, dist: &Path) -> Result<(), String> {
     jalankan_atau_gagal(
         p,
         akar,
-        &["bash", "scripts/publish-release.sh", dist.to_string_lossy().as_ref()],
+        &[
+            "bash",
+            "scripts/publish-release.sh",
+            dist.to_string_lossy().as_ref(),
+        ],
         &[],
         "unggah aset rilis",
     )?;
@@ -358,7 +395,9 @@ fn catatan_rilis(p: &dyn Penjalankan, akar: &Path, versi: &str) -> Result<(), St
                 .or_else(|_| std::env::var("GH_TOKEN"))
                 .unwrap_or_default()
         }),
-        fs::read_to_string(dirs_home().join(".git-credentials")).ok().as_deref(),
+        fs::read_to_string(dirs_home().join(".git-credentials"))
+            .ok()
+            .as_deref(),
     )
     .ok_or("Token GitHub tidak ditemukan untuk menulis catatan rilis")?;
     let repo = std::env::var("AUTORE_GITHUB_REPO").unwrap_or_else(|_| DEFAULT_REPO.to_string());
@@ -437,7 +476,15 @@ fn pasang(p: &dyn Penjalankan, akar: &Path, versi: &str) -> Result<(), String> {
     jalankan_atau_gagal(
         p,
         akar,
-        &["sudo", "-n", "install", "-m", "0755", AUTORE_PRODUKSI, AUTORE_CI],
+        &[
+            "sudo",
+            "-n",
+            "install",
+            "-m",
+            "0755",
+            AUTORE_PRODUKSI,
+            AUTORE_CI,
+        ],
         &[],
         "menyalin biner ke jalur CI",
     )?;
@@ -460,15 +507,28 @@ fn dashboard(p: &dyn Penjalankan, akar: &Path, head_awal: &str, versi: &str) -> 
         return Ok(());
     }
     println!("==> Dashboard: web/ berubah — build ulang...");
-    jalankan_atau_gagal(p, akar, &["bash", "scripts/deploy-web.sh"], &[], "build ulang dashboard")?;
+    jalankan_atau_gagal(
+        p,
+        akar,
+        &["bash", "scripts/deploy-web.sh"],
+        &[],
+        "build ulang dashboard",
+    )?;
     println!("✔ Dashboard dibangun ulang (v{versi}).");
     Ok(())
 }
 
 fn ringkasan(k: &Keadaan, dist: Option<&Path>) {
-    println!("==> Selesai: rilis v{} terbit dan terpasang.", k.versi_rilis);
+    println!(
+        "==> Selesai: rilis v{} terbit dan terpasang.",
+        k.versi_rilis
+    );
     if let Some(dist) = dist {
-        for nama in ["autore-linux-x86_64-musl", "autore-windows-x86_64.exe", "SHA256SUMS"] {
+        for nama in [
+            "autore-linux-x86_64-musl",
+            "autore-windows-x86_64.exe",
+            "SHA256SUMS",
+        ] {
             let ukuran = fs::metadata(dist.join(nama)).map(|m| m.len()).unwrap_or(0);
             println!("  • {nama} ({ukuran} B)");
         }
@@ -518,7 +578,14 @@ impl Penjalankan for Proses {
 /// lalu kualitas kode, lalu dokumentasi.
 pub fn gerbang_rilis() -> Vec<Vec<String>> {
     let daftar = vec![
-        vec!["cargo", "test", "--manifest-path", CARGO_TOML, "--bin", "autore"],
+        vec![
+            "cargo",
+            "test",
+            "--manifest-path",
+            CARGO_TOML,
+            "--bin",
+            "autore",
+        ],
         vec![
             "cargo",
             "clippy",
@@ -731,8 +798,8 @@ pub fn versi_untuk(
     if !tag_ada {
         return Ok(versi_repo.trim().to_string());
     }
-    let masih_bisa_dilanjutkan = head_pada_tag
-        && (!rilis_utuh || biner_terpasang != Some(versi_repo.trim()));
+    let masih_bisa_dilanjutkan =
+        head_pada_tag && (!rilis_utuh || biner_terpasang != Some(versi_repo.trim()));
     if masih_bisa_dilanjutkan {
         return Ok(versi_repo.trim().to_string());
     }
@@ -742,7 +809,11 @@ pub fn versi_untuk(
 /// Ringkasan `git log --oneline` untuk badan rilis. Dibatasi 20 baris supaya catatan tetap
 /// terbaca di halaman rilis.
 pub fn ringkas_catatan(log: &str) -> String {
-    let baris: Vec<&str> = log.lines().filter(|b| !b.trim().is_empty()).take(20).collect();
+    let baris: Vec<&str> = log
+        .lines()
+        .filter(|b| !b.trim().is_empty())
+        .take(20)
+        .collect();
     baris
         .iter()
         .map(|b| format!("- {}", b.trim()))
@@ -753,7 +824,9 @@ pub fn ringkas_catatan(log: &str) -> String {
 /// Perubahan di dalam rilis ini menyentuh `web/`? Hanya itu yang memaksa build ulang
 /// dashboard.
 pub fn menyentuh_web(daftar_berkas: &str) -> bool {
-    daftar_berkas.lines().any(|b| b.trim_start().starts_with("web/"))
+    daftar_berkas
+        .lines()
+        .any(|b| b.trim_start().starts_with("web/"))
 }
 
 /// Token GitHub: dari env dulu, lalu `~/.git-credentials` (`https://user:token@host`).
@@ -888,7 +961,9 @@ fn tag_terpakai(akar: &Path) -> Result<Vec<String>, String> {
 /// Rilis lengkap = cek-rilis lolos dengan `AUTORE_CEK_WAJIB=1` (tanpa itu rilis yang belum
 /// terbit dianggap "dilewati" dan lolos diam-diam).
 fn rilis_lengkap(p: &dyn Penjalankan, akar: &Path, tag: &str) -> bool {
-    let argv = ["bash", "scripts/cek-rilis.sh", tag].map(str::to_string).to_vec();
+    let argv = ["bash", "scripts/cek-rilis.sh", tag]
+        .map(str::to_string)
+        .to_vec();
     matches!(
         p.jalankan(&argv, akar, &[("AUTORE_CEK_WAJIB", "1")]),
         Ok((0, _))
@@ -923,8 +998,11 @@ fn docker_ada() -> bool {
 }
 
 fn env_terisi(nama: &[&str]) -> bool {
-    nama.iter()
-        .any(|n| std::env::var(n).map(|v| !v.trim().is_empty()).unwrap_or(false))
+    nama.iter().any(|n| {
+        std::env::var(n)
+            .map(|v| !v.trim().is_empty())
+            .unwrap_or(false)
+    })
 }
 
 fn kredensial_git_ada(akar: &Path) -> bool {
@@ -937,7 +1015,9 @@ fn kredensial_git_ada(akar: &Path) -> bool {
 }
 
 fn dirs_home() -> PathBuf {
-    std::env::var("HOME").map(PathBuf::from).unwrap_or_else(|_| PathBuf::from("."))
+    std::env::var("HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| PathBuf::from("."))
 }
 
 fn stempel_waktu() -> String {
@@ -981,7 +1061,6 @@ call(
 print(f"catatan rilis {tag} diperbarui")
 "#;
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -995,7 +1074,10 @@ mod tests {
 
     impl Palsu {
         fn baru(gagal_di: usize) -> Self {
-            Self { catatan: RefCell::new(Vec::new()), gagal_di }
+            Self {
+                catatan: RefCell::new(Vec::new()),
+                gagal_di,
+            }
         }
 
         fn perintah(&self) -> Vec<String> {
@@ -1037,8 +1119,15 @@ mod tests {
     fn ganti_versi_tidak_menyentuh_dependensi() {
         let baru = ganti_versi_cargo(CARGO, "0.6.53").unwrap();
         assert!(baru.contains("version = \"0.6.53\""), "{baru}");
-        assert!(baru.contains("clap = { version = \"4.5\""), "versi dependensi berubah: {baru}");
-        assert_eq!(baru.matches("0.6.53").count(), 1, "hanya satu baris berubah: {baru}");
+        assert!(
+            baru.contains("clap = { version = \"4.5\""),
+            "versi dependensi berubah: {baru}"
+        );
+        assert_eq!(
+            baru.matches("0.6.53").count(),
+            1,
+            "hanya satu baris berubah: {baru}"
+        );
         assert!(baru.ends_with('\n'), "newline akhir dipertahankan");
     }
 
@@ -1092,7 +1181,11 @@ mod tests {
             "0.6.53",
             "belum terpasang -> lanjutkan pasang"
         );
-        assert_eq!(pilih(true, false, true, None), "0.6.53", "unggah belum beres -> lanjutkan");
+        assert_eq!(
+            pilih(true, false, true, None),
+            "0.6.53",
+            "unggah belum beres -> lanjutkan"
+        );
         assert_eq!(
             pilih(true, true, false, Some("0.6.52")),
             "0.6.54",
@@ -1114,8 +1207,14 @@ mod tests {
 
     #[test]
     fn versi_dibaca_dari_keluaran_version() {
-        assert_eq!(versi_dari_keluaran("autore 0.6.53\n").as_deref(), Some("0.6.53"));
-        assert_eq!(versi_dari_keluaran("autore v1.2.3").as_deref(), Some("1.2.3"));
+        assert_eq!(
+            versi_dari_keluaran("autore 0.6.53\n").as_deref(),
+            Some("0.6.53")
+        );
+        assert_eq!(
+            versi_dari_keluaran("autore v1.2.3").as_deref(),
+            Some("1.2.3")
+        );
         assert_eq!(versi_dari_keluaran(""), None);
         assert_eq!(versi_dari_keluaran("kesalahan"), None);
     }
@@ -1135,7 +1234,9 @@ mod tests {
 
     #[test]
     fn perubahan_web_yang_memaksa_build_dashboard() {
-        assert!(menyentuh_web("cli/Cargo.toml\nweb/apps/dashboard/app/page.tsx\n"));
+        assert!(menyentuh_web(
+            "cli/Cargo.toml\nweb/apps/dashboard/app/page.tsx\n"
+        ));
         assert!(!menyentuh_web("cli/Cargo.toml\nscripts/deploy-web.sh\n"));
         assert!(!menyentuh_web(""));
     }
@@ -1143,9 +1244,18 @@ mod tests {
     #[test]
     fn token_diambil_dari_env_lalu_credentials() {
         let kred = "https://tugure-git-intern:ghp_rahasia@github.com\n";
-        assert_eq!(token_github(Some("ghp_env".into()), Some(kred)).as_deref(), Some("ghp_env"));
-        assert_eq!(token_github(None, Some(kred)).as_deref(), Some("ghp_rahasia"));
-        assert_eq!(token_github(Some("  ".into()), Some(kred)).as_deref(), Some("ghp_rahasia"));
+        assert_eq!(
+            token_github(Some("ghp_env".into()), Some(kred)).as_deref(),
+            Some("ghp_env")
+        );
+        assert_eq!(
+            token_github(None, Some(kred)).as_deref(),
+            Some("ghp_rahasia")
+        );
+        assert_eq!(
+            token_github(Some("  ".into()), Some(kred)).as_deref(),
+            Some("ghp_rahasia")
+        );
         assert_eq!(token_github(None, Some("baris ngawur\n")), None);
         assert_eq!(token_github(None, None), None);
     }
@@ -1168,16 +1278,25 @@ mod tests {
     #[test]
     fn pohon_kotor_ditolak_dengan_isi_status() {
         let galat = periksa_pohon_bersih("?? cli/src/sampah.rs\n").unwrap_err();
-        assert!(galat.contains("sampah.rs"), "pesan harus menyebut berkasnya: {galat}");
+        assert!(
+            galat.contains("sampah.rs"),
+            "pesan harus menyebut berkasnya: {galat}"
+        );
         assert!(periksa_pohon_bersih("").is_ok());
     }
 
     #[test]
     fn rilis_hanya_dari_main() {
         assert!(periksa_cabang("main", "abc", Some("abc")).is_ok());
-        assert!(periksa_cabang("", "abc", Some("abc")).is_ok(), "detached HEAD di main boleh");
+        assert!(
+            periksa_cabang("", "abc", Some("abc")).is_ok(),
+            "detached HEAD di main boleh"
+        );
         let galat = periksa_cabang("fitur-x", "abc", Some("def")).unwrap_err();
-        assert!(galat.contains("fitur-x"), "pesan harus menyebut cabangnya: {galat}");
+        assert!(
+            galat.contains("fitur-x"),
+            "pesan harus menyebut cabangnya: {galat}"
+        );
     }
 
     #[test]
@@ -1189,11 +1308,15 @@ mod tests {
 
     #[test]
     fn toolchain_kurang_ditolak_kecuali_ada_docker() {
-        let lengkap = "x86_64-unknown-linux-gnu\nx86_64-unknown-linux-musl\nx86_64-pc-windows-gnu\n";
+        let lengkap =
+            "x86_64-unknown-linux-gnu\nx86_64-unknown-linux-musl\nx86_64-pc-windows-gnu\n";
         assert!(periksa_toolchain(lengkap, false).is_ok());
         let kurang = "x86_64-unknown-linux-gnu\n";
         assert!(periksa_toolchain(kurang, false).is_err());
-        assert!(periksa_toolchain(kurang, true).is_ok(), "Docker menggantikan target rustup");
+        assert!(
+            periksa_toolchain(kurang, true).is_ok(),
+            "Docker menggantikan target rustup"
+        );
     }
 
     #[test]
@@ -1208,9 +1331,15 @@ mod tests {
         let p = Palsu::baru(usize::MAX);
         let dilalui = gerbang_tes(&p, Path::new("/tmp")).unwrap();
         assert_eq!(dilalui.len(), 3);
-        assert!(dilalui[0].contains("test"), "unit tes harus lebih dulu: {dilalui:?}");
+        assert!(
+            dilalui[0].contains("test"),
+            "unit tes harus lebih dulu: {dilalui:?}"
+        );
         assert!(dilalui[1].contains("clippy"), "clippy kedua: {dilalui:?}");
-        assert!(dilalui[2].contains("check-content"), "dokumentasi terakhir: {dilalui:?}");
+        assert!(
+            dilalui[2].contains("check-content"),
+            "dokumentasi terakhir: {dilalui:?}"
+        );
         assert_eq!(p.perintah().len(), 3, "tidak boleh ada perintah tambahan");
     }
 
@@ -1220,8 +1349,14 @@ mod tests {
     fn gerbang_berhenti_di_kegagalan_pertama() {
         let p = Palsu::baru(0);
         let galat = gerbang_tes(&p, Path::new("/tmp")).unwrap_err();
-        assert!(galat.contains("cargo test"), "pesan harus memuat perintah gagal: {galat}");
-        assert!(galat.contains("Jalankan ulang"), "pesan harus bisa diulang manusia: {galat}");
+        assert!(
+            galat.contains("cargo test"),
+            "pesan harus memuat perintah gagal: {galat}"
+        );
+        assert!(
+            galat.contains("Jalankan ulang"),
+            "pesan harus bisa diulang manusia: {galat}"
+        );
         assert_eq!(p.perintah().len(), 1, "langkah sesudahnya tidak dijalankan");
     }
 
@@ -1269,7 +1404,10 @@ mod tests {
         tulis_versi(&SegarkanLock, tmp.path(), "0.6.53").unwrap();
         let toml = fs::read_to_string(tmp.path().join(CARGO_TOML)).unwrap();
         assert_eq!(versi_dari_cargo(&toml).as_deref(), Some("0.6.53"));
-        assert!(toml.contains("version = \"4.5\""), "dependensi tidak tersentuh: {toml}");
+        assert!(
+            toml.contains("version = \"4.5\""),
+            "dependensi tidak tersentuh: {toml}"
+        );
         let lock = fs::read_to_string(tmp.path().join(CARGO_LOCK)).unwrap();
         assert!(lock_memuat_versi(&lock, "0.6.53"));
     }
@@ -1297,7 +1435,10 @@ mod tests {
         commit_dan_push(&p, tmp.path(), "0.6.53").unwrap();
         let perintah = p.perintah();
         assert_eq!(perintah[0], "git add cli/Cargo.toml cli/Cargo.lock");
-        assert!(perintah[1].contains("git commit -m chore(rilis) v0.6.53"), "{perintah:?}");
+        assert!(
+            perintah[1].contains("git commit -m chore(rilis) v0.6.53"),
+            "{perintah:?}"
+        );
         assert_eq!(perintah[2], "git push origin main");
         assert_eq!(perintah.len(), 3);
     }
@@ -1309,7 +1450,10 @@ mod tests {
         let tmp = tempfile::TempDir::new().unwrap();
         let galat = commit_dan_push(&Palsu::baru(2), tmp.path(), "0.6.53").unwrap_err();
         assert!(galat.contains("git push origin main"), "{galat}");
-        assert!(galat.contains("autore rilis"), "pesan harus menyebut cara melanjutkan: {galat}");
+        assert!(
+            galat.contains("autore rilis"),
+            "pesan harus menyebut cara melanjutkan: {galat}"
+        );
     }
 
     /// Verifikasi wajib memaksa cek-rilis: tanpa AUTORE_CEK_WAJIB=1, rilis yang belum
@@ -1326,7 +1470,8 @@ mod tests {
             ) -> Result<(i32, String), String> {
                 assert!(argv.join(" ").contains("cek-rilis.sh v0.6.53"), "{argv:?}");
                 assert!(
-                    env.iter().any(|(k, v)| *k == "AUTORE_CEK_WAJIB" && *v == "1"),
+                    env.iter()
+                        .any(|(k, v)| *k == "AUTORE_CEK_WAJIB" && *v == "1"),
                     "cek-rilis harus dipaksa wajib: {env:?}"
                 );
                 Ok((1, "berhenti di cek-rilis".to_string()))
@@ -1344,7 +1489,10 @@ mod tests {
         // Versi yang tidak mungkin ada: tes ini tidak boleh bergantung isi ~/autore-aset.
         let galat = build(&Palsu::baru(usize::MAX), Path::new("/tmp"), "99.99.99").unwrap_err();
         assert!(galat.contains("aset belum lengkap"), "{galat}");
-        assert!(galat.contains("SHA256SUMS"), "pesan harus menyebut aset yang kurang: {galat}");
+        assert!(
+            galat.contains("SHA256SUMS"),
+            "pesan harus menyebut aset yang kurang: {galat}"
+        );
         assert!(
             galat.contains("autore-aset"),
             "aset harus di luar pohon repo supaya satpam pre-commit tidak memindai biner: {galat}"
@@ -1359,7 +1507,11 @@ mod tests {
         // `git diff` pada direktori non-repo gagal → dianggap tidak menyentuh web/.
         let p = Palsu::baru(usize::MAX);
         dashboard(&p, tmp.path(), "HEAD~1", "0.6.53").unwrap();
-        assert!(p.perintah().is_empty(), "tidak boleh build dashboard: {:?}", p.perintah());
+        assert!(
+            p.perintah().is_empty(),
+            "tidak boleh build dashboard: {:?}",
+            p.perintah()
+        );
     }
 
     /// Urutan langkah yang salah (mis. pasang biner sebelum verifikasi) menerbitkan rilis

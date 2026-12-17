@@ -118,7 +118,9 @@ fn daftar_json_memuat_build_cabang_dan_job_yang_dipanggil() {
     let cabang = laporan["cabang"].as_array().unwrap();
     assert_eq!(cabang.len(), 3, "baris per build: {cabang:?}");
     assert!(
-        cabang.iter().all(|c| !c["nama"].as_str().unwrap().is_empty()),
+        cabang
+            .iter()
+            .all(|c| !c["nama"].as_str().unwrap().is_empty()),
         "entri tanpa nama harus dilewati: {cabang:?}"
     );
 
@@ -207,7 +209,10 @@ fn jenkins_menolak_kredensial_jadi_gagal_dengan_pesan_token() {
 
     let out = jalankan(&tmp, &["--app", APP, "--json"]);
     assert_eq!(out.status.code(), Some(1));
-    assert!(out.stdout.is_empty(), "gagal tidak boleh mengeluarkan laporan");
+    assert!(
+        out.stdout.is_empty(),
+        "gagal tidak boleh mengeluarkan laporan"
+    );
     assert!(
         String::from_utf8_lossy(&out.stderr).contains("Autentikasi Jenkins ditolak"),
         "stderr: {}",

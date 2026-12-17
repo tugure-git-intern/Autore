@@ -1092,7 +1092,9 @@ pub fn jalankan(aksi: Aksi) -> i32 {
                     );
                     println!("   repo   : {}", info.repo);
                     println!("   hanya cabang yang punya PR yang dibangun.");
-                    println!("   build cabang berhenti di tahap 8: tanpa push Nexus, tanpa deploy.");
+                    println!(
+                        "   build cabang berhenti di tahap 8: tanpa push Nexus, tanpa deploy."
+                    );
                     0
                 }
                 Err(pesan) => {
@@ -1120,9 +1122,7 @@ pub fn owner_dan_repo(url: &str) -> Result<(String, String), String> {
             "Job cabang hanya untuk repo GitHub; '{url}' bukan repo GitHub."
         ));
     };
-    let sisa = sisa
-        .trim_start_matches([':', '/'])
-        .trim_end_matches(".git");
+    let sisa = sisa.trim_start_matches([':', '/']).trim_end_matches(".git");
     let mut bagian = sisa.split('/');
     match (bagian.next(), bagian.next()) {
         (Some(owner), Some(repo)) if !owner.is_empty() && !repo.is_empty() => {
@@ -1256,8 +1256,7 @@ fn baca_repo_job(cfg: &JenkinsConfig, app: &str) -> Result<String, String> {
         return Err(format!("Gagal membaca job '{app}' (HTTP {code})."));
     }
     let xml = body.split("\n__HTTP_CODE__:").next().unwrap_or("");
-    ambil_url_repo_dari_xml(xml)
-        .ok_or_else(|| format!("Job '{app}' tidak menyimpan URL repo Git."))
+    ambil_url_repo_dari_xml(xml).ok_or_else(|| format!("Job '{app}' tidak menyimpan URL repo Git."))
 }
 
 /// Pastikan Jenkins punya kredensial GitHub untuk memindai cabang & PR. Kalau
@@ -1265,7 +1264,8 @@ fn baca_repo_job(cfg: &JenkinsConfig, app: &str) -> Result<String, String> {
 fn pastikan_kredensial_github(cfg: &JenkinsConfig) -> Result<String, String> {
     let base = normalize_jenkins_url(&cfg.url)?;
     let user_cfg = format!("user = \"{}:{}\"\n", cfg.user, cfg.token);
-    let cek_url = format!("{base}/credentials/store/system/domain/_/api/json?tree=credentials%5Bid%5D");
+    let cek_url =
+        format!("{base}/credentials/store/system/domain/_/api/json?tree=credentials%5Bid%5D");
     let (code, body) = curl_with_stdin_config(
         &[
             "-sS",
@@ -1283,9 +1283,7 @@ fn pastikan_kredensial_github(cfg: &JenkinsConfig) -> Result<String, String> {
         return Err(pesan_tolak_jenkins(cfg));
     }
     if code != 200 {
-        return Err(format!(
-            "Gagal memeriksa kredensial Jenkins (HTTP {code})."
-        ));
+        return Err(format!("Gagal memeriksa kredensial Jenkins (HTTP {code})."));
     }
     if body.contains(&format!("\"{ID_KREDENSIAL_GITHUB}\"")) {
         return Ok(ID_KREDENSIAL_GITHUB.to_string());
@@ -1311,7 +1309,8 @@ fn pastikan_kredensial_github(cfg: &JenkinsConfig) -> Result<String, String> {
     );
 
     let tmp_dir = dir_sementara("autore-jk-kredensial");
-    fs::create_dir_all(&tmp_dir).map_err(|e| format!("Gagal menyiapkan direktori sementara: {e}"))?;
+    fs::create_dir_all(&tmp_dir)
+        .map_err(|e| format!("Gagal menyiapkan direktori sementara: {e}"))?;
     let cookie_jar = tmp_dir.join("cookies.txt");
     let xml_file = tmp_dir.join("credentials.xml");
     fs::write(&xml_file, &xml).map_err(|e| format!("Gagal menulis XML kredensial: {e}"))?;
@@ -1363,7 +1362,13 @@ fn pastikan_kredensial_github(cfg: &JenkinsConfig) -> Result<String, String> {
             args.push("-H");
             args.push(h);
         }
-        args.extend_from_slice(&["-w", "\n__HTTP_CODE__:%{http_code}", "--config", "-", &post_url]);
+        args.extend_from_slice(&[
+            "-w",
+            "\n__HTTP_CODE__:%{http_code}",
+            "--config",
+            "-",
+            &post_url,
+        ]);
 
         let (code, body) = curl_with_stdin_config(&args, &user_cfg)?;
         if code != 200 && code != 302 {
@@ -1379,7 +1384,6 @@ fn pastikan_kredensial_github(cfg: &JenkinsConfig) -> Result<String, String> {
     hasil?;
     Ok(ID_KREDENSIAL_GITHUB.to_string())
 }
-
 
 #[cfg(test)]
 mod tests {
@@ -2068,14 +2072,23 @@ mod tests {
     /// tahu cabang mana yang punya PR; `strategyId` 2 = hanya cabang ber-PR.
     #[test]
     fn job_cabang_memakai_sumber_github_dan_hanya_cabang_ber_pr() {
-        let xml = render_multibranch_job_xml("https://github.com/MAliffadlan/cek-cek.git", "github-autore")
-            .expect("XML job cabang");
+        let xml = render_multibranch_job_xml(
+            "https://github.com/MAliffadlan/cek-cek.git",
+            "github-autore",
+        )
+        .expect("XML job cabang");
         assert!(xml.contains("WorkflowMultiBranchProject"), "{xml}");
         assert!(xml.contains("<repoOwner>MAliffadlan</repoOwner>"), "{xml}");
         assert!(xml.contains("<repository>cek-cek</repository>"), "{xml}");
         assert!(xml.contains("<strategyId>2</strategyId>"), "{xml}");
-        assert!(xml.contains("<credentialsId>github-autore</credentialsId>"), "{xml}");
-        assert!(xml.contains("<scriptPath>Jenkinsfile</scriptPath>"), "{xml}");
+        assert!(
+            xml.contains("<credentialsId>github-autore</credentialsId>"),
+            "{xml}"
+        );
+        assert!(
+            xml.contains("<scriptPath>Jenkinsfile</scriptPath>"),
+            "{xml}"
+        );
         assert!(xml.contains("<spec>H/2 * * * *</spec>"), "{xml}");
     }
 
@@ -2114,13 +2127,16 @@ mod tests {
     #[test]
     fn ambil_url_repo_dari_xml_menolak_yang_kosong() {
         assert_eq!(ambil_url_repo_dari_xml(""), None);
-        assert_eq!(ambil_url_repo_dari_xml("<project><name>a</name></project>"), None);
+        assert_eq!(
+            ambil_url_repo_dari_xml("<project><name>a</name></project>"),
+            None
+        );
         assert_eq!(ambil_url_repo_dari_xml("<url>   </url>"), None);
         assert_eq!(ambil_url_repo_dari_xml("<url></url>"), None);
         assert_eq!(
-            ambil_url_repo_dari_xml("<scm><url> https://github.com/o/r.git </url></scm>").as_deref(),
+            ambil_url_repo_dari_xml("<scm><url> https://github.com/o/r.git </url></scm>")
+                .as_deref(),
             Some("https://github.com/o/r.git")
         );
     }
-
 }

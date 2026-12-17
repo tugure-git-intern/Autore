@@ -652,7 +652,10 @@ mod tests {
             keluaran.contains("[OK] autore-web-api: dihentikan."),
             "{keluaran}"
         );
-        assert!(!sis.dir.path().join("api.pid").exists(), "berkas PID dihapus");
+        assert!(
+            !sis.dir.path().join("api.pid").exists(),
+            "berkas PID dihapus"
+        );
     }
 
     #[test]

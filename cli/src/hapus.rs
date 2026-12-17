@@ -793,7 +793,10 @@ mod tests {
         // dipakai deploy ikut di-rm (stub "exit 0" = semua container ada).
         let log = std::fs::read_to_string(&_docker.log).unwrap();
         assert!(log.contains("rm\n-f\napp-a\n"), "nama legacy: {log}");
-        assert!(log.contains("rm\n-f\napp-a-production\n"), "production: {log}");
+        assert!(
+            log.contains("rm\n-f\napp-a-production\n"),
+            "production: {log}"
+        );
         assert!(log.contains("rm\n-f\napp-a-staging\n"), "staging: {log}");
         assert!(langkah.iter().any(|l| l.nama == "container" && l.berhasil));
     }

@@ -1,6 +1,6 @@
 mod active;
-mod cabang;
 mod admin;
+mod cabang;
 mod connect;
 mod console;
 mod dev;
@@ -15,9 +15,9 @@ mod kunci_kerja;
 mod launcher;
 mod ledger;
 mod lingkungan;
+mod pindai;
 mod pipeline_identity;
 mod pipeline_record;
-mod pindai;
 mod port;
 mod progress;
 mod rahasia;
@@ -3251,11 +3251,18 @@ mod tests {
 
         assert_eq!(project_dir, tmp.path().join("klaim-api"));
         assert!(git_created);
-        assert_eq!(files.len(), 4, "Dockerfile, Jenkinsfile, .dockerignore, VERSION");
+        assert_eq!(
+            files.len(),
+            4,
+            "Dockerfile, Jenkinsfile, .dockerignore, VERSION"
+        );
         assert!(project_dir.join("Dockerfile").exists());
         assert!(project_dir.join("Jenkinsfile").exists());
         assert!(project_dir.join(".dockerignore").exists());
-        assert!(project_dir.join("VERSION").exists(), "scaffold harus menulis VERSION");
+        assert!(
+            project_dir.join("VERSION").exists(),
+            "scaffold harus menulis VERSION"
+        );
         assert!(hook_path.exists());
         assert!(hooks::is_hook_installed(&project_dir));
 

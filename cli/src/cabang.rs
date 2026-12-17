@@ -58,7 +58,8 @@ pub struct LaporanCabang {
 pub fn jalankan(aksi: Aksi) -> i32 {
     match aksi {
         Aksi::Daftar(args) => {
-            let Some(cfg) = crate::jenkins::load_config_from(&crate::jenkins::default_config_path())
+            let Some(cfg) =
+                crate::jenkins::load_config_from(&crate::jenkins::default_config_path())
             else {
                 eprintln!(
                     "{} Jenkins belum disiapkan ({}) — jalankan `autore connect` dulu.",
@@ -68,18 +69,16 @@ pub fn jalankan(aksi: Aksi) -> i32 {
                 return 1;
             };
             match kumpulkan(&cfg, &args.app) {
-                Ok(laporan) if args.json => {
-                    match serde_json::to_string_pretty(&laporan) {
-                        Ok(teks) => {
-                            println!("{teks}");
-                            0
-                        }
-                        Err(e) => {
-                            eprintln!("{} Gagal menulis JSON: {e}", "!".red().bold());
-                            1
-                        }
+                Ok(laporan) if args.json => match serde_json::to_string_pretty(&laporan) {
+                    Ok(teks) => {
+                        println!("{teks}");
+                        0
                     }
-                }
+                    Err(e) => {
+                        eprintln!("{} Gagal menulis JSON: {e}", "!".red().bold());
+                        1
+                    }
+                },
                 Ok(laporan) if !laporan.ada_job => {
                     println!(
                         "{} Aplikasi '{}' belum punya job cabang. Buat dengan: autore jenkins cabang {}",
@@ -116,10 +115,7 @@ pub fn jalankan(aksi: Aksi) -> i32 {
 }
 
 /// Satu build dari cabang menjadi satu baris laporan.
-pub fn cabang_dari_jobs(
-    jobs: &serde_json::Value,
-    sekarang_ms: u64,
-) -> Option<Vec<CabangBuild>> {
+pub fn cabang_dari_jobs(jobs: &serde_json::Value, sekarang_ms: u64) -> Option<Vec<CabangBuild>> {
     let daftar = jobs.get("jobs")?.as_array()?;
     let mut hasil = Vec::new();
     for job in daftar {
@@ -212,8 +208,9 @@ pub fn susun_laporan(
     let cabang = if ada_job {
         let nilai: serde_json::Value = serde_json::from_str(body)
             .map_err(|e| format!("Balasan Jenkins untuk job '{job}' bukan JSON: {e}"))?;
-        cabang_dari_jobs(&nilai, sekarang_ms)
-            .ok_or_else(|| format!("Balasan Jenkins untuk job '{job}' tidak memuat daftar cabang."))?
+        cabang_dari_jobs(&nilai, sekarang_ms).ok_or_else(|| {
+            format!("Balasan Jenkins untuk job '{job}' tidak memuat daftar cabang.")
+        })?
     } else {
         Vec::new()
     };
@@ -253,7 +250,11 @@ pub fn kumpulkan(cfg: &JenkinsConfig, app: &str) -> Result<LaporanCabang, String
     if code == 401 || code == 403 {
         return Err(crate::jenkins::pesan_tolak_jenkins(cfg));
     }
-    let isi = body.split("\n__HTTP_CODE__:").next().unwrap_or("").to_string();
+    let isi = body
+        .split("\n__HTTP_CODE__:")
+        .next()
+        .unwrap_or("")
+        .to_string();
     let sekarang_ms = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis() as u64)
@@ -263,7 +264,9 @@ pub fn kumpulkan(cfg: &JenkinsConfig, app: &str) -> Result<LaporanCabang, String
         return susun_laporan(app, &job, false, "", sekarang_ms);
     }
     if code != 200 {
-        return Err(format!("Jenkins membalas HTTP {code} untuk job cabang '{job}'."));
+        return Err(format!(
+            "Jenkins membalas HTTP {code} untuk job cabang '{job}'."
+        ));
     }
     susun_laporan(app, &job, true, &isi, sekarang_ms)
 }
@@ -297,7 +300,10 @@ mod tests {
         assert_eq!(laporan.cabang[0].build, 2);
         assert_eq!(laporan.cabang[0].status, "passed");
         assert_eq!(laporan.cabang[0].mulai, "1970-01-01T00:00:02Z");
-        assert_eq!(laporan.cabang[0].url, "http://j/job/a-cabang/job/uji%252Fcabang-qa/2/");
+        assert_eq!(
+            laporan.cabang[0].url,
+            "http://j/job/a-cabang/job/uji%252Fcabang-qa/2/"
+        );
         assert_eq!(laporan.cabang[1].status, "failed");
     }
 
@@ -334,7 +340,10 @@ mod tests {
         assert!(salah.contains("bukan JSON"), "{salah}");
         let tanpa_jobs =
             susun_laporan("cek-cek", "cek-cek-cabang", true, "{\"x\":1}", 9000).unwrap_err();
-        assert!(tanpa_jobs.contains("tidak memuat daftar cabang"), "{tanpa_jobs}");
+        assert!(
+            tanpa_jobs.contains("tidak memuat daftar cabang"),
+            "{tanpa_jobs}"
+        );
     }
     #[test]
     fn persen_decode_membiarkan_urutan_tidak_lengkap() {
@@ -357,5 +366,4 @@ mod tests {
         assert_eq!(laporan.cabang[0].build, 3);
         assert_eq!(laporan.cabang[0].status, "running");
     }
-
 }

@@ -4,12 +4,14 @@ import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import * as klien from "@/lib/notifikasi-client";
+import { EVENT_DIBACA } from "@/lib/notifikasi-client";
 import { useBelumDibaca } from "./belum-dibaca";
 
-const payload = (items: NotifikasiItem[]): NotifikasiPayload => ({
+const payload = (items: NotifikasiItem[], terakhir_dibaca = ""): NotifikasiPayload => ({
   generated_at: "2026-12-13T11:00:00Z",
   items,
   ringkas: { hari_ini: items.length, gagal: 0, versi_naik: 0 },
+  terakhir_dibaca,
 });
 
 const feed = [
@@ -28,8 +30,8 @@ const feed = [
   },
 ];
 
-function Uji({ login = "" }: { login?: string }) {
-  const belum = useBelumDibaca(60_000, "", login);
+function Uji() {
+  const belum = useBelumDibaca(60_000);
   return <span data-testid="angka">{belum}</span>;
 }
 
@@ -39,16 +41,15 @@ describe("useBelumDibaca", () => {
     window.localStorage.clear();
   });
 
-  it("menghitung kejadian lebih baru dari kunjungan terakhir", async () => {
-    klien.simpanTerakhirDibaca("2026-12-13T10:10:00Z");
-    vi.spyOn(klien, "fetchNotifikasi").mockResolvedValue(payload(feed));
+  it("menghitung kejadian lebih baru dari cap waktu server", async () => {
+    vi.spyOn(klien, "fetchNotifikasi").mockResolvedValue(payload(feed, "2026-12-13T10:10:00Z"));
 
     render(<Uji />);
 
     await waitFor(() => expect(screen.getByTestId("angka").textContent).toBe("1"));
   });
 
-  it("tanpa kunjungan sebelumnya semua kejadian dihitung baru", async () => {
+  it("akun yang belum pernah membuka feed-nya dihitung penuh", async () => {
     vi.spyOn(klien, "fetchNotifikasi").mockResolvedValue(payload(feed));
 
     render(<Uji />);
@@ -57,8 +58,7 @@ describe("useBelumDibaca", () => {
   });
 
   it("sudah dibaca semua = nol", async () => {
-    klien.simpanTerakhirDibaca("2026-12-13T10:18:00Z");
-    vi.spyOn(klien, "fetchNotifikasi").mockResolvedValue(payload(feed));
+    vi.spyOn(klien, "fetchNotifikasi").mockResolvedValue(payload(feed, "2026-12-13T10:18:00Z"));
 
     render(<Uji />);
 
@@ -66,8 +66,10 @@ describe("useBelumDibaca", () => {
   });
 
   it("kunci berubah memicu hitung ulang tanpa menunggu poll", async () => {
-    klien.simpanTerakhirDibaca("2026-12-13T10:10:00Z");
-    vi.spyOn(klien, "fetchNotifikasi").mockResolvedValue(payload(feed));
+    const spy = vi
+      .spyOn(klien, "fetchNotifikasi")
+      .mockResolvedValueOnce(payload(feed, "2026-12-13T10:10:00Z"))
+      .mockResolvedValue(payload(feed, "2026-12-13T10:18:00Z"));
 
     function Berpindah() {
       const [kunci, setKunci] = useState("/pipeline");
@@ -75,14 +77,7 @@ describe("useBelumDibaca", () => {
       return (
         <>
           <span data-testid="angka">{belum}</span>
-          <button
-            data-testid="pindah"
-            onClick={() => {
-              // Membuka Notifikasi menandai semua terbaca; kunci berubah.
-              klien.simpanTerakhirDibaca("2026-12-13T10:18:00Z");
-              setKunci("/notifikasi");
-            }}
-          />
+          <button data-testid="pindah" onClick={() => setKunci("/notifikasi")} />
         </>
       );
     }
@@ -93,22 +88,20 @@ describe("useBelumDibaca", () => {
     fireEvent.click(screen.getByTestId("pindah"));
 
     await waitFor(() => expect(screen.getByTestId("angka").textContent).toBe("0"));
+    expect(spy).toHaveBeenCalledTimes(2);
   });
 
-  it("yang sudah dibaca akun lain tidak menutup akun ini", async () => {
-    klien.simpanTerakhirDibaca("2026-12-13T10:18:00Z", "siti");
-    vi.spyOn(klien, "fetchNotifikasi").mockResolvedValue(payload(feed));
+  it("kabar sudah-dibaca dari halaman langsung menurunkan lencana", async () => {
+    vi.spyOn(klien, "fetchNotifikasi")
+      .mockResolvedValueOnce(payload(feed, "2026-12-13T10:10:00Z"))
+      .mockResolvedValue(payload(feed, "2026-12-13T10:18:00Z"));
 
-    render(<Uji login="budi" />);
-
+    render(<Uji />);
     await waitFor(() => expect(screen.getByTestId("angka").textContent).toBe("1"));
-  });
 
-  it("catatan baca akun ini dipakai, bukan milik akun lain", async () => {
-    klien.simpanTerakhirDibaca("2026-12-13T10:18:00Z", "budi");
-    vi.spyOn(klien, "fetchNotifikasi").mockResolvedValue(payload(feed));
-
-    render(<Uji login="budi" />);
+    // Halaman Notifikasi mencatat kunjungannya ke API, lalu mengabarkan lewat
+    // event: lencana harus ikut turun saat itu juga, bukan setelah poll.
+    window.dispatchEvent(new Event(EVENT_DIBACA));
 
     await waitFor(() => expect(screen.getByTestId("angka").textContent).toBe("0"));
   });

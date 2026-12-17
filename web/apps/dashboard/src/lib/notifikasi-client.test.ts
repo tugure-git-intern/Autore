@@ -2,15 +2,13 @@ import { describe, expect, it, beforeEach, vi } from "vitest";
 import type { NotifikasiItem, NotifikasiPayload } from "@autore/contracts";
 
 import {
-  bacaTerakhirDibaca,
+  catatSudahDibaca,
   daftarAppNotifikasi,
+  EVENT_DIBACA,
   fetchNotifikasi,
   filterNotifikasi,
   hitungBelumDibaca,
-  KUNCI_TERAKHIR_DIBACA,
-  kunciTerakhirDibaca,
   SARINGAN_AWAL,
-  simpanTerakhirDibaca,
 } from "./notifikasi-client";
 
 const item = (ubah: Partial<NotifikasiItem>): NotifikasiItem => ({
@@ -35,8 +33,6 @@ const ITEMS: NotifikasiItem[] = [
 ];
 
 describe("hitungBelumDibaca", () => {
-  beforeEach(() => window.localStorage.clear());
-
   it("tanpa kunjungan sebelumnya semua dihitung belum dibaca", () => {
     expect(hitungBelumDibaca(ITEMS, "")).toBe(3);
   });
@@ -44,18 +40,6 @@ describe("hitungBelumDibaca", () => {
   it("hanya kejadian lebih baru dari kunjungan terakhir yang dihitung", () => {
     expect(hitungBelumDibaca(ITEMS, "2026-12-13T10:10:00Z")).toBe(1);
     expect(hitungBelumDibaca(ITEMS, "2026-12-13T10:20:00Z")).toBe(0);
-  });
-
-  it("menyimpan dan membaca waktu kunjungan terakhir", () => {
-    simpanTerakhirDibaca("2026-12-13T10:20:00Z");
-    expect(window.localStorage.getItem(KUNCI_TERAKHIR_DIBACA)).toBe("2026-12-13T10:20:00Z");
-    expect(bacaTerakhirDibaca()).toBe("2026-12-13T10:20:00Z");
-  });
-
-  it("mengabaikan waktu kosong supaya badge tidak ikut tereset", () => {
-    simpanTerakhirDibaca("2026-12-13T10:20:00Z");
-    simpanTerakhirDibaca("");
-    expect(bacaTerakhirDibaca()).toBe("2026-12-13T10:20:00Z");
   });
 });
 
@@ -91,8 +75,8 @@ const PAYLOAD: NotifikasiPayload = {
   ringkas: { hari_ini: 3, gagal: 1, versi_naik: 1 },
 };
 
-const balas = (body: unknown) =>
-  ({ ok: true, status: 200, json: async () => body }) as unknown as Response;
+const balas = (body: unknown, status = 200) =>
+  ({ ok: status < 400, status, json: async () => body }) as unknown as Response;
 
 describe("fetchNotifikasi", () => {
   it("membuka amplop {data, stale} API sebelum validasi kontrak", async () => {
@@ -107,6 +91,18 @@ describe("fetchNotifikasi", () => {
     vi.unstubAllGlobals();
   });
 
+  it("meneruskan cap waktu baca dari server apa adanya", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        balas({ data: { ...PAYLOAD, terakhir_dibaca: "2026-12-13T10:20:00Z" }, stale: false }),
+      ),
+    );
+
+    expect((await fetchNotifikasi()).terakhir_dibaca).toBe("2026-12-13T10:20:00Z");
+    vi.unstubAllGlobals();
+  });
+
   it("menolak payload yang tidak sesuai kontrak", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => balas({ data: { items: [] }, stale: false })));
 
@@ -115,24 +111,42 @@ describe("fetchNotifikasi", () => {
   });
 });
 
-describe("catatan baca per akun", () => {
-  beforeEach(() => window.localStorage.clear());
+describe("catatSudahDibaca", () => {
+  beforeEach(() => vi.unstubAllGlobals());
 
-  it("kunci akun berbeda tidak saling menimpa", () => {
-    simpanTerakhirDibaca("2026-12-13T10:20:00Z", "budi");
-    simpanTerakhirDibaca("2026-12-13T11:00:00Z", "siti");
+  it("mengirim cap waktu ke API dan memberi tahu lencana", async () => {
+    const fetchPalsu = vi.fn(async () => balas({ ok: true }));
+    vi.stubGlobal("fetch", fetchPalsu);
+    const dengar = vi.fn();
+    window.addEventListener(EVENT_DIBACA, dengar);
 
-    expect(bacaTerakhirDibaca("budi")).toBe("2026-12-13T10:20:00Z");
-    expect(bacaTerakhirDibaca("siti")).toBe("2026-12-13T11:00:00Z");
-    expect(window.localStorage.getItem(kunciTerakhirDibaca("budi"))).toBe("2026-12-13T10:20:00Z");
-    // Akun lain tetap dianggap belum pernah buka, bukan ikut terbaca.
-    expect(bacaTerakhirDibaca("tugure-git-intern")).toBe("");
+    await catatSudahDibaca("2026-12-13T10:18:41Z");
+
+    const [url, opsi] = fetchPalsu.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("/api/notifikasi/dibaca");
+    expect(opsi.method).toBe("POST");
+    expect(JSON.parse(String(opsi.body))).toEqual({ ts: "2026-12-13T10:18:41Z" });
+    expect(dengar).toHaveBeenCalledTimes(1);
+    window.removeEventListener(EVENT_DIBACA, dengar);
   });
 
-  it("tanpa login tetap memakai kunci lama", () => {
-    simpanTerakhirDibaca("2026-12-13T10:20:00Z");
+  it("waktu kosong tidak dikirim sama sekali", async () => {
+    const fetchPalsu = vi.fn();
+    vi.stubGlobal("fetch", fetchPalsu);
 
-    expect(window.localStorage.getItem(KUNCI_TERAKHIR_DIBACA)).toBe("2026-12-13T10:20:00Z");
-    expect(bacaTerakhirDibaca()).toBe("2026-12-13T10:20:00Z");
+    await catatSudahDibaca("");
+
+    expect(fetchPalsu).not.toHaveBeenCalled();
+  });
+
+  it("jawaban gagal tidak mengabarkan lencana dan tidak melempar", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => balas({ error: "terlalu banyak" }, 429)));
+    const dengar = vi.fn();
+    window.addEventListener(EVENT_DIBACA, dengar);
+
+    await expect(catatSudahDibaca("2026-12-13T10:18:41Z")).resolves.toBeUndefined();
+
+    expect(dengar).not.toHaveBeenCalled();
+    window.removeEventListener(EVENT_DIBACA, dengar);
   });
 });

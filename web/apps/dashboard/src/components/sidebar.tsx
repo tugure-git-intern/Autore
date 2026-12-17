@@ -93,13 +93,13 @@ export function Sidebar({ terbuka }: { terbuka: boolean }) {
   const { state, failed, loading } = useStatus();
   // Role datang dari context (diisi `layout.tsx`), bukan dari prop: Sidebar
   // hidup di dalam AppShell yang sudah memegang user.
-  const { role, login } = useCurrentUser();
+  const { role } = useCurrentUser();
   const { t, tf } = useBahasa();
   const { versi, sumber } = useVersiCli();
   const menu = navItemsUntuk(role);
   // Angka notifikasi tinggal di sini, bukan di lonceng topbar: satu penanda untuk
   // satu angka, dan ia menempel pada menu yang membukanya.
-  const belumDibaca = useBelumDibaca(60_000, pathname, login);
+  const belumDibaca = useBelumDibaca(60_000, pathname);
   // Berapa rilis menunggu persetujuan: hanya dipanggil untuk qa ke atas, sama
   // seperti menu yang dibadaninya. Ditaruh di menu (bukan topbar) supaya satu
   // angka hanya punya satu penanda. Tanpa pemicu pindah halaman — angkanya cuma

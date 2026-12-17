@@ -206,6 +206,16 @@ describe("validateNotifikasiPayload", () => {
   const sah = () =>
     susunNotifikasi({ runs: RUNS, events: [], audit: [], sekarang: "2026-12-13T11:00:00Z" });
 
+  it("menerima cap waktu baca yang diisi sesi", () => {
+    expect(
+      validateNotifikasiPayload({ ...sah(), terakhir_dibaca: "2026-12-13T10:20:00Z" }),
+    ).toBeTruthy();
+  });
+
+  it("menolak cap waktu baca yang bukan string", () => {
+    expect(() => validateNotifikasiPayload({ ...sah(), terakhir_dibaca: 42 })).toThrow();
+  });
+
   it("menerima payload feed dan menolak jenis yang tidak dikenal", () => {
     expect(validateNotifikasiPayload(sah())).toBeTruthy();
     const rusak = sah();

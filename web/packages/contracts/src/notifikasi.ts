@@ -43,6 +43,12 @@ export interface NotifikasiPayload {
   generated_at: string;
   items: NotifikasiItem[];
   ringkas: NotifikasiRingkas;
+  /**
+   * Waktu buka terakhir halaman Notifikasi oleh akun yang meminta; "" berarti
+   * belum pernah. Diisi lapisan API dari sesi, jadi feed yang disusun CLI tetap
+   * sah tanpa kunci ini.
+   */
+  terakhir_dibaca?: string;
 }
 
 /** Berapa kejadian terbaru yang disajikan; lebih dari ini dipotong. */
@@ -99,11 +105,12 @@ export function isNotifikasiRingkas(value: unknown): value is NotifikasiRingkas 
 
 export function isNotifikasiPayload(value: unknown): value is NotifikasiPayload {
   return (
-    hasKeys(value, ["generated_at", "items", "ringkas"]) &&
+    hasKeys(value, ["generated_at", "items", "ringkas"], ["terakhir_dibaca"]) &&
     isString(value.generated_at) &&
     Array.isArray(value.items) &&
     value.items.every(isNotifikasiItem) &&
-    isNotifikasiRingkas(value.ringkas)
+    isNotifikasiRingkas(value.ringkas) &&
+    (value.terakhir_dibaca === undefined || isString(value.terakhir_dibaca))
   );
 }
 

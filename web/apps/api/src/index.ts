@@ -16,6 +16,7 @@ import { hatchSbom } from "./sbom";
 import { bacaAllowlist, requireSession, type AuthApi, type SesiVars } from "./session";
 import { bacaAudit, type BarisAuditLengkap } from "./audit";
 import { getNotifikasi } from "./notifikasi";
+import { bacaPenandaDibaca, tandaiDibaca } from "./notifikasi-dibaca";
 import { getBuktiRilis } from "./bukti-rilis";
 import { getDokumenPeran } from "./peran";
 import { getKerja } from "./kerja";
@@ -267,6 +268,33 @@ async function readCatatanBody(
     return { ok: false, error: "catatan harus string yang tidak kosong" };
   }
   return { ok: true, catatan: catatan.trim() };
+}
+
+/** Waktu ISO seperti yang dipakai feed (mis. `2026-12-17T00:29:16.266Z`). */
+const POLA_WAKTU_ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
+
+/** Body catat dibaca wajib `{"ts":"<waktu ISO>"}`: satu kunci, waktu dari feed. */
+async function readDibacaBody(
+  request: Request,
+): Promise<{ ok: true; ts: string } | { ok: false; error: string }> {
+  let parsed: unknown;
+  try {
+    parsed = await request.json();
+  } catch {
+    return { ok: false, error: 'body harus JSON {"ts":"<waktu ISO>"}' };
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    return { ok: false, error: 'body harus JSON {"ts":"<waktu ISO>"}' };
+  }
+  const record = parsed as Record<string, unknown>;
+  if (Object.keys(record).length !== 1 || !Object.hasOwn(record, "ts")) {
+    return { ok: false, error: "body hanya boleh memuat kunci ts" };
+  }
+  const ts = record.ts;
+  if (typeof ts !== "string" || !POLA_WAKTU_ISO.test(ts.trim())) {
+    return { ok: false, error: "ts harus waktu ISO UTC, mis. 2026-12-17T00:29:16.266Z" };
+  }
+  return { ok: true, ts: ts.trim() };
 }
 
 /** HTTP status mengikuti hasil aksi; body-nya sama persis dengan hasil itu. */
@@ -692,10 +720,33 @@ export function createApp(
   // endpoint yang sama hampir bersamaan; keduanya masuk ember baca.
   app.use("/api/notifikasi", requireSession(auth, "dev"));
   app.use("/api/notifikasi", pembatasBaca);
+  app.use("/api/notifikasi/dibaca", requireSession(auth, "dev"));
+  app.use("/api/notifikasi/dibaca", rateLimiter);
 
   app.get("/api/notifikasi", async (c) => {
     c.header("Cache-Control", "no-store");
-    return c.json(await notifikasi());
+    // Cap waktu baca diambil dari sesi, bukan dari feeder: catatannya milik akun
+    // ini saja, dan satu request tetap satu request.
+    const [amplop, penanda] = await Promise.all([notifikasi(), bacaPenandaDibaca()]);
+    return c.json({
+      ...amplop,
+      data: { ...amplop.data, terakhir_dibaca: penanda[c.get("sesi").login] ?? "" },
+    });
+  });
+
+  // Catatan "sudah dibaca" disimpan di API, bukan di peramban, supaya statusnya
+  // ikut akun: dibaca di laptop, di ponsel pun sudah terbaca. Isinya hanya cap
+  // waktu - tidak ada rilis yang berubah, jadi gerbangnya cukup `dev` seperti
+  // feed-nya, bukan gerbang aksi.
+  app.post("/api/notifikasi/dibaca", async (c) => {
+    const body = await readDibacaBody(c.req.raw);
+    c.header("Cache-Control", "no-store");
+    if (!body.ok) return c.json({ ok: false, status: 400 as const, error: body.error }, 400);
+    return c.json({
+      ok: true,
+      status: 200 as const,
+      ...(await tandaiDibaca(c.get("sesi").login, body.ts)),
+    });
   });
 
   // Konsol memuat keluaran mentah proses di server: log build, log container,

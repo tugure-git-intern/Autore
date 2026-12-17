@@ -7,20 +7,36 @@ import {
 
 /**
  * Klien feed notifikasi: satu endpoint, satu validator kontrak.
- * "Sudah dibaca" disimpan di peramban (bukan tabel baru) — cukup untuk segelintir
- * akun whitelist dan membuat badge otomatis nol saat peramban berganti.
+ * "Sudah dibaca" disimpan di API (per akun), jadi statusnya ikut akun: dibaca di
+ * laptop, di ponsel pun sudah terbaca. Peramban tidak menyimpan apa pun lagi —
+ * dulu di sini, dan akibatnya status baca ikut mesin, bukan ikut orang.
  */
 
-export const KUNCI_TERAKHIR_DIBACA = "autore-notifikasi-terakhir";
+/** Kejadian yang membawa cap waktu baca baru dari API; lencana mendengarkannya. */
+export const EVENT_DIBACA = "autore:notifikasi-dibaca";
 
 /**
- * Kunci catatan kunjungan per akun. Satu peramban sering dipakai beberapa akun
- * (qa lalu admin), dan satu penanda bersama membuat akun kedua kehilangan
- * pekerjaannya secara diam-diam. Tanpa login (render di luar sesi) jatuh ke
- * kunci lama supaya tak ada yang berubah untuk pemanggil anonim.
+ * Mencatat kunjungan halaman Notifikasi di API. Kegagalan mencatat bukan alasan
+ * mematikan halaman: yang hilang hanya pengurangan lencana, dan itu tersusul
+ * saat kunjungan berikutnya. Batas laju tulisan juga bisa menolaknya; sama,
+ * tidak perlu jadi galat di layar.
  */
-export function kunciTerakhirDibaca(login: string): string {
-  return login === "" ? KUNCI_TERAKHIR_DIBACA : `${KUNCI_TERAKHIR_DIBACA}:${login}`;
+export async function catatSudahDibaca(ts: string): Promise<void> {
+  if (ts === "") return;
+  try {
+    const res = await fetch("/api/notifikasi/dibaca", {
+      method: "POST",
+      cache: "no-store",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ts }),
+    });
+    if (!res.ok) return;
+    // Lencana sidebar menghitung dari cap waktu server; beri tahu ia sekarang
+    // juga, bukan menunggu poll berikutnya.
+    window.dispatchEvent(new Event(EVENT_DIBACA));
+  } catch {
+    // Jaringan mati: lencana tetap angka lama, lebih jujur daripada nol palsu.
+  }
 }
 
 export async function fetchNotifikasi(signal?: AbortSignal): Promise<NotifikasiPayload> {
@@ -35,26 +51,6 @@ export async function fetchNotifikasi(signal?: AbortSignal): Promise<NotifikasiP
   // menerima bentuk isinya saja, jadi amplopnya dibuka di sini.
   const amplop = (await res.json()) as { data?: unknown };
   return validateNotifikasiPayload(amplop.data);
-}
-
-/** Waktu buka terakhir halaman notifikasi; "" berarti belum pernah dibuka. */
-export function bacaTerakhirDibaca(login = ""): string {
-  if (typeof window === "undefined") return "";
-  try {
-    return window.localStorage.getItem(kunciTerakhirDibaca(login)) ?? "";
-  } catch {
-    return "";
-  }
-}
-
-export function simpanTerakhirDibaca(ts: string, login = ""): void {
-  if (typeof window === "undefined" || ts === "") return;
-  try {
-    window.localStorage.setItem(kunciTerakhirDibaca(login), ts);
-  } catch {
-    // Peramban menolak localStorage (mode privat): badge tetap jalan, hanya
-    // tidak pernah mengingat. Bukan alasan mematikan halaman.
-  }
 }
 
 /** Berapa kejadian lebih baru dari kunjungan terakhir. */

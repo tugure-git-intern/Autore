@@ -68,7 +68,7 @@ describe("rute /api/antrean", () => {
 
   it("satu putaran tinjauan QA tidak menghabiskan kuota baca", async () => {
     // Halaman QA menarik antrean, lalu satu permintaan per kartu bukti yang
-    // dibuka; lencana notifikasi menarik ember yang sama. Kuota 30/menit
+    // dibuka; lencana notifikasi menarik ember yang sama. Kuota baca bersama
     // terlampaui hanya oleh pemakaian normal, dan yang dilihat QA adalah
     // "terlalu banyak permintaan" padahal ia baru mengklik beberapa kartu.
     const aplikasi = app();

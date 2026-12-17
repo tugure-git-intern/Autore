@@ -36,7 +36,7 @@ export function useJumlahAntrean(role: Role | null | undefined, intervalMs = 60_
     };
     // Tanpa pemicu pathname: menandai kartu "dibuka" tidak mengubah jumlah rilis
     // yang menunggu, jadi menarik ulang tiap pindah halaman cuma membakar kuota
-    // baca bersama (30/menit) — dan itulah yang membuat halaman berikutnya 429.
+    // baca bersama (120/menit) — dan itulah yang membuat halaman berikutnya 429.
   }, [role, intervalMs]);
 
   return jumlah;

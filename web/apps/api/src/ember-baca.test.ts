@@ -51,6 +51,23 @@ function siapkan(jam: { now: number }, buat: typeof createApp = createApp) {
 const pukul = async (app: ReturnType<typeof siapkan>, jalur: string) =>
   app.request(`http://localhost${jalur}`, { headers: { cookie: await cookie() } });
 
+/**
+ * App dengan batas ember dipatok. Tes di bawah menjaga "ember baca punya
+ * dinding sendiri", bukan besar dindingnya: nilai bawaan bebas berubah tanpa
+ * membuat kontrak ini merah.
+ */
+async function siapkanBatas(jam: { now: number }, batas: number) {
+  process.env.AUTORE_RATE_LIMIT = String(batas);
+  vi.resetModules();
+  try {
+    const { createApp: buatUji } = await import("./index");
+    return siapkan(jam, buatUji);
+  } finally {
+    delete process.env.AUTORE_RATE_LIMIT;
+    vi.resetModules();
+  }
+}
+
 describe("ember rate limit terpisah", () => {
   it("pembacaan halaman tidak menghabiskan kuota aksi tulis", async () => {
     const jam = { now: 1_000_000 };
@@ -66,12 +83,12 @@ describe("ember rate limit terpisah", () => {
   });
 
   it("pembacaan tetap punya batas sendiri", async () => {
-    const app = siapkan({ now: 2_000_000 });
+    const app = await siapkanBatas({ now: 2_000_000 }, 5);
 
-    for (let i = 0; i < 30; i += 1) {
+    for (let i = 0; i < 5; i += 1) {
       expect((await pukul(app, "/api/notifikasi")).status).toBe(200);
     }
-    // Ke-31 ditolak: batas baca 30/menit.
+    // Ke-6 ditolak: ember baca tetap punya dinding walau nilai bawaannya naik.
     expect((await pukul(app, "/api/notifikasi")).status).toBe(429);
   });
 
@@ -99,7 +116,7 @@ describe("ember rate limit terpisah", () => {
 /**
  * Kontrak setelan uji: `AUTORE_RATE_LIMIT` menaikkan SEMUA ember, bukan hanya
  * ember tulis. Suite E2E hermetik memakai satu login untuk ratusan permintaan
- * per menit; kalau ember baca tetap 30/menit, kuota habis di tengah suite dan
+ * per menit; kalau ember baca tetap kecil, kuota habis di tengah suite dan
  * halaman yang menyusul - mis. /audit - menerima 429 alih-alih data.
  */
 describe("AUTORE_RATE_LIMIT menaikkan semua ember", () => {

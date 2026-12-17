@@ -104,7 +104,7 @@ export function Sidebar({ terbuka }: { terbuka: boolean }) {
   // seperti menu yang dibadaninya. Ditaruh di menu (bukan topbar) supaya satu
   // angka hanya punya satu penanda. Tanpa pemicu pindah halaman — angkanya cuma
   // berubah saat build baru naik ke staging, dan tiap permintaan tambahan per
-  // halaman memakan kuota baca bersama yang cuma 30/menit.
+  // halaman memakan kuota baca bersama (120/menit).
   const jumlahAntrean = useJumlahAntrean(role, 60_000);
   const { tone, label, pulse } = indikatorServer({ state, failed, loading });
 

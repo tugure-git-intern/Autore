@@ -59,8 +59,9 @@ const ISI: IsiPerubahan = {
 function siapkan(
   isiKerja: (app: string, sha: string) => Promise<IsiPerubahan | null>,
   jam = { now: 1_000_000 },
+  buat: typeof createApp = createApp,
 ) {
-  return createApp(
+  return buat(
     async () => STATUS, // run: `autore status --json`
     undefined, // actions
     undefined, // runs
@@ -86,6 +87,26 @@ function siapkan(
     undefined, // tandaiAntreanDibuka
     isiKerja, // isiKerja
   );
+}
+
+/**
+ * App dengan batas ember dipatok. Yang dijaga tes di bawah: satu permintaan
+ * memakan tepat satu jatah, bukan besar tiap jatah.
+ */
+async function siapkanBatas(
+  isiKerja: (app: string, sha: string) => Promise<IsiPerubahan | null>,
+  jam: { now: number },
+  batas: number,
+) {
+  process.env.AUTORE_RATE_LIMIT = String(batas);
+  vi.resetModules();
+  try {
+    const { createApp: buatUji } = await import("./index");
+    return siapkan(isiKerja, jam, buatUji);
+  } finally {
+    delete process.env.AUTORE_RATE_LIMIT;
+    vi.resetModules();
+  }
 }
 
 const ambil = async (
@@ -156,8 +177,10 @@ describe("GET /api/kerja/isi", () => {
   });
 
   it("satu permintaan makan satu jatah ember baca, bukan dua", async () => {
-    const app = siapkan(async () => ISI, { now: 2_000_000 });
-    for (let i = 0; i < 30; i += 1) {
+    // Batas 3: kalau satu permintaan memakan dua jatah, permintaan kedua sudah
+    // ditolak dan tes ini merah.
+    const app = await siapkanBatas(async () => ISI, { now: 2_000_000 }, 3);
+    for (let i = 0; i < 3; i += 1) {
       expect((await ambil(app, `/api/kerja/isi?app=cek&sha=${SHA}`)).status).toBe(200);
     }
     expect((await ambil(app, `/api/kerja/isi?app=cek&sha=${SHA}`)).status).toBe(429);

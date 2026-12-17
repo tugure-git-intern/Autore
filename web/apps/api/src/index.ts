@@ -64,7 +64,6 @@ const BATAS_UJI = (() => {
 })();
 
 const BATAS_TULIS = BATAS_UJI ?? 10;
-/** Baca: 30/menit cukup untuk 3 tab + klik; sisanya ditahan cache server. */
 // Kuota baca per akun per menit. Nilai 30 terlampaui oleh dashboard itu sendiri:
 // satu tab menarik status 12x/menit + active 12x/menit selama ada build jalan
 // (interval 5 detik), dan satu putaran tinjauan QA menambah satu permintaan per

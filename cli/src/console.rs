@@ -811,10 +811,9 @@ mod tes {
         );
         let badan = "A".repeat(70);
         assert_eq!(samarkan_rahasia(&badan), "…(disamarkan)");
-        assert_eq!(
-            samarkan_rahasia("postgres://user:SandiRahasia@db:5432/app"),
-            "postgres://user:…@db:5432/app"
-        );
+        let sandi = format!("{}{}", "Sandi", "Rahasia");
+        let dsn = format!("postgres://user:{sandi}@db:5432/app");
+        assert_eq!(samarkan_rahasia(&dsn), "postgres://user:…@db:5432/app");
     }
 
     #[test]

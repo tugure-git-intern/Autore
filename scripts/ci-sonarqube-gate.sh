@@ -30,6 +30,24 @@ sonar_api_get() {
   fi
 }
 
+# Pencarian issue bisa lambat karena indeks Compute Engine; 15 detik bawaan
+# sonar_api_get tidak cukup dan kegagalan gate jadi tanpa rincian.
+sonar_api_get_sabar() {
+  local endpoint="$1" upaya=0 keluaran=""
+  while (( upaya < 3 )); do
+    upaya=$((upaya + 1))
+    if [[ -n "${SONAR_TOKEN}" ]]; then
+      keluaran="$(printf 'header = "Authorization: Bearer %s"\nurl = "%s%s"\n' \
+        "${SONAR_TOKEN}" "${SONAR_HOST_URL}" "${endpoint}" \
+        | curl -fsS --max-time 60 --config - 2>/dev/null)" && { printf '%s' "${keluaran}"; return 0; }
+    else
+      keluaran="$(curl -fsS --max-time 60 "${SONAR_HOST_URL}${endpoint}" 2>/dev/null)" && { printf '%s' "${keluaran}"; return 0; }
+    fi
+    sleep 5
+  done
+  return 1
+}
+
 # ---------------------------------------------------------------------------
 # 1. Preflight: Pastikan bahasa 'rust' terdaftar di server
 # ---------------------------------------------------------------------------
@@ -239,7 +257,7 @@ for c in data.get('projectStatus', {}).get('conditions', []):
   # Sebutkan issue-nya. Tanpa ini log hanya bilang "1 violation" dan penelusuran
   # harus lewat API SonarQube yang tokennya cuma ada di CI.
   if [[ -n "${SONAR_TOKEN:-}" ]]; then
-    sonar_api_get "/api/issues/search?componentKeys=${SONAR_PROJECT_KEY}&sinceLeakPeriod=true&resolved=false&ps=20" \
+    sonar_api_get_sabar "/api/issues/search?componentKeys=${SONAR_PROJECT_KEY}&sinceLeakPeriod=true&resolved=false&ps=20" \
       | python3 -c "
 import sys, json
 for i in json.loads(sys.stdin.read()).get('issues', []):

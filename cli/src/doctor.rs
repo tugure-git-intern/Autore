@@ -13,6 +13,10 @@ const AMBANG_DISK_PCT: u32 = 90;
 const TMP_BASI_DETIK: u64 = 600;
 const DIR_CI: &str = "/usr/local/lib/autore-ci";
 
+/// Berkas yang wajib ada di dir CI: job promote/rollback memanggil ketiganya dari
+/// sana, sementara `install.sh` hanya memasang `autore` ke `/usr/local/bin`.
+const BERKAS_CI: &[&str] = &["autore", "ci-deploy-by-digest.sh", "notify-kabar.sh"];
+
 pub struct CheckResult {
     pub name: &'static str,
     pub ok: bool,
@@ -91,7 +95,9 @@ enum Aksi {
 }
 
 fn home_dir() -> PathBuf {
-    std::env::var("HOME").map(PathBuf::from).unwrap_or_else(|_| PathBuf::from("."))
+    std::env::var("HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| PathBuf::from("."))
 }
 
 fn ukuran(path: &Path) -> String {
@@ -109,12 +115,21 @@ fn cadangan_boleh_dihapus(daftar: &[String], simpan: usize) -> Vec<String> {
 
 /// Direktori aset yang bukan versi terpasang (nama `v<versi>`).
 fn aset_lama(daftar: &[String], versi: &str) -> Vec<String> {
-    daftar.iter().filter(|d| d.trim_start_matches('v') != versi).cloned().collect()
+    daftar
+        .iter()
+        .filter(|d| d.trim_start_matches('v') != versi)
+        .cloned()
+        .collect()
 }
 
 /// Persen terpakai dari keluaran `df --output=pcent,avail` (" 72%  27G").
 fn persen_disk(baris: &str) -> Option<u32> {
-    baris.split_whitespace().next()?.trim_end_matches('%').parse().ok()
+    baris
+        .split_whitespace()
+        .next()?
+        .trim_end_matches('%')
+        .parse()
+        .ok()
 }
 
 /// Versi biner yang benar-benar terpasang (`/usr/local/bin/autore`), fallback versi crate.
@@ -125,8 +140,12 @@ fn versi_terpasang() -> String {
 }
 
 fn daftar_dir(dir: &Path) -> Vec<String> {
-    let Ok(isi) = fs::read_dir(dir) else { return Vec::new() };
-    isi.flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect()
+    let Ok(isi) = fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    isi.flatten()
+        .map(|e| e.file_name().to_string_lossy().to_string())
+        .collect()
 }
 
 /// Cadangan biner di DIR_CI, terbaru dulu.
@@ -145,7 +164,9 @@ fn cadangan_ci() -> Vec<String> {
 fn sampah_tmp() -> Vec<(PathBuf, bool)> {
     let mut out = Vec::new();
     let batas = std::time::SystemTime::now() - std::time::Duration::from_secs(TMP_BASI_DETIK);
-    let Ok(isi) = fs::read_dir("/tmp") else { return out };
+    let Ok(isi) = fs::read_dir("/tmp") else {
+        return out;
+    };
     for e in isi.flatten() {
         let nama = e.file_name().to_string_lossy().to_string();
         if !nama.starts_with("autore-") || !e.path().is_dir() {
@@ -180,7 +201,9 @@ pub fn cek_kebersihan() -> Vec<Sampah> {
                 format!("{} boleh dihapus", buang.len())
             }
         ),
-        aksi: vec![Aksi::Hapus(buang.iter().map(|n| Path::new(DIR_CI).join(n)).collect())],
+        aksi: vec![Aksi::Hapus(
+            buang.iter().map(|n| Path::new(DIR_CI).join(n)).collect(),
+        )],
     });
 
     let versi = versi_terpasang();
@@ -217,7 +240,13 @@ pub fn cek_kebersihan() -> Vec<Sampah> {
         } else {
             cache
                 .iter()
-                .map(|p| format!("{} {}", p.file_name().unwrap_or_default().to_string_lossy(), ukuran(p)))
+                .map(|p| {
+                    format!(
+                        "{} {}",
+                        p.file_name().unwrap_or_default().to_string_lossy(),
+                        ukuran(p)
+                    )
+                })
                 .collect::<Vec<_>>()
                 .join(", ")
         },
@@ -225,7 +254,11 @@ pub fn cek_kebersihan() -> Vec<Sampah> {
     });
 
     let tmp = sampah_tmp();
-    let basi: Vec<PathBuf> = tmp.iter().filter(|(_, b)| *b).map(|(p, _)| p.clone()).collect();
+    let basi: Vec<PathBuf> = tmp
+        .iter()
+        .filter(|(_, b)| *b)
+        .map(|(p, _)| p.clone())
+        .collect();
     out.push(Sampah {
         nama: "Kebersihan: Sampah /tmp",
         ok: tmp.len() <= AMBANG_TMP,
@@ -304,7 +337,9 @@ fn hapus(path: &Path) -> Result<(), String> {
     if out.status.success() {
         Ok(())
     } else {
-        Err(format!("gagal hapus {p} - jalankan manual: sudo rm -rf {p}"))
+        Err(format!(
+            "gagal hapus {p} - jalankan manual: sudo rm -rf {p}"
+        ))
     }
 }
 
@@ -312,7 +347,9 @@ fn hapus(path: &Path) -> Result<(), String> {
 pub fn bersihkan_kebersihan() -> usize {
     println!(
         "\n{}",
-        "=== AUTORE DOCTOR - Membersihkan Sampah Aman ===".bold().cyan()
+        "=== AUTORE DOCTOR - Membersihkan Sampah Aman ==="
+            .bold()
+            .cyan()
     );
     let mut berhasil = 0usize;
     let mut manual: Vec<String> = Vec::new();
@@ -477,6 +514,47 @@ fn cek_port_nyata() -> CheckResult {
     }
 }
 
+/// Nama berkas CI yang hilang atau tidak executable di `dir`.
+fn berkas_ci_hilang(dir: &Path) -> Vec<String> {
+    BERKAS_CI
+        .iter()
+        .filter(|nama| {
+            let path = dir.join(nama);
+            if !path.is_file() {
+                return true;
+            }
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                fs::metadata(&path)
+                    .map(|m| m.permissions().mode() & 0o111 == 0)
+                    .unwrap_or(true)
+            }
+            #[cfg(not(unix))]
+            false
+        })
+        .map(|nama| nama.to_string())
+        .collect()
+}
+
+/// Runner baru bisa lolos doctor lalu gagal di promosi pertama kalau dir CI tidak
+/// diperiksa: skrip deploy dan notifikasi tidak dipasang oleh `install.sh`.
+fn cek_dir_ci() -> CheckResult {
+    let hilang = berkas_ci_hilang(Path::new(DIR_CI));
+    CheckResult {
+        name: "Autore CI Library (/usr/local/lib/autore-ci)",
+        ok: hilang.is_empty(),
+        detail: if hilang.is_empty() {
+            format!("{DIR_CI} (autore + skrip deploy/notifikasi siap)")
+        } else {
+            format!(
+                "belum lengkap: {} hilang/tidak executable — promosi & rollback akan gagal (pasang lewat runner/setup-agent.sh)",
+                hilang.join(", ")
+            )
+        },
+    }
+}
+
 pub fn collect_checks() -> Vec<CheckResult> {
     let mut results = vec![
         check_cmd(
@@ -513,7 +591,6 @@ pub fn collect_checks() -> Vec<CheckResult> {
         detail: s.detail,
     }));
 
-
     let agent_active = run_cmd("systemctl", &["is-active", "jenkins-agent"])
         .map(|v| v == "active")
         .unwrap_or(false);
@@ -535,6 +612,8 @@ pub fn collect_checks() -> Vec<CheckResult> {
     ] {
         results.push(check_container(label, cname));
     }
+
+    results.push(cek_dir_ci());
 
     let bin_ok = std::path::Path::new("/usr/local/bin/autore").exists();
     results.push(CheckResult {
@@ -633,6 +712,34 @@ mod tests {
     }
 
     #[test]
+    fn berkas_ci_hilang_menemukan_berkas_yang_belum_ada() {
+        let tmp = tempfile::tempdir().unwrap();
+        assert_eq!(berkas_ci_hilang(tmp.path()).len(), BERKAS_CI.len());
+
+        for nama in BERKAS_CI {
+            fs::write(tmp.path().join(nama), b"").unwrap();
+        }
+        assert_eq!(
+            berkas_ci_hilang(tmp.path()),
+            vec![
+                "autore".to_string(),
+                "ci-deploy-by-digest.sh".to_string(),
+                "notify-kabar.sh".to_string()
+            ],
+            "berkas tanpa izin eksekusi harus dilaporkan"
+        );
+
+        for nama in BERKAS_CI {
+            let path = tmp.path().join(nama);
+            let mut izin = fs::metadata(&path).unwrap().permissions();
+            use std::os::unix::fs::PermissionsExt;
+            izin.set_mode(0o755);
+            fs::set_permissions(&path, izin).unwrap();
+        }
+        assert!(berkas_ci_hilang(tmp.path()).is_empty());
+    }
+
+    #[test]
     fn doctor_memeriksa_port() {
         let names: Vec<&str> = collect_checks().into_iter().map(|c| c.name).collect();
         assert!(names.contains(&"Port Ledger"));
@@ -658,8 +765,14 @@ mod tests {
 
     #[test]
     fn cadangan_sisakan_tiga_terbaru() {
-        let daftar: Vec<String> = ["e", "d", "c", "b", "a"].iter().map(|s| s.to_string()).collect();
-        assert_eq!(cadangan_boleh_dihapus(&daftar, 3), vec!["b".to_string(), "a".to_string()]);
+        let daftar: Vec<String> = ["e", "d", "c", "b", "a"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        assert_eq!(
+            cadangan_boleh_dihapus(&daftar, 3),
+            vec!["b".to_string(), "a".to_string()]
+        );
         assert!(cadangan_boleh_dihapus(&daftar[..2], 3).is_empty());
     }
 

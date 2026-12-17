@@ -55,6 +55,93 @@ pub fn tulis_rahasia(path: &Path, isi: &str) -> Result<(), String> {
     hasil.map_err(|e| format!("Gagal menyimpan {}: {e}", path.display()))
 }
 
+// ===== Aturan rahasia bersama: dipakai scanner repo dan penyamaran konsol =====
+//
+// Dua tempat itu dulu punya daftar sendiri dan keduanya terlalu sempit: `PASS=`,
+// `OPENAI_KEY=`, `NEXUS_PASS=`, token `Bearer`, header kunci privat, dan sandi di
+// DSN `skema://user:sandi@host` lolos dari keduanya. Sekarang daftarnya satu.
+
+/// Nama kunci yang nilainya dianggap rahasia. Pencocokan terjadi di dalam kata,
+/// jadi `db_password`, `NEXUS_PASS`, dan `auth_token` ikut tertangkap.
+pub const NAMA_RAHASIA: &[&str] = &[
+    "password",
+    "passwd",
+    "pass",
+    "secret",
+    "token",
+    "api_key",
+    "apikey",
+    "private_key",
+    "access_key",
+    "client_secret",
+    "auth_token",
+    "bot_token",
+    "openai_key",
+    "nexus_pass",
+];
+
+/// Awalan nilai yang bentuknya sudah pasti rahasia.
+pub const AWALAN_RAHASIA: &[&str] = &[
+    "sk-",
+    "ghp_",
+    "gho_",
+    "glpat-",
+    "xoxb-",
+    "xoxp-",
+    "AKIA",
+    "-----BEGIN",
+];
+
+/// Nilai contoh/dokumentasi, bukan kredensial sebenarnya.
+pub const PLACEHOLDER_RAHASIA: &[&str] = &[
+    "changeme",
+    "example",
+    "your_",
+    "your-",
+    "dummy",
+    "redacted",
+    "placeholder",
+    "contoh",
+];
+
+/// Bentuk nilai yang menunjuk variabel/env, bukan isi rahasia.
+const RUJUKAN_NILAI: &[&str] = &[
+    "os.",
+    "getenv",
+    "env(",
+    "process.env",
+    "std::env",
+    "${",
+    "{{",
+    "$(",
+];
+
+/// True bila `nilai` jelas contoh atau rujukan variabel, bukan rahasia tertulis.
+pub fn nilai_bukan_rahasia(nilai: &str) -> bool {
+    let v = nilai
+        .trim()
+        .trim_matches(|c| matches!(c, '"' | '\'' | '`' | ';' | ','));
+    if v.len() < 6 {
+        return true;
+    }
+    // Template (`{nama_variabel}`) dan elipsis dokumentasi (`ghp_AB...MNOP`).
+    if v.contains('{') || v.contains('…') || v.contains("...") {
+        return true;
+    }
+    let kecil = v.to_ascii_lowercase();
+    if PLACEHOLDER_RAHASIA.iter().any(|p| kecil.contains(p)) {
+        return true;
+    }
+    if RUJUKAN_NILAI.iter().any(|p| kecil.starts_with(p)) {
+        return true;
+    }
+    // Nilai tersamar/titik-titik atau tanpa satu pun huruf: bukan kredensial.
+    if kecil.chars().all(|c| matches!(c, '*' | 'x' | '.' | '-')) {
+        return true;
+    }
+    !kecil.chars().any(|c| c.is_ascii_alphabetic())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -62,6 +149,16 @@ mod tests {
 
     fn dir() -> tempfile::TempDir {
         tempfile::tempdir().unwrap()
+    }
+
+    #[test]
+    fn nilai_contoh_dan_rujukan_dilewati() {
+        assert!(nilai_bukan_rahasia("changeme"));
+        assert!(nilai_bukan_rahasia("contoh-isi-panjang"));
+        assert!(nilai_bukan_rahasia("os.environ[DB]"));
+        assert!(nilai_bukan_rahasia("${DB_PASSWORD}"));
+        assert!(nilai_bukan_rahasia("30"));
+        assert!(!nilai_bukan_rahasia("RahasiaManusia"));
     }
 
     #[test]

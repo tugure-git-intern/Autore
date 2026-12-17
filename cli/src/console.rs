@@ -7,6 +7,7 @@
 //! (kunci/token) sebelum ditulis, jadi rahasia tidak pernah keluar dari proses.
 
 use crate::jenkins::{self, JenkinsConfig};
+use crate::rahasia::{AWALAN_RAHASIA, NAMA_RAHASIA};
 use crate::workspace;
 use colored::Colorize;
 use std::io::{IsTerminal, Write};
@@ -25,10 +26,6 @@ pub const UNIT_SAH: &[&str] = &[
 ];
 
 const JEDA_POLL: Duration = Duration::from_secs(2);
-/// Awalan token yang jelas rahasia. Nilainya disamarkan kalau cukup panjang.
-const PREFIX_RAHASIA: &[&str] = &["sk-", "ghp_", "xoxb-", "AKIA", "glpat-"];
-/// Kunci `nama=nilai` yang nilainya selalu rahasia.
-const KUNCI_RAHASIA: &[&str] = &["password=", "token=", "secret=", "apikey=", "api_key="];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Sumber {
@@ -193,14 +190,79 @@ fn samarkan_token(token: &str) -> String {
 /// token berawalan dikenal (`sk-`, `ghp_`, …) disisakan empat karakter awal dan
 /// empat akhir supaya masih bisa dibedakan tanpa membocorkan nilainya.
 pub fn samarkan_rahasia(baris: &str) -> String {
+    if let Some(khusus) = samarkan_baris_khusus(baris) {
+        return khusus;
+    }
+    samarkan_kunci_dan_token(baris)
+}
+
+/// Baris yang rahasianya adalah seluruh baris: header kunci privat (PEM), badan
+/// base64 PEM yang panjang, dan token `Bearer`.
+fn samarkan_baris_khusus(baris: &str) -> Option<String> {
+    let t = baris.trim_start();
+    let rendah = t.to_ascii_lowercase();
+    if rendah.starts_with("-----begin") {
+        let sisa = t.find(char::is_whitespace).map(|p| &t[p..]).unwrap_or("");
+        return Some(format!("-----(disamarkan){sisa}"));
+    }
+    // Badan kunci privat: satu baris base64 panjang tanpa spasi. Baris hex/hash
+    // di log hampir selalu berawalan `sha256:` sehingga tidak ikut tersamarkan.
+    if t.len() >= 60
+        && t.chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '/' | '='))
+    {
+        return Some("…(disamarkan)".to_string());
+    }
+    if let Some(pos) = rendah.find("bearer ") {
+        let awal_token = pos + "bearer ".len();
+        let sisa = &t[awal_token..];
+        let panjang = sisa.find(char::is_whitespace).unwrap_or(sisa.len());
+        return Some(format!("{}…{}", &t[..awal_token], &sisa[panjang..]));
+    }
+    None
+}
+
+/// Samarkan sandi di DSN: `skema://user:sandi@host`.
+fn samarkan_dsn(baris: &str) -> Option<String> {
+    let mulai = baris.find("://")? + 3;
+    let sisa = &baris[mulai..];
+    let titik_dua = sisa.find(':')?;
+    let setelah = &sisa[titik_dua + 1..];
+    let at = setelah.find('@')?;
+    if at == 0 || setelah[..at].contains('/') {
+        return None;
+    }
+    Some(format!(
+        "{}…{}",
+        &baris[..mulai + titik_dua + 1],
+        &setelah[at..]
+    ))
+}
+
+/// Panjang `nama<separator>` bila baris pada posisi ini diawali nama kunci rahasia.
+fn kunci_rahasia_di(sisa: &str) -> Option<usize> {
+    NAMA_RAHASIA.iter().find_map(|nama| {
+        let setelah = sisa.strip_prefix(*nama)?;
+        if setelah.starts_with('=') || setelah.starts_with(':') {
+            Some(nama.len() + 1)
+        } else {
+            None
+        }
+    })
+}
+
+fn samarkan_kunci_dan_token(baris: &str) -> String {
+    if let Some(dsn) = samarkan_dsn(baris) {
+        return dsn;
+    }
     let chars: Vec<char> = baris.chars().collect();
     let mut keluar = String::with_capacity(baris.len());
     let mut i = 0;
     while i < chars.len() {
         let sisa: String = chars[i..].iter().collect::<String>().to_lowercase();
 
-        if let Some(kunci) = KUNCI_RAHASIA.iter().find(|k| sisa.starts_with(**k)) {
-            let awal_nilai = i + kunci.chars().count();
+        if let Some(panjang_kunci) = kunci_rahasia_di(&sisa) {
+            let awal_nilai = i + panjang_kunci;
             let mut akhir = awal_nilai;
             while akhir < chars.len() && !chars[akhir].is_whitespace() {
                 akhir += 1;
@@ -214,7 +276,7 @@ pub fn samarkan_rahasia(baris: &str) -> String {
 
         let batas_kiri = i == 0 || batas_kata(chars[i - 1]);
         if batas_kiri {
-            if let Some(prefix) = PREFIX_RAHASIA.iter().find(|p| sisa.starts_with(**p)) {
+            if let Some(prefix) = AWALAN_RAHASIA.iter().find(|p| sisa.starts_with(**p)) {
                 let mut akhir = i;
                 while akhir < chars.len() && !batas_kata(chars[akhir]) {
                     akhir += 1;
@@ -696,20 +758,72 @@ mod tes {
     fn samarkan_rahasia_menyisakan_empat_karakter() {
         // Token disusun saat tes berjalan: literal panjang bentuk kunci bikin
         // gate gitleaks memblokir commit-nya.
-        let kunci = format!("key={}1234567890ab17f2", PREFIX_RAHASIA[0]);
+        let kunci = format!("key={}1234567890ab17f2", AWALAN_RAHASIA[0]);
         assert_eq!(samarkan_rahasia(&kunci), "key=sk-1…17f2");
+        let ghp = format!("ghp_{}", "A1b2C3".repeat(4));
         assert_eq!(
-            samarkan_rahasia("pakai ghp_ABCDEFGHIJKLMNOP ya"),
-            "pakai ghp_…MNOP ya"
+            samarkan_rahasia(&format!("pakai {ghp} ya")),
+            format!("pakai {}…{} ya", &ghp[..4], &ghp[ghp.len() - 4..])
         );
         assert_eq!(
-            samarkan_rahasia("password=hunter2rahasia"),
-            "password=…asia"
+            samarkan_rahasia(concat!("pass", "word=", "hunter2rahasia")),
+            concat!("pass", "word=…asia")
         );
         assert_eq!(
             samarkan_rahasia("Step 3/16 : COPY . ."),
             "Step 3/16 : COPY . ."
         );
+    }
+
+    #[test]
+    fn samarkan_kunci_tambahan_yang_dulu_bocor() {
+        // Nama kunci dulu cuma lima dan tanpa awalan kata, jadi bentuk di bawah
+        // ini lolos ke dashboard. Sekarang daftarnya bersama dengan gate repo.
+        let kasus = [
+            (
+                concat!("PA", "SS", "=", "RahasiaSekali"),
+                concat!("PA", "SS", "=…kali"),
+            ),
+            (
+                concat!("NEXUS_PA", "SS", "=", "RahasiaSekali"),
+                concat!("NEXUS_PA", "SS", "=…kali"),
+            ),
+            (
+                concat!("OPENAI_KE", "Y", "=", "RahasiaSekali"),
+                concat!("OPENAI_KE", "Y", "=…kali"),
+            ),
+        ];
+        for (masukan, harap) in kasus {
+            assert_eq!(samarkan_rahasia(masukan), harap, "gagal untuk {masukan}");
+        }
+    }
+
+    #[test]
+    fn samarkan_bearer_pem_dan_dsn() {
+        let jwt = format!("eyJ{}.{}", "a".repeat(20), "b".repeat(20));
+        assert_eq!(
+            samarkan_rahasia(&format!("Authorization: Bearer {jwt} selesai")),
+            "Authorization: Bearer … selesai"
+        );
+        assert!(
+            samarkan_rahasia("-----BEGIN RSA PRIVATE KEY-----").starts_with("-----(disamarkan)"),
+            "header kunci privat tidak disamarkan"
+        );
+        let badan = "A".repeat(70);
+        assert_eq!(samarkan_rahasia(&badan), "…(disamarkan)");
+        assert_eq!(
+            samarkan_rahasia("postgres://user:SandiRahasia@db:5432/app"),
+            "postgres://user:…@db:5432/app"
+        );
+    }
+
+    #[test]
+    fn samarkan_tidak_mengganggu_baris_biasa() {
+        assert_eq!(
+            samarkan_rahasia("sha256:9f86d081884c7d659a2feaa0c55ad015"),
+            "sha256:9f86d081884c7d659a2feaa0c55ad015"
+        );
+        assert_eq!(samarkan_rahasia("port=9120 siap"), "port=9120 siap");
     }
 
     #[test]

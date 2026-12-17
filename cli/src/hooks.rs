@@ -870,7 +870,8 @@ exec /usr/bin/git "$@"
         fs::write(
             repo.path().join("cfg.env"),
             concat!(
-                "SLACK_BOT=xoxb-123456789012-",
+                "SLACK_BOT=xoxb-",
+                "123456789012-",
                 "1234567890123-AbCdEfGhIjKlMnOpQrStUvWx\n"
             ),
         )

@@ -32,6 +32,148 @@ pub fn scan_directory(root: &Path) -> Result<ScanReport, String> {
     scan_directory_with(root, &ScanOptions::default())
 }
 
+/// Pola rahasia yang dipakai gate repo. Daftar nama kunci dan awalan token
+/// berasal dari `rahasia` supaya gate ini dan penyamaran log konsol tidak pernah
+/// berbeda cakupan.
+struct AturanRahasia {
+    /// `nama_kunci = "nilai"` — berlaku untuk semua berkas.
+    nama_berkutip: Regex,
+    /// `nama_kunci = nilai` tanpa kutip — hanya untuk berkas konfigurasi
+    /// (`.env`, `*.ini`, `*.conf`, `docker-compose*.yml`). Di source code bentuk
+    /// ini muncul sebagai identifier/tipe (`PasswordDisplayMode::Hidden`) atau
+    /// fixture tes, jadi repo-wide terlalu berisik.
+    nama_polos: Regex,
+    /// Token berbentuk khas: `sk-…`, `ghp_…`, JWT (`eyJ…`), header kunci privat.
+    awalan: Regex,
+}
+
+impl AturanRahasia {
+    fn baru() -> Result<Self, String> {
+        let daftar_nama = crate::rahasia::NAMA_RAHASIA.join("|");
+        let nama_berkutip = Regex::new(&format!(
+            r#"(?i)(?:^|[^a-z0-9_])(?:[a-z0-9]+[_-])*(?:{daftar_nama})\s*[:=]\s*(?:"([^"\n]{{6,}})"|'([^'\n]{{6,}})')"#
+        ))
+        .map_err(|e| format!("Gagal menyusun pola nama rahasia: {e}"))?;
+
+        let nama_polos = Regex::new(&format!(
+            r#"(?i)(?:^|[^a-z0-9_])(?:[a-z0-9]+[_-])*(?:{daftar_nama})\s*=\s*([^\s"'\\#]{{8,}})"#
+        ))
+        .map_err(|e| format!("Gagal menyusun pola rahasia polos: {e}"))?;
+
+        let daftar_awalan = crate::rahasia::AWALAN_RAHASIA
+            .iter()
+            .map(|a| regex::escape(a))
+            .collect::<Vec<_>>()
+            .join("|");
+        let awalan = Regex::new(&format!(
+            r"(?i)(?:(?:{daftar_awalan})[A-Za-z0-9_\-+/=]{{8,}}|bearer\s+[A-Za-z0-9._\-]{{16,}})"
+        ))
+        .map_err(|e| format!("Gagal menyusun pola awalan rahasia: {e}"))?;
+
+        Ok(Self {
+            nama_berkutip,
+            nama_polos,
+            awalan,
+        })
+    }
+
+    /// Satu baris dianggap bocor bila ada awalan token khas, atau `nama = nilai`
+    /// yang nilainya bukan contoh/rujukan variabel. `polos` menyalakan bentuk
+    /// tanpa kutip (hanya untuk berkas konfigurasi).
+    fn cocok(&self, baris: &[u8], polos: bool) -> bool {
+        for ketemu in self.awalan.find_iter(baris) {
+            let potongan = String::from_utf8_lossy(ketemu.as_bytes());
+            // Elipsis = contoh dokumentasi (`ghp_AB...MNOP`), bukan kunci asli.
+            if potongan.contains("...") || potongan.contains('…') {
+                continue;
+            }
+            return true;
+        }
+        if rahasia_bernilai(self.nama_berkutip.captures_iter(baris)) {
+            return true;
+        }
+        polos && rahasia_bernilai(self.nama_polos.captures_iter(baris))
+    }
+}
+
+/// True bila ada tangkapan yang nilainya bukan contoh/rujukan variabel.
+fn rahasia_bernilai<'a>(tangkapan: impl Iterator<Item = regex::bytes::Captures<'a>>) -> bool {
+    for c in tangkapan {
+        let nilai = (1..c.len())
+            .filter_map(|i| c.get(i))
+            .map(|m| String::from_utf8_lossy(m.as_bytes()).to_string())
+            .next()
+            .unwrap_or_default();
+        if !crate::rahasia::nilai_bukan_rahasia(&nilai) {
+            return true;
+        }
+    }
+    false
+}
+
+/// Berkas yang bentuk isinya memang `NAMA=nilai` untuk konfigurasi.
+fn berkas_config(path: &Path) -> bool {
+    let nama = path.file_name().and_then(|s| s.to_str()).unwrap_or("");
+    if nama == ".env" || nama.starts_with(".env.") || nama.ends_with(".env") {
+        return true;
+    }
+    if nama.starts_with("docker-compose") && (nama.ends_with(".yml") || nama.ends_with(".yaml")) {
+        return true;
+    }
+    matches!(
+        path.extension().and_then(|e| e.to_str()),
+        Some("ini" | "properties" | "conf" | "cfg")
+    )
+}
+
+/// Berkas yang diabaikan git (`.env` lokal, artefak e2e, `.next-e2e`, …). Yang
+/// tidak akan pernah di-commit tidak boleh memblokir commit orang lain.
+fn diabaikan_git(root: &Path) -> std::collections::HashSet<PathBuf> {
+    let mut set = std::collections::HashSet::new();
+    let toplevel = std::process::Command::new("git")
+        .arg("-C")
+        .arg(root)
+        .args(["rev-parse", "--show-toplevel"])
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| PathBuf::from(String::from_utf8_lossy(&o.stdout).trim().to_string()));
+    let (Some(toplevel), Ok(akar)) = (toplevel, root.canonicalize()) else {
+        return set;
+    };
+    if toplevel.canonicalize().map(|p| p != akar).unwrap_or(true) {
+        return set;
+    }
+    let Ok(out) = std::process::Command::new("git")
+        .arg("-C")
+        .arg(root)
+        .args([
+            "ls-files",
+            "-z",
+            "--others",
+            "--ignored",
+            "--exclude-standard",
+            "--directory",
+        ])
+        .output()
+    else {
+        return set;
+    };
+    if !out.status.success() {
+        return set;
+    }
+    for bagian in out.stdout.split(|&b| b == 0) {
+        if bagian.is_empty() {
+            continue;
+        }
+        let rel = String::from_utf8_lossy(bagian)
+            .trim_end_matches('/')
+            .to_string();
+        set.insert(root.join(rel));
+    }
+    set
+}
+
 pub fn scan_directory_with(root: &Path, opts: &ScanOptions) -> Result<ScanReport, String> {
     if !root.exists() {
         return Err(format!("Direktori '{}' tidak ditemukan", root.display()));
@@ -67,18 +209,10 @@ pub fn scan_directory_with(root: &Path, opts: &ScanOptions) -> Result<ScanReport
         ),
     ];
 
-    // (?i): kunci kredensial sering ditulis huruf kecil (db_password, api_key).
-    let secret_regex = Regex::new(concat!(
-        r#"(?i)(gh"#,
-        r#"p_[A-Za-z0-9]{20,}|AK"#,
-        r#"IA[0-9A-Z]{16}|-----BEGIN (RSA|OPENSSH|EC|PRIVATE) KEY-----|(PASS"#,
-        r#"WORD|SEC"#,
-        r#"RET|API_K"#,
-        r#"EY|PRIVATE_K"#,
-        r#"EY|BOT_TO"#,
-        r#"KEN)\s*[:=]\s*['"][^'"]{6,}['"])"#
-    ))
-    .unwrap();
+    // Daftar nama kunci dan awalan token ada di `rahasia` (dipakai juga oleh
+    // penyamaran log konsol) — satu sumber, dua pemakai.
+    let rahasia = AturanRahasia::baru()?;
+    let diabaikan = diabaikan_git(root);
 
     let mut report = ScanReport::default();
     visit_dir(
@@ -86,14 +220,17 @@ pub fn scan_directory_with(root: &Path, opts: &ScanOptions) -> Result<ScanReport
         &canonical_root,
         opts,
         &dangerous_rules,
-        &secret_regex,
+        &rahasia,
+        &diabaikan,
         &mut report,
     )?;
     Ok(report)
 }
 
 fn should_skip_dir(name: &str, opts: &ScanOptions) -> bool {
-    if name == ".git" {
+    // `.git` dan `vendor` (kode pihak ketiga hasil vendoring) tidak pernah jadi
+    // tanggung jawab gate ini.
+    if matches!(name, ".git" | "vendor") {
         return true;
     }
     if opts.skip_build_dirs {
@@ -144,7 +281,8 @@ fn visit_dir(
     canonical_root: &Path,
     opts: &ScanOptions,
     dangerous_rules: &[(&str, Regex)],
-    secret_regex: &Regex,
+    rahasia: &AturanRahasia,
+    diabaikan: &std::collections::HashSet<PathBuf>,
     report: &mut ScanReport,
 ) -> Result<(), String> {
     let entries = match fs::read_dir(dir) {
@@ -218,6 +356,10 @@ fn visit_dir(
             continue;
         }
 
+        if diabaikan.contains(&path) {
+            continue;
+        }
+
         if lmeta.is_dir() {
             if !should_skip_dir(&name_str, opts) {
                 visit_dir(
@@ -225,7 +367,8 @@ fn visit_dir(
                     canonical_root,
                     opts,
                     dangerous_rules,
-                    secret_regex,
+                    rahasia,
+                    diabaikan,
                     report,
                 )?;
             }
@@ -245,7 +388,7 @@ fn visit_dir(
         if name_str == "Dockerfile" || name_str.starts_with("Dockerfile.") {
             report.scanned_files += 1;
             check_dockerfile(&path, report)?;
-            check_file_bytes(&path, &[], secret_regex, report);
+            check_file_bytes(&path, &[], rahasia, berkas_config(&path), report);
             continue;
         }
 
@@ -255,7 +398,7 @@ fn visit_dir(
         } else {
             dangerous_rules
         };
-        check_file_bytes(&path, active_rules, secret_regex, report);
+        check_file_bytes(&path, active_rules, rahasia, berkas_config(&path), report);
     }
     Ok(())
 }
@@ -310,7 +453,8 @@ fn trim_ascii(mut s: &[u8]) -> &[u8] {
 fn check_file_bytes(
     path: &Path,
     dangerous_rules: &[(&str, Regex)],
-    secret_regex: &Regex,
+    rahasia: &AturanRahasia,
+    polos: bool,
     report: &mut ScanReport,
 ) {
     let bytes = match fs::read(path) {
@@ -347,7 +491,7 @@ fn check_file_bytes(
             }
         }
 
-        if secret_regex.is_match(line) {
+        if rahasia.cocok(line, polos) {
             report.violations.push(Violation {
                 file: path.to_path_buf(),
                 line: line_no,
@@ -526,6 +670,77 @@ mod tests {
             "berkas contoh tidak boleh dianggap bocor: {:?}",
             report.violations
         );
+    }
+
+    #[test]
+    fn secret_tanpa_kutip_ditangkap() {
+        let tmp = TempDir::new().unwrap();
+        fs::write(
+            tmp.path().join(".env"),
+            concat!("DB_", "PASS", "=", "RahasiaManusia", "\n"),
+        )
+        .unwrap();
+
+        let report = scan_directory(tmp.path()).unwrap();
+        assert!(
+            rules(&report).contains(&"hardcoded-secret".to_string()),
+            "password polos tanpa kutip lolos gate: {:?}",
+            report.violations
+        );
+    }
+
+    #[test]
+    fn secret_berkutip_tetap_ditangkap() {
+        let tmp = TempDir::new().unwrap();
+        fs::write(
+            tmp.path().join("config.py"),
+            concat!("API_", "KEY=\"", "abc123def456\",\n"),
+        )
+        .unwrap();
+
+        let report = scan_directory(tmp.path()).unwrap();
+        assert!(rules(&report).contains(&"hardcoded-secret".to_string()));
+    }
+
+    #[test]
+    fn placeholder_dan_rujukan_env_dilewati() {
+        let tmp = TempDir::new().unwrap();
+        fs::write(
+            tmp.path().join(".env.example"),
+            concat!(
+                "DB_",
+                "PASS",
+                "=",
+                "changeme",
+                "\n",
+                "AUTH_",
+                "TOKEN=${DB_PASSWORD}\n",
+                "openai_",
+                "key=your_key_here\n"
+            ),
+        )
+        .unwrap();
+
+        let report = scan_directory(tmp.path()).unwrap();
+        assert!(
+            rules(&report).is_empty(),
+            "contoh/rujukan tidak boleh dianggap bocor: {:?}",
+            report.violations
+        );
+    }
+
+    #[test]
+    fn token_berawalan_tetap_ditangkap() {
+        let tmp = TempDir::new().unwrap();
+        let token = format!("{}{}", "glpat-", "A1b2C3".repeat(4));
+        fs::write(
+            tmp.path().join("catatan.txt"),
+            format!("pakai {token} untuk clone\n"),
+        )
+        .unwrap();
+
+        let report = scan_directory(tmp.path()).unwrap();
+        assert!(rules(&report).contains(&"hardcoded-secret".to_string()));
     }
 
     #[test]

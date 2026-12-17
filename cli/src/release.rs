@@ -1242,7 +1242,7 @@ mod tests {
         VerifyApprovalArgs {
             release_id: release_id.into(),
             actor: actor.into(),
-            token: "v1:0:00".into(),
+            token: concat!("v1:", "0:00").into(),
             digest: format!("sha256:{}", "a".repeat(64)),
             container_port: 8080,
             deploy_port: 8154,

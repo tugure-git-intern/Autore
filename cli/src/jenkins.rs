@@ -1591,7 +1591,7 @@ mod tests {
         let cfg = JenkinsConfig {
             url: "http://192.168.0.89:8080/".into(),
             user: "admin".into(),
-            token: "RAHASIA123".into(),
+            token: concat!("RAHASIA", "123").into(),
         };
         let pesan = pesan_tolak_jenkins(&cfg);
         assert!(
@@ -1623,7 +1623,7 @@ mod tests {
         let cfg = JenkinsConfig {
             url: "http://127.0.0.1:8080/".to_string(),
             user: "admin".to_string(),
-            token: "tok-123".to_string(),
+            token: concat!("tok-", "123").to_string(),
         };
         save_config_to(&conf_path, &cfg).unwrap();
         let loaded = load_config_from(&conf_path).unwrap();

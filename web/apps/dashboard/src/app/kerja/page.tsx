@@ -310,6 +310,7 @@ export default function KerjaPage() {
       >
         {buka === null ? null : (
           <IsiRincian
+            key={buka.sha}
             ringkas={ringkasDariPekerjaan(buka, pilih ?? "")}
             pekerjaan={buka}
             rilis={rilisPekerjaan(buka, audit)}

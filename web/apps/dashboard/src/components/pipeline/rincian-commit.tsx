@@ -17,6 +17,14 @@ const LABEL_STATUS: Record<PerubahanBerkas["status"], KunciTerjemah> = {
 };
 
 /**
+ * Batas baris daftar berkas sebelum sisanya disembunyikan di balik tombol.
+ * Commit yang mengubah ratusan berkas membuat "Total baris" dan isi
+ * perubahannya tenggelam di bawah daftar — padahal itu yang dicari orang
+ * begitu laci dibuka.
+ */
+const BATAS_BERKAS = 10;
+
+/**
  * Kepala rincian. Cukup untuk menggambar rincian walau pekerjaannya tidak
  * terbaca, dan cukup untuk halaman yang sudah punya pekerjaannya sendiri
  * (Rekap Kerja) tanpa perlu meminta ulang `/api/kerja`.
@@ -200,6 +208,9 @@ export function IsiRincian({
   // Berkas biner tidak dihitung git: kalau semua berkasnya begitu, baris total
   // "+0 −0" cuma menyamar jadi informasi.
   const adaAngka = perubahan.some((berkas) => berkas.tambah !== null || berkas.hapus !== null);
+  const [semuaBerkas, setSemuaBerkas] = useState(false);
+  const berkasTampil = semuaBerkas ? perubahan : perubahan.slice(0, BATAS_BERKAS);
+  const sisaBerkas = perubahan.length - berkasTampil.length;
 
   return (
     <div className="space-y-4">
@@ -242,7 +253,7 @@ export function IsiRincian({
           <p className="mt-2 text-sm text-muted">{t("laci.tanpaPerubahan")}</p>
         ) : (
           <ul className="mt-2 divide-y divide-gray-100 dark:divide-[var(--color-line)]">
-            {perubahan.map((berkas) => (
+            {berkasTampil.map((berkas) => (
               <li
                 key={`${berkas.status}:${berkas.berkas}`}
                 className="flex items-baseline gap-2 py-1.5 text-sm"
@@ -263,6 +274,15 @@ export function IsiRincian({
             ))}
           </ul>
         )}
+        {sisaBerkas > 0 ? (
+          <button
+            type="button"
+            onClick={() => setSemuaBerkas(true)}
+            className="mt-2 w-full rounded-md border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-[var(--color-line)] dark:bg-[var(--bg-canvas)] dark:text-[var(--color-ink)] dark:hover:bg-[var(--bg-sidebar)]"
+          >
+            {t("laci.tampilkanSemua").replace("{n}", String(sisaBerkas))}
+          </button>
+        ) : null}
         {adaAngka ? (
           <p className="mt-2 text-xs tabular-nums text-muted">
             {`${t("laci.total")}: `}
@@ -342,5 +362,7 @@ export function RincianCommit({ run }: { run: RunRecord }) {
     );
   }
 
-  return <IsiRincian ringkas={ringkasDariRun(run)} pekerjaan={isi.pekerjaan} />;
+  return (
+    <IsiRincian key={`${run.app}:${run.number}`} ringkas={ringkasDariRun(run)} pekerjaan={isi.pekerjaan} />
+  );
 }

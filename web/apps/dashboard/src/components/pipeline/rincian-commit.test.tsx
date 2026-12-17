@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vitest";
 import { BahasaProvider } from "@/components/bahasa-provider";
 import type { KerjaPayload, RunRecord } from "@/lib/contracts";
@@ -101,6 +101,36 @@ test("berkas biner tidak ditulis +0 −0", async () => {
   expect(screen.getAllByText("−2")).toHaveLength(2);
   expect(screen.queryByText("−0")).toBeNull();
   expect(screen.queryByText("+0")).toBeNull();
+});
+
+const berkasBanyak = (jumlah: number) =>
+  Array.from({ length: jumlah }, (_, i) => ({
+    status: "diubah" as const,
+    berkas: `berkas-${String(i + 1).padStart(2, "0")}.txt`,
+    tambah: 1,
+    hapus: 0,
+  }));
+
+test("daftar berkas panjang dipangkas sepuluh baris, sisanya di balik tombol", async () => {
+  gambar(payload(berkasBanyak(25)));
+
+  await waitFor(() => expect(screen.getByText("berkas-10.txt")).toBeTruthy());
+  expect(screen.queryByText("berkas-11.txt")).toBeNull();
+  expect(screen.getByText("25 berkas berubah")).toBeTruthy();
+  expect(screen.getByText("Total baris:")).toBeTruthy();
+
+  fireEvent.click(screen.getByRole("button", { name: "Tampilkan 15 berkas lainnya" }));
+
+  expect(screen.getByText("berkas-25.txt")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /berkas lainnya/ })).toBeNull();
+});
+
+test("daftar sepuluh berkas atau kurang tampil utuh tanpa tombol", async () => {
+  gambar(payload(berkasBanyak(10)));
+
+  await waitFor(() => expect(screen.getByText("berkas-10.txt")).toBeTruthy());
+  expect(screen.getByText("Total baris:")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /berkas lainnya/ })).toBeNull();
 });
 
 test("commit yang salinan repo tak terbaca tetap menjelaskan keadaannya", async () => {

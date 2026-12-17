@@ -340,6 +340,7 @@ export default function AntreanPage() {
               </p>
             )}
             <IsiRincian
+              key={rincianKerja.pekerjaan.sha}
               ringkas={ringkasDariPekerjaan(rincianKerja.pekerjaan, rincianKerja.penulis)}
               pekerjaan={rincianKerja.pekerjaan}
               rilis={null}

@@ -4,6 +4,28 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 const HOOK_MARKER: &str = "# Managed by Autore CLI (pre-commit security gate)";
+
+/// Lapis ketiga hook: format Rust. Pemeriksa format satu-satunya ada di workflow
+/// GitHub yang hanya berjalan pada pull_request, sedangkan commit di repo ini masuk
+/// langsung ke main — drift format jadi tak terlihat sampai ada PR.
+const FORMAT_GATE_SNIPPET: &str = r#"
+# Jenkins agent dan shell non-login sering tidak memasukkan ~/.cargo/bin ke PATH.
+if [ -x "$HOME/.cargo/bin/cargo" ]; then
+  PATH="$HOME/.cargo/bin:$PATH"
+fi
+
+if [ -f cli/Cargo.toml ] && command -v cargo >/dev/null 2>&1; then
+  if (cd cli && cargo fmt --version >/dev/null 2>&1); then
+    if ! (cd cli && cargo fmt --all --check >/dev/null 2>&1); then
+      printf 'BLOKIR: format Rust belum rapi. Jalankan: (cd cli && cargo fmt --all), lalu commit ulang.\n' >&2
+      exit 1
+    fi
+    printf '==> [Autore Pre-Commit Gate] Format Rust: rapi.\n'
+  else
+    printf 'PERINGATAN: rustfmt tidak terpasang; pemeriksaan format dilewati.\n' >&2
+  fi
+fi
+"#;
 const USER_BACKUP_NAME: &str = "pre-commit.user-backup";
 
 /// Lapis 2 gate pre-commit: Gitleaks native pada perubahan yang siap di-commit.
@@ -207,6 +229,7 @@ if [ -n "$VERSI_BIN" ] && [ "$VERSI_BIN" != "$VERSI_PIN" ]; then
   printf 'PERINGATAN: gate memakai autore %s, sedangkan pemasang hook %s; temuan bisa berbeda.\n' \
     "$VERSI_BIN" "$VERSI_PIN" >&2
 fi
+{format_gate}
 "$BIN" scan "${{SCAN_FLAGS[@]}}" --path "."
 
 {secret_gate}
@@ -221,6 +244,7 @@ printf '==> [Autore Pre-Commit Gate] LULUS! Commit diizinkan.\n'
         marker = HOOK_MARKER,
         backup = USER_BACKUP_NAME,
         secret_gate = SECRET_GATE_SNIPPET,
+        format_gate = FORMAT_GATE_SNIPPET,
         versi = versi,
     );
 
@@ -832,6 +856,10 @@ exec /usr/bin/git "$@"
         assert!(
             isi.contains("AUTORE_BIN"),
             "hook wajib memakai binary yang memasangnya lebih dulu:\n{isi}"
+        );
+        assert!(
+            isi.contains("cargo fmt --all --check"),
+            "hook wajib memeriksa format Rust:\n{isi}"
         );
     }
 

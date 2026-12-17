@@ -72,7 +72,7 @@ export function ringkasDariPekerjaan(pekerjaan: PekerjaanCommit, penulis: string
 type Isi =
   | { jenis: "memuat" }
   | { jenis: "tolak" }
-  | { jenis: "gagal" }
+  | { jenis: "gagal"; pesan: string | null }
   | { jenis: "ada"; pekerjaan: PekerjaanCommit | null };
 
 /**
@@ -148,7 +148,7 @@ function IsiKode({ app, sha }: { app: string; sha: string }) {
       ) : null}
       {isi.jenis === "gagal" ? (
         <p role="alert" className="mt-2 text-sm text-red-700 dark:text-red-300">
-          {t("laci.gagal")}
+          {isi.pesan ?? t("laci.gagal")}
         </p>
       ) : null}
       {isi.jenis === "ada" && isi.isi.teks.trim() === "" ? (
@@ -318,7 +318,7 @@ export function RincianCommit({ run }: { run: RunRecord }) {
         return;
       }
       if (hasil.jenis === "gagal") {
-        setIsi({ jenis: "gagal" });
+        setIsi({ jenis: "gagal", pesan: hasil.pesan });
         return;
       }
       const pekerjaan =
@@ -337,7 +337,7 @@ export function RincianCommit({ run }: { run: RunRecord }) {
   if (isi.jenis === "gagal") {
     return (
       <p role="alert" className="text-sm text-red-700 dark:text-red-300">
-        {t("laci.gagal")}
+        {isi.pesan ?? t("laci.gagal")}
       </p>
     );
   }

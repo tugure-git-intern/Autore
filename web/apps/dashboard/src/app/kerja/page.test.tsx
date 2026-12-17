@@ -52,6 +52,26 @@ describe("KerjaPage", () => {
     vi.spyOn(klien, "fetchIsiPerubahan").mockResolvedValue({ jenis: "kosong" });
   });
 
+  it("kegagalan menampilkan sebab dari server, bukan kalimat umum", async () => {
+    const sebab = "Terlalu banyak permintaan (maksimal 120 aksi per menit). Silakan tunggu sebentar.";
+    vi.spyOn(klien, "fetchKerja").mockResolvedValue({ jenis: "gagal", pesan: sebab });
+
+    render(<KerjaPage />);
+
+    await waitFor(() => expect(screen.getByText(sebab)).toBeTruthy());
+    expect(screen.queryByText("Server tidak mengembalikan data rekap kerja.")).toBeNull();
+  });
+
+  it("tanpa sebab dari server, kalimat umum halaman tetap dipakai", async () => {
+    vi.spyOn(klien, "fetchKerja").mockResolvedValue({ jenis: "gagal", pesan: null });
+
+    render(<KerjaPage />);
+
+    await waitFor(() =>
+      expect(screen.getByText("Server tidak mengembalikan data rekap kerja.")).toBeTruthy(),
+    );
+  });
+
   it("mendaftar orang dulu, pekerjaan orang terpilih di sebelahnya", async () => {
     vi.spyOn(klien, "fetchKerja").mockResolvedValue({ jenis: "ada", kerja: KERJA });
 

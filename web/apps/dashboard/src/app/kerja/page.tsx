@@ -15,7 +15,7 @@ import { fetchKerja } from "@/lib/kerja-client";
 type Isi =
   | { jenis: "memuat" }
   | { jenis: "tolak" }
-  | { jenis: "gagal" }
+  | { jenis: "gagal"; pesan: string | null }
   | { jenis: "ada"; kerja: KerjaPayload };
 
 /**
@@ -92,7 +92,7 @@ export default function KerjaPage() {
     void fetchKerja().then((hasil) => {
       if (!hidup) return;
       if (hasil.jenis !== "ada") {
-        setIsi({ jenis: hasil.jenis === "terlarang" ? "tolak" : "gagal" });
+        setIsi(hasil.jenis === "terlarang" ? { jenis: "tolak" } : { jenis: "gagal", pesan: hasil.pesan });
         return;
       }
       setIsi({ jenis: "ada", kerja: hasil.kerja });
@@ -124,7 +124,7 @@ export default function KerjaPage() {
     return (
       <div role="alert" className="rounded-lg border border-red-200 p-4 dark:border-red-900">
         <p className="text-sm font-semibold text-red-700 dark:text-red-300">{t("kerja.gagalJudul")}</p>
-        <p className="mt-1 text-sm text-muted">{t("kerja.gagalUmum")}</p>
+        <p className="mt-1 text-sm text-muted">{isi.pesan ?? t("kerja.gagalUmum")}</p>
       </div>
     );
   }

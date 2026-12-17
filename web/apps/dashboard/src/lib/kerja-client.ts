@@ -7,7 +7,7 @@ import { validateIsiPerubahan, validateKerjaPayload, type IsiPerubahan, type Ker
 export type HasilKerja =
   | { jenis: "ada"; kerja: KerjaPayload }
   | { jenis: "terlarang" }
-  | { jenis: "gagal"; pesan: string };
+  | { jenis: "gagal"; pesan: string | null };
 
 /** Satu-satunya tempat alamat rekap kerja ditulis. */
 export const ALAMAT_KERJA = "/api/kerja";
@@ -17,15 +17,29 @@ export const ALAMAT_KERJA = "/api/kerja";
  * isinya, jadi amplopnya dibuka dulu — kalau tidak, halaman selalu melaporkan
  * "gagal dimuat" walau API membalas 200.
  */
+/**
+ * Sebab dari server dipakai apa adanya. "Terlalu banyak permintaan" dan
+ * "Jenkins tidak menjawab" butuh tanggapan berbeda dari pembaca, sedangkan satu
+ * kalimat umum membuat keduanya terbaca seperti dashboard yang rusak. `null`
+ * berarti permintaan tidak pernah sampai ke server, jadi halaman memakai
+ * kalimat umumnya sendiri.
+ */
+async function pesanGalat(res: Response): Promise<string> {
+  const badan = (await res.json().catch(() => null)) as { error?: unknown } | null;
+  const pesan = typeof badan?.error === "string" ? badan.error.trim() : "";
+  return pesan === "" ? `HTTP ${res.status}` : pesan;
+}
+
 export async function fetchKerja(signal?: AbortSignal): Promise<HasilKerja> {
   try {
     const res = await fetch(ALAMAT_KERJA, { cache: "no-store", signal });
     if (res.status === 403) return { jenis: "terlarang" };
-    if (!res.ok) return { jenis: "gagal", pesan: `HTTP ${res.status}` };
+    if (!res.ok) return { jenis: "gagal", pesan: await pesanGalat(res) };
     const amplop = (await res.json()) as { data?: unknown };
     return { jenis: "ada", kerja: validateKerjaPayload(amplop.data) };
-  } catch (galat) {
-    return { jenis: "gagal", pesan: galat instanceof Error ? galat.message : String(galat) };
+  } catch {
+    // Tidak sampai ke server: tidak ada sebab untuk ditampilkan.
+    return { jenis: "gagal", pesan: null };
   }
 }
 
@@ -37,7 +51,7 @@ export type HasilIsi =
   | { jenis: "ada"; isi: IsiPerubahan }
   | { jenis: "terlarang" }
   | { jenis: "kosong" }
-  | { jenis: "gagal"; pesan: string };
+  | { jenis: "gagal"; pesan: string | null };
 
 /**
  * Isi perubahan satu commit. Alamatnya turunan dari alamat rekap kerja supaya
@@ -61,10 +75,11 @@ export async function fetchIsiPerubahan(
         ? { jenis: "kosong" }
         : { jenis: "gagal", pesan: "HTTP 404 dari dashboard, bukan dari API" };
     }
-    if (!res.ok) return { jenis: "gagal", pesan: `HTTP ${res.status}` };
+    if (!res.ok) return { jenis: "gagal", pesan: await pesanGalat(res) };
     const amplop = (await res.json()) as { data?: unknown };
     return { jenis: "ada", isi: validateIsiPerubahan(amplop.data) };
-  } catch (galat) {
-    return { jenis: "gagal", pesan: galat instanceof Error ? galat.message : String(galat) };
+  } catch {
+    // Tidak sampai ke server: tidak ada sebab untuk ditampilkan.
+    return { jenis: "gagal", pesan: null };
   }
 }

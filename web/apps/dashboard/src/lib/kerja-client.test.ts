@@ -5,7 +5,7 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { fetchIsiPerubahan } from "./kerja-client";
+import { fetchIsiPerubahan, fetchKerja } from "./kerja-client";
 
 function jawab(body: unknown, init: ResponseInit = {}): Response {
   return new Response(typeof body === "string" ? body : JSON.stringify(body), {
@@ -67,5 +67,44 @@ describe("fetchIsiPerubahan", () => {
     vi.stubGlobal("fetch", vi.fn(async () => jawab({ error: "terlarang" }, { status: 403 })));
 
     expect(await fetchIsiPerubahan("cek", "3e73cc7")).toEqual({ jenis: "terlarang" });
+  });
+});
+
+/**
+ * Halaman Rekap Kerja dulu menyamarkan semua kegagalan jadi satu kalimat umum,
+ * jadi "terlalu banyak permintaan" terbaca seperti data yang hilang. Kontraknya:
+ * sebab dari server diteruskan, dan hanya kegagalan yang tidak sampai ke server
+ * yang jatuh ke kalimat umum halaman.
+ */
+describe("sebab kegagalan dari server", () => {
+  const PESAN = "Terlalu banyak permintaan (maksimal 120 aksi per menit). Silakan tunggu sebentar.";
+
+  it("fetchKerja meneruskan pesan server, bukan cuma kode HTTP", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => jawab({ error: PESAN }, { status: 429 })));
+
+    expect(await fetchKerja()).toEqual({ jenis: "gagal", pesan: PESAN });
+  });
+
+  it("kegagalan tanpa badan JSON jatuh ke kode HTTP", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 502 })));
+
+    expect(await fetchKerja()).toEqual({ jenis: "gagal", pesan: "HTTP 502" });
+  });
+
+  it("permintaan yang tidak sampai ke server tidak punya sebab", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new TypeError("Failed to fetch");
+      }),
+    );
+
+    expect(await fetchKerja()).toEqual({ jenis: "gagal", pesan: null });
+  });
+
+  it("isi perubahan ikut meneruskan pesan server", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => jawab({ error: PESAN }, { status: 429 })));
+
+    expect(await fetchIsiPerubahan("cek", "3e73cc7")).toEqual({ jenis: "gagal", pesan: PESAN });
   });
 });

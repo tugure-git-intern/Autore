@@ -236,6 +236,18 @@ for c in data.get('projectStatus', {}).get('conditions', []):
             c.get('metricKey'), c.get('actualValue'),
             c.get('comparator'), c.get('errorThreshold')), file=sys.stderr)
 " <<< "${QG_RESP}"
+  # Sebutkan issue-nya. Tanpa ini log hanya bilang "1 violation" dan penelusuran
+  # harus lewat API SonarQube yang tokennya cuma ada di CI.
+  if [[ -n "${SONAR_TOKEN:-}" ]]; then
+    sonar_api_get "/api/issues/search?componentKeys=${SONAR_PROJECT_KEY}&sinceLeakPeriod=true&resolved=false&ps=20" \
+      | python3 -c "
+import sys, json
+for i in json.loads(sys.stdin.read()).get('issues', []):
+    print('  * {} {}:{} {}'.format(
+        i['rule'], i['component'].split(':')[-1], i.get('line', '-'),
+        i['message'][:150]), file=sys.stderr)
+" || true
+  fi
   exit 1
 fi
 log "Quality Gate LULUS (status: OK)!"

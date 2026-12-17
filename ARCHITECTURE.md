@@ -68,7 +68,7 @@ flowchart TD
 
 1. Dashboard requests status, history, active builds, SBOM, and releases from Hono API.
 2. API invokes the Rust CLI for host/Jenkins-backed data such as dashboard status, run history, active builds, and SBOM artifacts.
-3. `GET /api/releases?app=<app>` reads the file-backed `release-state.json`, folds release events using `@autore/contracts`, and returns the derived release/deployment/environment view. A missing `app` is `400`; a ledger read/fold error is `502`.
+3. `GET /api/releases?app=<app>` reads the append-only ledger segments `release-state/YYYY-MM.jsonl` (plus the legacy `release-state.json` if it still exists), folds release events using `@autore/contracts`, and returns the derived release/deployment/environment view. A missing `app` is `400`; a ledger read/fold error is `502`.
 4. Dashboard validates payloads with fail-closed validators from `@autore/contracts` before updating UI state.
 
 ### 3.2 Standard Action Flow (`POST /api/actions/*`)
@@ -80,7 +80,7 @@ flowchart TD
 
 ### 3.3 Release Workflow (`POST /api/releases/*`)
 
-1. `approve` and `reject` require role `qa`; rejection requires non-empty `alasan`. API appends decision events to `release-state.json`. Endpoints are `POST /api/releases/:id/approve`, `/reject`, `/promote`, and `/rollback`, and each handler re-reads the caller's role from the allowlist.
+1. `approve` and `reject` require role `qa`; rejection requires non-empty `alasan`. API appends decision events to the ledger (`release-state/YYYY-MM.jsonl`). Endpoints are `POST /api/releases/:id/approve`, `/reject`, `/promote`, and `/rollback`, and each handler re-reads the caller's role from the allowlist.
 2. `promote` requires role `admin`, release status `disetujui`, staging's active deployment digest to match the release, and a different promoter from approver. API asks CLI to trigger `<app>-promote`; job deploys by digest without rebuilding.
 3. `rollback` requires an explicit `environment`. Staging requires role `qa`; production requires `admin`. API selects latest healthy non-active deployment, then asks CLI to trigger `<app>-rollback` by digest.
 4. CLI owns Jenkins credentials and job triggers. Jenkins promote/rollback jobs use canonical Jenkinsfiles from Autore `main`; the release ledger records deployment outcomes.
@@ -97,4 +97,4 @@ flowchart TD
 2. **Dashboard Binding:** Both `dev` and `start` in `web/apps/dashboard/package.json` pass `-H 0.0.0.0`, deliberately: one process serves the office LAN and the tailnet. Which of those reaches it is enforced by the host firewall/proxy, not the bind address. Do not narrow it to the tailnet IP unless local access is no longer wanted — `cli/src/launcher.rs` probes the bound host, so the two values must change together.
 3. **Fail-Closed Type Contracts:** `@autore/contracts` rejects malformed, unknown, or truncated payloads. Dashboard components never cast API responses blindly.
 4. **Trusted Runner Execution:** The Jenkins pipeline (`vars/autorePipeline.groovy`) executes security gates from trusted system paths (`/usr/local/lib/autore-ci/`).
-5. **Static Byte Guard & Native Gitleaks:** The pre-commit hook (`cli/src/hooks.rs`) executes byte-level regex inspection and native `gitleaks protect --staged` before any commit is accepted into version control.
+5. **Static Byte Guard & Native Gitleaks:** The pre-commit hook (`cli/src/hooks.rs`) executes byte-level regex inspection and native `gitleaks git --staged` (gitleaks v8.21; `protect` is the pre-v8.19 command name) before any commit is accepted into version control.

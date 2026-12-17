@@ -64,7 +64,7 @@ Aturan body (ditegakkan 400):
 1. API menjalankan `autore release trigger-rollback` untuk job Jenkins `<app>-rollback` (`Jenkinsfile.rollback`), agent `vps-runner-1`. Kalau job belum ada (HTTP 404), CLI mendaftarkan job dari repo Autore `main` lalu memicu rollback dalam request yang sama.
 2. Job memakai binary kanonik `/usr/local/lib/autore-ci/autore` + `ci-deploy-by-digest.sh` mode rollback.
 3. Skrip menarik image **by digest**, mengganti container, lalu health check.
-4. Hasil ditulis sebagai event `rollback` dengan `outcome` `rolled_back` atau `rollback_failed` dan `health` `ok`/`gagal`.
+4. Hasil ditulis sebagai event `deploy_result` (tidak ada kind `rollback`) dengan `outcome` `rolled_back`, `rollback_failed`, atau `failed_no_active`, dan `health` `ok`/`gagal`.
 
 Satu job per commit; tidak ada retry otomatis dan tidak ada rollback berantai.
 

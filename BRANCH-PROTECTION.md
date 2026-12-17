@@ -80,7 +80,7 @@ dilaporkan "sudah terkunci" dan tidak ada permintaan tulis tambahan.
 | `Secret scanning: ... 404` | secret scanning butuh repo publik atau paket GitHub Advanced Security. Kunci branch tetap terpasang. |
 
 Token dibaca dari `AUTORE_GITHUB_TOKEN`, lalu `GH_TOKEN`/`GITHUB_TOKEN`, lalu
-`~/.config/autore/github_token`, lalu `~/.git-credentials`.
+`~/.config/autore/github.token`, lalu `~/.git-credentials`.
 
 ## Cek hasilnya
 

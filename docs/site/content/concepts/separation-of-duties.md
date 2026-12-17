@@ -24,26 +24,25 @@ effect on the next click — there is no session copy to expire.
 
 | Route | Minimum role |
 |---|---|
-| `/api/runs`, `/api/active`, `/api/releases`, `/api/status`, `/api/version`, `/api/actions/*`, `/api/sbom/:app`, `/api/audit/log`, `/api/notifikasi`, `/api/peran`, `/api/peran.docx`, `/api/releases/:id/bukti` | `dev` |
-| `/api/releases/:id/approve`, `/api/releases/:id/reject`, `/api/releases/:id/rollback` | `qa` |
-| `/api/actions/remove`, `/api/settings/users`, `/api/settings/environments` | `admin` |
+| `/api/runs`, `/api/active`, `/api/releases`, `/api/status`, `/api/version`, `/api/actions/*`, `/api/cabang/:app`, `/api/kerja`, `/api/kerja/isi`, `/api/console`, `/api/sbom/:app`, `/api/audit/log`, `/api/notifikasi`, `/api/notifikasi/dibaca`, `/api/peran`, `/api/peran.docx`, `/api/releases/:id/bukti` | `dev` |
+| `/api/releases/:id/approve`, `/api/releases/:id/reject`, `/api/releases/:id/rollback` (staging), `/api/antrean`, `/api/antrean/:id/dibuka` | `qa` |
+| `/api/releases/:id/promote`, `/api/releases/:id/rollback` (production), `/api/actions/remove`, `/api/settings/users`, `/api/settings/environments` | `admin` |
 
 Everything except `GET /` requires a session: no cookie means `401`, a logged-in
 account that is not in the allowlist means `403`.
 
-## The honest gap: admin covers qa
+## Separation of duties at promotion
 
-Because `admin` is "at least `qa`", an `admin` account can approve a release **and
-promote it to production itself**. Today the separation of duties in this office
-holds because different people hold the roles — the approver is a `qa` account and
-the promoter is an `admin` account — **not** because the system forbids an admin
-from doing both.
+Because `admin` is "at least `qa`", an `admin` account *can* approve a release. It
+cannot then promote that same release: `POST /api/releases/:id/promote` compares
+`approved_by` with the acting login and answers `403`
+(`web/apps/api/src/release-promote.ts`), and Jenkins re-verifies the signed approval
+token with `autore release verify-approval` before it deploys anything
+(`Jenkinsfile.promote`).
 
-The roles document therefore marks every account that can both approve and
-promote (`kuasa ganda`) and states the gap in its notes instead of implying a
-control that does not exist. Making "approver ≠ promoter" a hard rule (a token
-that records *who* approved, checked again at promotion) is a proposed control for
-next year's audit, not something already enforced.
+The roles document still marks accounts that hold both capabilities (`kuasa ganda`),
+because the capability itself is real — what is enforced is that one person cannot
+approve and promote the same release.
 
 ## Producing the document
 

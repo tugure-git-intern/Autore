@@ -9,7 +9,7 @@ Welcome to the Autore project. This document provides setup instructions, develo
 ### 1.1 Required Toolchains
 
 - **Rust:** Version 1.85+ (install via `rustup`).
-- **Node.js:** Version 20 LTS or higher, with `npm` 10+.
+- **Node.js:** Version 22.12 or higher (matches `engines` in `web/package.json`), with `npm` 10+.
 - **Gitleaks:** Version `v8.21.2` (pinned to match CI quality gates).
 - **Git:** Version 2.30+.
 - **Docker:** (Optional for local CLI dev, required for full container builds).

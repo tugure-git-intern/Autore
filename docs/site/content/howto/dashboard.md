@@ -18,8 +18,9 @@ Who may enter is an allowlist, `web/allowed-users.json`, mapping `login` to a ro
 when set. A valid GitHub login outside the list lands on `/403`; an unknown one
 lands on `/login`.
 
-The session is a signed cookie valid for 8 hours. Revoking someone takes effect
-after the service restarts, so pair a removal with `autore restart`.
+The session is a signed cookie valid for 8 hours. The API re-reads the allowlist on
+every request, so removing an account or changing its role takes effect on that
+account's next request — no restart needed.
 
 ## What the pages are for
 
@@ -121,10 +122,12 @@ for normal text.
 
 ## Roles
 
-`dev` can build, scan, and deploy to staging. Promotion to production needs `qa` or
-`admin` — the button is visible to every role and the server rejects what the role
-may not do, with a message naming your role. A `403` means "logged in, not allowed";
-a `401` means "session gone" and sends you to `/login`.
+`dev` can build, scan, and deploy to staging. Promotion to production needs `admin`:
+`qa` approves or rejects, it does not promote. The promoter must also be a different
+account from the approver — the API answers `403` on self-promotion. The button is
+visible to every role and the server rejects what the role may not do, with a message
+naming your role. A `403` means "logged in, not allowed"; a `401` means "session gone"
+and sends you to `/login`.
 
 ## Editing the allowlist
 

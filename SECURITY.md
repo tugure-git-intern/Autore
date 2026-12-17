@@ -8,10 +8,10 @@ report a problem, and what the platform already guarantees so reports focus on r
 
 | Version | Supported |
 |---|---|
-| 0.5.x (current) | Yes, security fixes are released on `main` |
-| 0.4.x and older | No |
+| 0.6.x (current) | Yes, security fixes are released on `main` |
+| 0.5.x and older | No |
 
-Only the latest `0.5.x` release receives patches. Tags are rebuilt from `main`; older images are not
+Only the latest `0.6.x` release receives patches. Tags are rebuilt from `main`; older images are not
 retro-patched.
 
 ## Reporting a Vulnerability

@@ -271,8 +271,10 @@ export default function AntreanPage() {
                     </p>
                   )}
                   <p className="text-xs text-gray-500 dark:text-[var(--color-muted)]">
-                    {tf("antrean.dimintaOleh", { nama: item.dibuat_oleh })} ·{" "}
-                    {relativeTime(item.dibuat_pada, sekarang, bahasa)} · {jamAbsolut(item.dibuat_pada)}
+                    {item.dibuat_oleh.trim().toLowerCase() === "pipeline"
+                      ? t("antrean.dariPipeline")
+                      : tf("antrean.dimintaOleh", { nama: item.dibuat_oleh })}{" "}
+                    · {relativeTime(item.dibuat_pada, sekarang, bahasa)} · {jamAbsolut(item.dibuat_pada)}
                   </p>
                   <p className="text-xs text-gray-500 dark:text-[var(--color-muted)]">
                     {tf("antrean.menungguSejak", {

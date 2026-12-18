@@ -91,6 +91,19 @@ describe("AntreanPage", () => {
     expect(screen.getByText(/Dibuka ryusicode/)).toBeTruthy();
   });
 
+  it("mengganti label \"Diminta pipeline\" jadi masuk antrean dari pipeline", async () => {
+    vi.spyOn(klien, "fetchAntrean").mockResolvedValue({
+      dibuat_pada: "2026-12-16T05:00:00Z",
+      items: [item({ dibuat_oleh: "pipeline" })],
+    });
+
+    render(<AntreanPage />);
+    await waitFor(() => expect(screen.getByTestId("kartu-antrean")).toBeTruthy());
+
+    expect(screen.getByText(/Masuk antrean dari pipeline/)).toBeTruthy();
+    expect(screen.queryByText(/Diminta pipeline/)).toBeNull();
+  });
+
   it("menandai kartu dibuka lewat server saat tautan Pipeline ditekan", async () => {
     const tandai = vi.spyOn(klien, "tandaiDibuka").mockResolvedValue({
       dibuka_oleh: "ryusicode",

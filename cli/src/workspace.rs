@@ -20,6 +20,7 @@ pub(crate) fn workspace_dir() -> PathBuf {
 /// Satu project yang tercatat di `registry.tsv`.
 pub(crate) struct Proyek {
     pub(crate) nama: String,
+    #[allow(dead_code)]
     pub(crate) deploy_port: u16,
 }
 
@@ -107,14 +108,19 @@ pub(crate) fn container_ada(nama: &str) -> bool {
 }
 
 /// Rentang port deploy di host: kebiasaan lama kelipatan 10 dari 8003, lalu celah lain.
+/// Sekarang hanya dipakai tes alokator lama; alokasi produksi ada di `lingkungan`.
+#[cfg(test)]
 const PORT_AWAL: u16 = 8003;
+#[cfg(test)]
 const PORT_TENGAH: u16 = 8200;
+#[cfg(test)]
 const PORT_AKHIR: u16 = 9000;
 
 /// Port deploy untuk `nama`. Port lama dipakai ulang kalau sudah terdaftar; port
 /// pilihan pengguna ditolak kalau sudah dikunci aplikasi lain atau sedang hidup —
 /// tidak pernah diganti diam-diam. Tidak menulis registry: pakai `catat_port`
 /// setelah aplikasi benar-benar dibuat.
+#[cfg(test)]
 pub(crate) fn pilih_port(
     workspace: &Path,
     nama: &str,
@@ -262,6 +268,7 @@ fn alokasi_port(workspace: &Path, nama: &str, pilihan: Option<u16>) -> Result<(u
 }
 
 /// Nama aplikasi lain yang sudah mengunci `port` di registry.
+#[cfg(test)]
 fn pemilik_port(workspace: &Path, nama: &str, port: u16) -> Option<String> {
     baca_registry(workspace)
         .into_iter()
@@ -270,6 +277,7 @@ fn pemilik_port(workspace: &Path, nama: &str, port: u16) -> Option<String> {
 }
 
 /// Port yang belum dikunci aplikasi lain **dan** belum di-listen proses mana pun.
+#[cfg(test)]
 fn saran_port_bebas(workspace: &Path, nama: &str) -> Option<u16> {
     let terkunci: Vec<u16> = baca_registry(workspace)
         .into_iter()
@@ -284,6 +292,7 @@ fn saran_port_bebas(workspace: &Path, nama: &str) -> Option<u16> {
         .find(|p| !terkunci.contains(p) && port_bebas(*p))
 }
 
+#[cfg(test)]
 fn pesan_port_bentrok(workspace: &Path, nama: &str, port: u16, sebab: &str) -> String {
     let saran = saran_port_bebas(workspace, nama)
         .map(|p| p.to_string())

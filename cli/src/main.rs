@@ -41,8 +41,8 @@ use std::io::IsTerminal;
 use std::path::PathBuf;
 use std::process;
 use templates::{
-    generate_project_files_dengan_health, validate_app_name, validate_deploy_port,
-    validate_org_name, InitConfig, TechStack, PATH_HEALTH_BAWAAN,
+    generate_project_files_dengan_health, validate_app_name, validate_org_name, InitConfig,
+    TechStack, PATH_HEALTH_BAWAAN,
 };
 
 #[derive(Parser)]
@@ -421,7 +421,12 @@ pub fn bootstrap_interactive_project(
     let project_dir = resolve_interactive_project_dir(base_dir, &cfg.app_name);
     // Port staging/production dikunci di ledger sebelum Jenkinsfile dirender, supaya
     // deployPort di repo = port staging yang benar dan promotion punya container_port.
-    let (staging_port, _, _) = lingkungan::pastikan_entri(workspace, &cfg.app_name, cfg.app_port)?;
+    let (staging_port, _, _) = lingkungan::pastikan_entri_pilihan(
+        workspace,
+        &cfg.app_name,
+        cfg.app_port,
+        Some(cfg.deploy_port),
+    )?;
     let path_health = tentukan_path_health(health_path, &project_dir)?;
     let files =
         generate_project_files_dengan_health(cfg, &project_dir, force, staging_port, &path_health)?;
@@ -1058,7 +1063,7 @@ enum Commands {
         #[arg(long)]
         app_port: Option<u16>,
 
-        /// Port host untuk deployment container (default: 8081)
+        /// Port host untuk deployment container (default: port staging bebas 8300-8399)
         #[arg(long)]
         deploy_port: Option<u16>,
 
@@ -1282,7 +1287,7 @@ enum Commands {
         #[arg(long)]
         app_port: Option<u16>,
 
-        /// Port host untuk deployment (default: port bebas pertama mulai 8081)
+        /// Port host untuk deployment (default: port staging bebas pertama 8300-8399)
         #[arg(long)]
         deploy_port: Option<u16>,
 
@@ -1334,7 +1339,7 @@ enum Commands {
         #[arg(long)]
         app_port: Option<u16>,
 
-        /// Port host untuk deployment (default: port bebas pertama)
+        /// Port host untuk deployment (default: port staging bebas pertama 8300-8399)
         #[arg(long)]
         deploy_port: Option<u16>,
 
@@ -1704,35 +1709,26 @@ fn execute_command(
                 None => resolved_stack.default_port(),
             };
 
-            // Satu alokator untuk kedua jalur (CLI & dashboard): lihat registry
-            // (port yang sudah dikunci aplikasi lain) + port yang sedang hidup.
+            // Port deploy memakai ledger lingkungan (staging + production);
+            // registry.tsv hanya cermin port staging. Saran dan pilihan pengguna
+            // harus lewat alokator yang sama supaya angka yang dijanjikan benar-benar
+            // dipakai Jenkinsfile dan container.
             let workspace = workspace::workspace_dir();
-            let saran_port = workspace::pilih_port(&workspace, &resolved_name, None)
-                .map(|(_, deploy)| deploy)
-                .unwrap_or(8081);
+            let saran_port = lingkungan::saran_port(&workspace, &resolved_name).unwrap_or(8300);
             let resolved_deploy_port = match deploy_port {
                 Some(p) => {
-                    if let Err(e) = validate_deploy_port(p) {
+                    if let Err(e) = lingkungan::validasi_port_pilihan(&workspace, &resolved_name, p)
+                    {
                         eprintln!("{} {}", "ERROR:".red().bold(), e);
                         return 1;
                     }
-                    match workspace::pilih_port(&workspace, &resolved_name, Some(p)) {
-                        Ok((_, deploy)) => deploy,
-                        Err(e) => {
-                            eprintln!("{} {}", "ERROR:".red().bold(), e);
-                            return 1;
-                        }
-                    }
+                    p
                 }
                 None if interactive => loop {
                     match ui_ask_u16("Port deploy di server (host)", saran_port) {
                         Some(p) => {
-                            if let Err(e) = validate_deploy_port(p) {
-                                eprintln!("{} {e}", "ERROR:".red().bold());
-                                continue;
-                            }
-                            match workspace::pilih_port(&workspace, &resolved_name, Some(p)) {
-                                Ok((_, deploy)) => break deploy,
+                            match lingkungan::validasi_port_pilihan(&workspace, &resolved_name, p) {
+                                Ok(()) => break p,
                                 Err(e) => eprintln!("{} {e}", "ERROR:".red().bold()),
                             }
                         }
@@ -1827,14 +1823,18 @@ fn execute_command(
                 }
             } else {
                 cetak_pindai(&output_dir, cfg.deploy_port);
-                let (staging_port, production_port, _) =
-                    match lingkungan::pastikan_entri(&workspace, &cfg.app_name, cfg.app_port) {
-                        Ok(pasangan) => pasangan,
-                        Err(e) => {
-                            eprintln!("{} {}", "ERROR:".red().bold(), e);
-                            return 1;
-                        }
-                    };
+                let (staging_port, production_port, _) = match lingkungan::pastikan_entri_pilihan(
+                    &workspace,
+                    &cfg.app_name,
+                    cfg.app_port,
+                    deploy_port,
+                ) {
+                    Ok(pasangan) => pasangan,
+                    Err(e) => {
+                        eprintln!("{} {}", "ERROR:".red().bold(), e);
+                        return 1;
+                    }
+                };
                 let path_health = match tentukan_path_health(health_path.as_deref(), &output_dir) {
                     Ok(p) => p,
                     Err(e) => {
@@ -2455,24 +2455,20 @@ fn execute_command(
             };
 
             let resolved_app_port = app_port.unwrap_or_else(|| resolved_stack.default_port());
-            // Alokator yang sama dengan init/dashboard: registry + port hidup.
+            // Alokator yang sama dengan init/dashboard: ledger lingkungan
+            // (staging + production) yang dicerminkan ke registry.
             let workspace = workspace::workspace_dir();
             let resolved_deploy_port = match deploy_port {
                 Some(p) => {
-                    if let Err(e) = validate_deploy_port(p) {
+                    if let Err(e) = lingkungan::validasi_port_pilihan(&workspace, &resolved_name, p)
+                    {
                         eprintln!("{} {}", "ERROR:".red().bold(), e);
                         return 1;
                     }
-                    match workspace::pilih_port(&workspace, &resolved_name, Some(p)) {
-                        Ok((_, deploy)) => deploy,
-                        Err(e) => {
-                            eprintln!("{} {}", "ERROR:".red().bold(), e);
-                            return 1;
-                        }
-                    }
+                    p
                 }
-                None => match workspace::pilih_port(&workspace, &resolved_name, None) {
-                    Ok((_, deploy)) => deploy,
+                None => match lingkungan::saran_port(&workspace, &resolved_name) {
+                    Ok(p) => p,
                     Err(e) => {
                         eprintln!("{} {}", "ERROR:".red().bold(), e);
                         return 1;
@@ -2547,14 +2543,18 @@ fn execute_command(
                     return 0;
                 }
             }
-            let (staging_port, production_port, _) =
-                match lingkungan::pastikan_entri(&workspace, &cfg.app_name, cfg.app_port) {
-                    Ok(pasangan) => pasangan,
-                    Err(e) => {
-                        eprintln!("{} {e}", "ERROR:".red().bold());
-                        return 1;
-                    }
-                };
+            let (staging_port, production_port, _) = match lingkungan::pastikan_entri_pilihan(
+                &workspace,
+                &cfg.app_name,
+                cfg.app_port,
+                deploy_port,
+            ) {
+                Ok(pasangan) => pasangan,
+                Err(e) => {
+                    eprintln!("{} {e}", "ERROR:".red().bold());
+                    return 1;
+                }
+            };
             let path_health = match tentukan_path_health(health_path.as_deref(), &target_dir) {
                 Ok(p) => p,
                 Err(e) => {
@@ -3169,7 +3169,7 @@ mod tests {
             app_name: "project-a".to_string(),
             stack: TechStack::Python,
             app_port: 8000,
-            deploy_port: 8081,
+            deploy_port: port_bebas_uji(),
         };
         let workspace = tmp.path().join("workspace");
         std::fs::create_dir_all(&workspace).unwrap();
@@ -3242,7 +3242,7 @@ mod tests {
             app_name: "klaim-api".to_string(),
             stack: TechStack::Python,
             app_port: 8000,
-            deploy_port: 8081,
+            deploy_port: port_bebas_uji(),
         };
         let workspace = tmp.path().join("workspace");
         std::fs::create_dir_all(&workspace).unwrap();
@@ -3276,17 +3276,22 @@ mod tests {
     #[test]
     fn discover_and_delete_project_safely_only_touches_valid_projects() {
         let tmp = TempDir::new().unwrap();
+        let port_a = port_bebas_uji();
+        let mut port_b = port_bebas_uji();
+        while port_b == port_a {
+            port_b = port_bebas_uji();
+        }
         let cfg_a = InitConfig {
             app_name: "project-a".to_string(),
             stack: TechStack::Python,
             app_port: 8000,
-            deploy_port: 8081,
+            deploy_port: port_a,
         };
         let cfg_b = InitConfig {
             app_name: "project-b".to_string(),
             stack: TechStack::NodeJs,
             app_port: 3000,
-            deploy_port: 8081,
+            deploy_port: port_b,
         };
         let workspace = tmp.path().join("workspace");
         std::fs::create_dir_all(&workspace).unwrap();
@@ -3442,6 +3447,13 @@ mod tests {
             std::fs::create_dir_all(induk).unwrap();
         }
         std::fs::write(p, isi).unwrap();
+    }
+
+    fn port_bebas_uji() -> u16 {
+        let probe = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = probe.local_addr().unwrap().port();
+        drop(probe);
+        port
     }
 
     #[test]

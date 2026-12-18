@@ -451,7 +451,7 @@ pub fn validate_deploy_port(port: u16) -> Result<(), String> {
     for (reserved, service) in RESERVED_INFRA_PORTS {
         if port == *reserved {
             return Err(format!(
-                "Port {port} sudah dipakai oleh infrastruktur CI/CD ({service}). Pilih port lain (contoh: 8081, 8083, 8084)"
+                "Port {port} sudah dipakai oleh infrastruktur CI/CD ({service}). Pilih port lain di rentang ledger (contoh: 8310, 8311)"
             ));
         }
     }

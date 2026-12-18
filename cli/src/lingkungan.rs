@@ -81,14 +81,170 @@ where
 /// `(staging_port, production_port, baru_dibuat)`. Dipanggil sebelum Jenkinsfile
 /// dirender supaya `deployPort` di repo = port di ledger, dan container staging
 /// sudah bisa diakses begitu pipeline pertama selesai (tanpa `env init` terpisah).
+#[cfg(test)]
 pub(crate) fn pastikan_entri(
     workspace: &Path,
     nama: &str,
     app_port: u16,
 ) -> Result<(u16, u16, bool), String> {
-    pastikan_entri_dengan(workspace, nama, app_port, workspace::port_bebas)
+    pastikan_entri_pilihan(workspace, nama, app_port, None)
 }
 
+/// Seperti `pastikan_entri`, tetapi menghormati pilihan port staging pengguna.
+///
+/// Tanpa `pilihan`, entri lama dipertahankan atau pasangan bebas pertama di
+/// rentang ledger dipakai. Dengan `pilihan`, port staging persis pilihan itu
+/// (validasi tetap menolak port infra/proses lain/app lain); port production
+/// dicari bebas di sekitarnya.
+pub(crate) fn pastikan_entri_pilihan(
+    workspace: &Path,
+    nama: &str,
+    app_port: u16,
+    pilihan: Option<u16>,
+) -> Result<(u16, u16, bool), String> {
+    pastikan_entri_pilihan_dengan(workspace, nama, app_port, pilihan, workspace::port_bebas)
+}
+
+/// Saran port staging untuk `nama`: entri lama dipertahankan; kalau belum ada,
+/// ambil staging dari pasangan port bebas berikutnya di rentang ledger.
+pub(crate) fn saran_port(workspace: &Path, nama: &str) -> Result<u16, String> {
+    saran_port_dengan(workspace, nama, &workspace::port_bebas)
+}
+
+fn saran_port_dengan<F>(workspace: &Path, nama: &str, bebas: &F) -> Result<u16, String>
+where
+    F: Fn(u16) -> bool,
+{
+    let doc = baca_env(&workspace.join("environments.json"))?;
+    if let Some((staging, _)) = port_lingkungan(&doc, nama) {
+        return Ok(staging);
+    }
+    let mut dipakai = port_dipakai(&doc, &workspace::entri_registry(workspace));
+    alokasi_dua(&mut dipakai, bebas).map(|(staging, _)| staging)
+}
+
+/// Validasi pilihan port staging pengguna sebelum entri ditulis.
+pub(crate) fn validasi_port_pilihan(workspace: &Path, nama: &str, port: u16) -> Result<(), String> {
+    validasi_port_pilihan_dengan(workspace, nama, port, &workspace::port_bebas)
+}
+
+fn validasi_port_pilihan_dengan<F>(
+    workspace: &Path,
+    nama: &str,
+    port: u16,
+    bebas: &F,
+) -> Result<(), String>
+where
+    F: Fn(u16) -> bool,
+{
+    crate::templates::validate_deploy_port(port)?;
+    let doc = baca_env(&workspace.join("environments.json"))?;
+    if let Some((lama, _)) = port_lingkungan(&doc, nama) {
+        if lama == port {
+            return Ok(());
+        }
+        return Err(format!(
+            "Aplikasi '{nama}' sudah memakai port staging {lama} di ledger. Hapus entri lama bila ingin mengganti port."
+        ));
+    }
+    let pemilik = pemilik_port_lingkungan(&doc, nama, port)
+        .or_else(|| pemilik_port_registry(workspace, nama, port));
+    if let Some(pemilik) = pemilik {
+        return Err(format!(
+            "Port {port} sudah dipakai aplikasi '{pemilik}'. Saran port bebas: {}.",
+            saran_atau_tidak_ada(workspace, nama, bebas)
+        ));
+    }
+    if !bebas(port) {
+        return Err(format!(
+            "Port {port} sedang dipakai proses lain di server ini. Saran port bebas: {}.",
+            saran_atau_tidak_ada(workspace, nama, bebas)
+        ));
+    }
+    Ok(())
+}
+
+fn saran_atau_tidak_ada<F>(workspace: &Path, nama: &str, bebas: &F) -> String
+where
+    F: Fn(u16) -> bool,
+{
+    saran_port_dengan(workspace, nama, bebas)
+        .map(|p| p.to_string())
+        .unwrap_or_else(|_| "(tidak ada)".to_string())
+}
+
+fn pemilik_port_lingkungan(doc: &Map<String, Value>, nama: &str, port: u16) -> Option<String> {
+    doc.iter().find_map(|(app, val)| {
+        if app == nama {
+            return None;
+        }
+        ["staging", "production"].iter().find_map(|lingkungan| {
+            let p = val.get(lingkungan)?.get("deploy_port")?.as_u64()?;
+            (p == u64::from(port)).then(|| app.clone())
+        })
+    })
+}
+
+fn pemilik_port_registry(workspace: &Path, nama: &str, port: u16) -> Option<String> {
+    workspace::entri_registry(workspace)
+        .into_iter()
+        .find(|(n, _, deploy)| n != nama && *deploy == port)
+        .map(|(n, _, _)| n)
+}
+
+fn pastikan_entri_pilihan_dengan<F>(
+    workspace: &Path,
+    nama: &str,
+    app_port: u16,
+    pilihan: Option<u16>,
+    bebas: F,
+) -> Result<(u16, u16, bool), String>
+where
+    F: Fn(u16) -> bool,
+{
+    if let Some(port) = pilihan {
+        validasi_port_pilihan_dengan(workspace, nama, port, &bebas)?;
+    }
+    let path = workspace.join("environments.json");
+    let mut doc = baca_env(&path)?;
+    if let Some(pair) = port_lingkungan(&doc, nama) {
+        return Ok((pair.0, pair.1, false));
+    }
+    let mut dipakai = port_dipakai(&doc, &workspace::entri_registry(workspace));
+    let (staging, production) = match pilihan {
+        Some(port) => {
+            let production = port_production_bebas(&dipakai, port, &bebas).ok_or_else(|| {
+                format!(
+                    "Tidak ada port production bebas di {PORT_AWAL}-{PORT_AKHIR} untuk staging {port}."
+                )
+            })?;
+            dipakai.insert(port);
+            dipakai.insert(production);
+            (port, production)
+        }
+        None => alokasi_dua(&mut dipakai, &bebas)?,
+    };
+    doc.insert(nama.to_string(), entri_json(staging, production, app_port));
+    tulis_env(&path, &doc)?;
+    Ok((staging, production, true))
+}
+
+fn port_production_bebas<F>(dipakai: &BTreeSet<u16>, staging: u16, bebas: &F) -> Option<u16>
+where
+    F: Fn(u16) -> bool,
+{
+    let mulai = staging.checked_add(1).unwrap_or(PORT_AKHIR + 1);
+    (mulai..=PORT_AKHIR)
+        .chain(PORT_AWAL..=PORT_AKHIR)
+        .find(|p| {
+            *p != staging
+                && !dipakai.contains(p)
+                && crate::templates::validate_deploy_port(*p).is_ok()
+                && bebas(*p)
+        })
+}
+
+#[cfg(test)]
 fn pastikan_entri_dengan<F>(
     workspace: &Path,
     nama: &str,
@@ -98,17 +254,7 @@ fn pastikan_entri_dengan<F>(
 where
     F: Fn(u16) -> bool,
 {
-    let path = workspace.join("environments.json");
-    let mut doc = baca_env(&path)?;
-    if let Some(pair) = port_lingkungan(&doc, nama) {
-        return Ok((pair.0, pair.1, false));
-    }
-
-    let mut dipakai = port_dipakai(&doc, &workspace::entri_registry(workspace));
-    let (staging, production) = alokasi_dua(&mut dipakai, &bebas)?;
-    doc.insert(nama.to_string(), entri_json(staging, production, app_port));
-    tulis_env(&path, &doc)?;
-    Ok((staging, production, true))
+    pastikan_entri_pilihan_dengan(workspace, nama, app_port, None, bebas)
 }
 
 /// `(staging, production)` yang sudah tercatat untuk `nama`, bila ada.
@@ -538,5 +684,106 @@ mod tests {
             fs::read_to_string(tmp.path().join("environments.json")).unwrap(),
             asli
         );
+    }
+    #[test]
+    fn saran_port_sama_dengan_staging_saat_dialokasikan() {
+        let tmp = TempDir::new().unwrap();
+        tulis_registry(tmp.path(), &[]);
+
+        let saran = saran_port_dengan(tmp.path(), "app-baru", &|_| true).unwrap();
+        assert_eq!(saran, 8300);
+        let (staging, production, _) =
+            pastikan_entri_pilihan_dengan(tmp.path(), "app-baru", 8000, Some(saran), |_| true)
+                .unwrap();
+        assert_eq!((staging, production), (8300, 8301));
+    }
+
+    #[test]
+    fn pilihan_port_pengguna_dipakai_untuk_staging() {
+        let tmp = TempDir::new().unwrap();
+        tulis_registry(tmp.path(), &[("app-lama", 8000, 8101)]);
+        let lama = json!({
+            "app-lama": {
+                "staging": {"target": "vps-staging", "deploy_port": 8300},
+                "production": {
+                    "target": "127.0.0.1:8301",
+                    "deploy_port": 8301,
+                    "container_port": 8000
+                }
+            }
+        });
+        fs::write(
+            tmp.path().join("environments.json"),
+            serde_json::to_string_pretty(&lama).unwrap(),
+        )
+        .unwrap();
+
+        let (staging, production, baru) =
+            pastikan_entri_pilihan_dengan(tmp.path(), "app-baru", 8000, Some(8310), |_| true)
+                .unwrap();
+        assert!(baru);
+        assert_eq!((staging, production), (8310, 8311));
+        let doc = baca_json(tmp.path());
+        assert_eq!(
+            doc["app-baru"]["staging"]["deploy_port"].as_u64(),
+            Some(8310)
+        );
+        assert_eq!(
+            doc["app-baru"]["production"]["deploy_port"].as_u64(),
+            Some(8311)
+        );
+    }
+
+    #[test]
+    fn pilihan_port_di_luar_rentang_default_tetap_dihormati() {
+        let tmp = TempDir::new().unwrap();
+        tulis_registry(tmp.path(), &[]);
+        let (staging, production, _) =
+            pastikan_entri_pilihan_dengan(tmp.path(), "app-baru", 8000, Some(8090), |_| true)
+                .unwrap();
+        assert_eq!((staging, production), (8090, 8091));
+    }
+
+    #[test]
+    fn pilihan_port_milik_app_lain_ditolak() {
+        let tmp = TempDir::new().unwrap();
+        tulis_registry(tmp.path(), &[]);
+        let lama = json!({
+            "app-lama": {
+                "staging": {"target": "vps-staging", "deploy_port": 8300},
+                "production": {
+                    "target": "127.0.0.1:8301",
+                    "deploy_port": 8301,
+                    "container_port": 8000
+                }
+            }
+        });
+        fs::write(
+            tmp.path().join("environments.json"),
+            serde_json::to_string_pretty(&lama).unwrap(),
+        )
+        .unwrap();
+        let err = pastikan_entri_pilihan_dengan(tmp.path(), "app-baru", 8000, Some(8300), |_| true)
+            .unwrap_err();
+        assert!(err.contains("app-lama"), "{err}");
+    }
+
+    #[test]
+    fn pilihan_port_yang_sedang_hidup_ditolak() {
+        let tmp = TempDir::new().unwrap();
+        tulis_registry(tmp.path(), &[]);
+        let err =
+            pastikan_entri_pilihan_dengan(tmp.path(), "app-baru", 8000, Some(8310), |p| p != 8310)
+                .unwrap_err();
+        assert!(err.contains("sedang dipakai"), "{err}");
+    }
+
+    #[test]
+    fn pilihan_port_infra_ditolak() {
+        let tmp = TempDir::new().unwrap();
+        tulis_registry(tmp.path(), &[]);
+        let err = pastikan_entri_pilihan_dengan(tmp.path(), "app-baru", 8000, Some(8080), |_| true)
+            .unwrap_err();
+        assert!(err.contains("8080"), "{err}");
     }
 }

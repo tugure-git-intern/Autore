@@ -154,3 +154,61 @@ fn init_mencatat_port_staging_di_registry() {
         "registry.tsv harus mencatat port staging dari ledger, bukan port workspace: {baris_uji}"
     );
 }
+
+#[test]
+fn deploy_port_pilihan_dipakai_untuk_staging_dan_jenkinsfile() {
+    let tmp = TempDir::new().unwrap();
+    let ws = tmp.path().join("ws");
+    fs::create_dir_all(&ws).unwrap();
+    let probe = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = probe.local_addr().unwrap().port();
+    drop(probe);
+    let port_str = port.to_string();
+    let out = init(
+        &ws,
+        tmp.path(),
+        &[
+            "--app-name",
+            "uji",
+            "--stack",
+            "python",
+            "--deploy-port",
+            port_str.as_str(),
+            "--output-dir",
+            "out",
+        ],
+    );
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+
+    let env: serde_json::Value = serde_json::from_str(&isi(&ws.join("environments.json")))
+        .expect("environments.json harus JSON");
+    let staging = env["uji"]["staging"]["deploy_port"]
+        .as_u64()
+        .expect("port staging tercatat") as u16;
+    let production = env["uji"]["production"]["deploy_port"]
+        .as_u64()
+        .expect("port production tercatat") as u16;
+    assert_eq!(staging, port, "port pilihan user harus jadi port staging");
+    assert_ne!(
+        production, staging,
+        "production tidak boleh sama dengan staging"
+    );
+    assert!(
+        isi(&tmp.path().join("out/Jenkinsfile")).contains(&format!("deployPort: {staging}")),
+        "Jenkinsfile harus memakai port pilihan user"
+    );
+    let registri = isi(&ws.join("registry.tsv"));
+    let baris = registri
+        .lines()
+        .find(|b| b.starts_with("uji\t"))
+        .expect("baris uji di registry.tsv");
+    assert_eq!(
+        baris.split('\t').nth(2).unwrap().parse::<u16>().unwrap(),
+        staging
+    );
+}

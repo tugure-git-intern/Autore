@@ -412,23 +412,25 @@ pub fn jalankan(opts: &ConnectOpts, interactive: bool) -> i32 {
         Err(e) => return gagal(&e),
     };
     let workspace = workspace::workspace_dir();
-    let deploy_port = match workspace::pilih_port(&workspace, &nama, opts.deploy_port) {
-        Ok((_, d)) => d,
-        Err(e) => return gagal(&e),
-    };
-    let cfg = InitConfig {
-        app_name: nama.clone(),
-        stack,
-        app_port: opts.app_port.unwrap_or_else(|| stack.default_port()),
-        deploy_port,
-    };
+    let app_port = opts.app_port.unwrap_or_else(|| stack.default_port());
     // Port staging/production dikunci di awal supaya Jenkinsfile yang dikirim ke
     // repo memakai port yang sama dengan ledger (dan promotion punya container_port).
     let (staging_port, production_port, entri_baru) =
-        match crate::lingkungan::pastikan_entri(&workspace, &nama, cfg.app_port) {
+        match crate::lingkungan::pastikan_entri_pilihan(
+            &workspace,
+            &nama,
+            app_port,
+            opts.deploy_port,
+        ) {
             Ok(p) => p,
             Err(e) => return gagal(&e),
         };
+    let cfg = InitConfig {
+        app_name: nama.clone(),
+        stack,
+        app_port,
+        deploy_port: staging_port,
+    };
     // Path health mengikuti kode repo yang baru di-clone: app Spring yang sudah punya
     // /actuator/health tidak perlu menambah /health cuma demi lolos gate deploy.
     let path_health = crate::path_health(&target)

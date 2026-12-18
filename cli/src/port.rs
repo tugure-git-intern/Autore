@@ -319,6 +319,26 @@ pub fn periksa_ledger(doc: &Map<String, Value>, registry: &[(String, u16, u16)])
         }
     }
 
+    // Registry adalah cermin port staging; kalau angkanya beda dengan ledger,
+    // daftar aplikasi/dashboard bisa menunjuk port yang salah.
+    for (nama, _, deploy) in registry {
+        let staging = doc
+            .get(nama)
+            .and_then(|e| e.get("staging"))
+            .and_then(|e| e.get("deploy_port"))
+            .and_then(Value::as_u64)
+            .and_then(|p| u16::try_from(p).ok());
+        if let Some(staging) = staging {
+            if staging != *deploy {
+                masalah.push(Masalah {
+                    pesan: format!(
+                        "registry.tsv '{nama}' mencatat port {deploy}, environments.json staging {staging}"
+                    ),
+                });
+            }
+        }
+    }
+
     masalah
 }
 
@@ -502,6 +522,21 @@ mod tests {
             masalah
                 .iter()
                 .any(|m| m.pesan.contains("port kandidat 8400")),
+            "{masalah:?}"
+        );
+    }
+
+    #[test]
+    fn registry_basi_dibandingkan_dengan_staging_ledger() {
+        let doc = serde_json::from_value(serde_json::json!({
+            "app-a": { "staging": { "deploy_port": 8332 } }
+        }))
+        .unwrap();
+        let masalah = periksa_ledger(&doc, &[("app-a".to_string(), 8000, 8083)]);
+        assert!(
+            masalah
+                .iter()
+                .any(|m| m.pesan.contains("8083") && m.pesan.contains("8332")),
             "{masalah:?}"
         );
     }

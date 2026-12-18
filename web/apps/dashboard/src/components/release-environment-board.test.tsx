@@ -525,3 +525,22 @@ describe("ReleaseEnvironmentBoard", () => {
     expect(JSON.parse(String(opsi.body))).toEqual({ environment: "production" });
   });
 });
+
+describe("Rollback Staging di papan", () => {
+  it("tombol muncul hanya untuk rilis yang memegang deployment aktif staging", () => {
+    const lain: Release = { ...releases[0]!, id: "rel-2", commit_sha: "f".repeat(40) };
+    render(
+      <ReleaseEnvironmentBoard
+        releases={[releases[0]!, lain]}
+        environments={environments}
+        deployments={deployments}
+        role="qa"
+      />,
+    );
+
+    const barisAktif = screen.getByText(releases[0]!.commit_sha.slice(0, 7)).closest("article")!;
+    const barisLain = screen.getByText(lain.commit_sha.slice(0, 7)).closest("article")!;
+    expect(within(barisAktif).getByRole("button", { name: /rollback staging/i })).toBeVisible();
+    expect(within(barisLain).queryByRole("button", { name: /rollback staging/i })).toBeNull();
+  });
+});

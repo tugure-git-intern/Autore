@@ -130,7 +130,7 @@ function DaftarRelease({
   label,
   role,
 }: {
-  items: { release: Release; pengganti: string | null }[];
+  items: { release: Release; pengganti: string | null; stagingAktif: boolean }[];
   label: string;
   role: Role | null;
 }) {
@@ -139,9 +139,14 @@ function DaftarRelease({
       aria-label={label}
       className="mt-3 divide-y divide-gray-200 dark:divide-[var(--color-line)]"
     >
-      {items.map(({ release, pengganti }) => (
+      {items.map(({ release, pengganti, stagingAktif }) => (
         <li key={release.id} className="py-4 first:pt-0 last:pb-0">
-          <ReleaseRow release={release} pengganti={pengganti} role={role} />
+          <ReleaseRow
+            release={release}
+            pengganti={pengganti}
+            stagingAktif={stagingAktif}
+            role={role}
+          />
         </li>
       ))}
     </ol>
@@ -151,10 +156,12 @@ function DaftarRelease({
 function ReleaseRow({
   release,
   pengganti,
+  stagingAktif,
   role,
 }: {
   release: Release;
   pengganti: string | null;
+  stagingAktif: boolean;
   role: Role | null;
 }) {
   const { t, tf, bahasa } = useBahasa();
@@ -303,6 +310,7 @@ function ReleaseRow({
               role={role}
               status={release.status}
               digantikan={pengganti !== null}
+              stagingAktif={stagingAktif}
             />
           </div>
         </div>
@@ -345,9 +353,19 @@ export function ReleaseEnvironmentBoard({
     );
   });
 
+  // Rollback staging hanya masuk akal untuk rilis yang sedang memegang deployment
+  // aktif di staging; rilis lain tidak punya apa pun untuk dibalik di sana.
+  const releaseStagingAktif =
+    deployments.find(
+      (item) =>
+        item.id ===
+        environments.find((environment) => environment.nama === "staging")
+          ?.active_deployment_id,
+    )?.release_id ?? null;
   const baris = releases.map((release) => ({
     release,
     pengganti: digantikanDiStaging(release.id, environments, deployments),
+    stagingAktif: release.id === releaseStagingAktif,
   }));
   const terlihat = baris.slice(0, MAKS_TERLIHAT);
   const sisa = baris.slice(MAKS_TERLIHAT);

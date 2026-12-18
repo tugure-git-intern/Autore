@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { Role, StatusRelease } from "@autore/contracts";
-import { roleAtLeast } from "@autore/contracts";
+import { aksiRollback, roleAtLeast } from "@autore/contracts";
 import { Check, RotateCcw, Rocket, Send, X } from "lucide-react";
 import { Button } from "./ui/button";
 import { useBahasa } from "./bahasa-provider";
@@ -21,12 +21,15 @@ export function ReleaseKeputusan({
   role,
   status,
   digantikan = false,
+  stagingAktif = false,
 }: {
   releaseId: string;
   role: Role | null;
   status: StatusRelease;
   /** Rilis yang sudah digantikan build lebih baru di staging: cuma boleh ditolak. */
   digantikan?: boolean;
+  /** Rilis ini deployment aktif di staging: satu-satunya yang bisa di-rollback staging. */
+  stagingAktif?: boolean;
 }) {
   const { t, tf } = useBahasa();
   const tfGagal = (status: number) => tf("rilis.permintaanGagal", { status });
@@ -43,8 +46,16 @@ export function ReleaseKeputusan({
   const bolehTolak = status === "menunggu_persetujuan" && roleAtLeast(efektif, "qa");
   const bolehSetujui = bolehTolak && !digantikan;
   const bolehPromosi = status === "disetujui" && roleAtLeast(efektif, "admin");
-  // Production, bukan staging: rollback staging tidak lewat tombol ini.
+  // Rollback production: admin, hanya saat rilis aktif di production.
   const bolehRollback = status === "aktif" && roleAtLeast(efektif, "admin");
+  // Rollback staging: qa ke atas, tapi hanya untuk rilis yang sedang aktif di
+  // staging. Status "gagal" tidak punya deployment sehat untuk dibalik (kontrak
+  // cuma mencatat penutupnya), jadi tombolnya tidak ditawarkan.
+  const bolehRollbackStaging =
+    stagingAktif &&
+    status !== "gagal" &&
+    roleAtLeast(efektif, "qa") &&
+    aksiRollback(status, false) !== null;
 
   async function jalankan(aksi: Aksi, body: unknown) {
     setKirim(true);
@@ -77,7 +88,8 @@ export function ReleaseKeputusan({
     }
   }
 
-  if (!bolehSetujui && !bolehTolak && !bolehPromosi && !bolehRollback) return null;
+  if (!bolehSetujui && !bolehTolak && !bolehPromosi && !bolehRollback && !bolehRollbackStaging)
+    return null;
 
   return (
     <div className="space-y-2">
@@ -118,6 +130,16 @@ export function ReleaseKeputusan({
           >
             <RotateCcw size={16} aria-hidden="true" />
             {t("rilis.rollback")}
+          </Button>
+        ) : null}
+        {bolehRollbackStaging ? (
+          <Button
+            variant="secondary"
+            disabled={kirim}
+            onClick={() => void jalankan("rollback", { environment: "staging" })}
+          >
+            <RotateCcw size={16} aria-hidden="true" />
+            {t("rilis.rollbackStaging")}
           </Button>
         ) : null}
       </div>

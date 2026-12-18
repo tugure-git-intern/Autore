@@ -91,3 +91,73 @@ describe("ReleaseKeputusan", () => {
     expect(container.firstChild).toBeNull();
   });
 });
+
+describe("Rollback Staging", () => {
+  const reload = vi.fn();
+
+  beforeEach(() => {
+    Object.defineProperty(window, "location", {
+      configurable: true,
+      value: { ...window.location, reload },
+    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    reload.mockClear();
+  });
+
+  it("qa bisa rollback staging untuk rilis yang aktif di staging", async () => {
+    const fetchMock = vi.fn(
+      async () => new Response(JSON.stringify({ job: "tes-testing-rollback" }), { status: 202 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(
+      <ReleaseKeputusan
+        releaseId={ID}
+        role="qa"
+        status="menunggu_persetujuan"
+        stagingAktif
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^rollback staging$/i }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    const [url, opsi] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe(`/api/releases/${encodeURIComponent(ID)}/rollback`);
+    expect(JSON.parse(String(opsi.body))).toEqual({ environment: "staging" });
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("tes-testing-rollback"));
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("tombol staging tidak muncul kalau rilis bukan deployment aktif di staging", () => {
+    vi.stubGlobal("fetch", vi.fn());
+
+    render(
+      <ReleaseKeputusan releaseId={ID} role="qa" status="menunggu_persetujuan" />,
+    );
+
+    expect(screen.queryByRole("button", { name: /rollback staging/i })).toBeNull();
+  });
+
+  it("dev tidak ditawari rollback staging", () => {
+    vi.stubGlobal("fetch", vi.fn());
+
+    const { container } = render(
+      <ReleaseKeputusan releaseId={ID} role="dev" status="menunggu_persetujuan" stagingAktif />,
+    );
+
+    expect(container.firstChild).toBeNull();
+  });
+
+  it("rilis berstatus gagal tidak ditawari rollback staging", () => {
+    vi.stubGlobal("fetch", vi.fn());
+
+    const { container } = render(
+      <ReleaseKeputusan releaseId={ID} role="qa" status="gagal" stagingAktif />,
+    );
+
+    expect(container.firstChild).toBeNull();
+  });
+});

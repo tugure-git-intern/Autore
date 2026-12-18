@@ -212,6 +212,7 @@ const BATAS_ISI = 200_000;
 export async function bacaIsiPerubahan(
   app: string,
   sha: string,
+  path?: string,
   git: ExecGit = execGit,
   workspace: () => string = jalurWorkspace,
 ): Promise<IsiPerubahan | null> {
@@ -220,6 +221,7 @@ export async function bacaIsiPerubahan(
   const [ada] = await shaAda(git, dir, [sha]);
   if (!ada) return null;
 
+  const berkas = path?.trim() || undefined;
   const keluaran = await git(dir, [
     "show",
     "--patch",
@@ -228,6 +230,7 @@ export async function bacaIsiPerubahan(
     // Kepala commit sudah tampil di laci; yang diminta di sini isinya saja.
     "--format=",
     ada,
+    ...(berkas ? ["--", berkas] : []),
   ]);
   if (keluaran.length <= BATAS_ISI) return { sha: ada, teks: keluaran, dipotong: false };
 

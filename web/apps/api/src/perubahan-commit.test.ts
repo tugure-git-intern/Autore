@@ -280,7 +280,7 @@ describe("bacaIsiPerubahan", () => {
   }
 
   it("mengembalikan teks perubahannya apa adanya", async () => {
-    const isi = await bacaIsiPerubahan("cek", "aaa111", execIsi(PATCH), () => "/ws");
+    const isi = await bacaIsiPerubahan("cek", "aaa111", undefined, execIsi(PATCH), () => "/ws");
     expect(isi).toEqual({ sha: "aaa111", teks: PATCH, dipotong: false });
   });
 
@@ -290,7 +290,7 @@ describe("bacaIsiPerubahan", () => {
       catatan.push([...args]);
       return args[0] === "cat-file" ? "aaa111 commit 12" : "";
     };
-    await bacaIsiPerubahan("cek", "aaa111", exec, () => "/ws");
+    await bacaIsiPerubahan("cek", "aaa111", undefined, exec, () => "/ws");
 
     const show = catatan.find((args) => args[0] === "show");
     expect(show).toContain("--patch");
@@ -300,19 +300,33 @@ describe("bacaIsiPerubahan", () => {
     expect(show?.at(-1)).toBe("aaa111");
   });
 
+
+  it("path membatasi git show ke satu berkas", async () => {
+    const catatan: string[][] = [];
+    const exec: ExecGit = async (_cwd, args) => {
+      catatan.push([...args]);
+      return args[0] === "cat-file" ? "aaa111 commit 12" : PATCH;
+    };
+    const isi = await bacaIsiPerubahan("cek", "aaa111", "berkas-uji/uji-01.md", exec, () => "/ws");
+
+    const show = catatan.find((args) => args[0] === "show");
+    expect(show?.slice(-2)).toEqual(["--", "berkas-uji/uji-01.md"]);
+    expect(isi?.teks).toBe(PATCH);
+  });
+
   it("sha yang tidak ada di salinan repo dijawab null, bukan teks kosong", async () => {
-    const isi = await bacaIsiPerubahan("cek", "ccc333", execIsi(PATCH, ["ccc333"]), () => "/ws");
+    const isi = await bacaIsiPerubahan("cek", "ccc333", undefined, execIsi(PATCH, ["ccc333"]), () => "/ws");
     expect(isi).toBeNull();
   });
 
   it("sha pendek tetap dilayani: git menulis bentuk panjangnya", async () => {
-    const isi = await bacaIsiPerubahan("cek", "aaa111", execIsi(PATCH), () => "/ws");
+    const isi = await bacaIsiPerubahan("cek", "aaa111", undefined, execIsi(PATCH), () => "/ws");
     expect(isi?.teks).toBe(PATCH);
   });
 
   it("commit raksasa dipotong di batas baris dan ditandai", async () => {
     const besar = Array.from({ length: 30_000 }, (_, i) => `+baris ${i}`).join("\n");
-    const isi = await bacaIsiPerubahan("cek", "aaa111", execIsi(besar), () => "/ws");
+    const isi = await bacaIsiPerubahan("cek", "aaa111", undefined, execIsi(besar), () => "/ws");
 
     expect(isi?.dipotong).toBe(true);
     expect(isi?.teks.length).toBeLessThanOrEqual(200_000);

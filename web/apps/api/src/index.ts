@@ -95,7 +95,7 @@ export type KerjaLoader = () => Promise<{ data: KerjaPayload; stale: boolean }>;
  * Isi perubahan satu commit, dibaca saat laci dibuka. `null` = commitnya tidak
  * ada di salinan repo, jadi halaman tidak boleh mengarang teks kosong.
  */
-export type IsiKerjaLoader = (app: string, sha: string) => Promise<IsiPerubahan | null>;
+export type IsiKerjaLoader = (app: string, sha: string, path?: string) => Promise<IsiPerubahan | null>;
 
 /**
  * Aksi (deploy/scan) membaca konfigurasi unit. Tanpa `AUTORE_WORKSPACE` aksi
@@ -344,7 +344,7 @@ export function createApp(
   /** Penanda "sudah dibuka" per akun; tidak mengubah rilis apa pun. */
   tandaiAntreanDibuka: TandaiAntreanDibuka = (login, id) => tandaiDibuka(login, id),
   /** Isi perubahan satu commit; dibaca dari salinan repo di workspace. */
-  isiKerja: IsiKerjaLoader = (app, sha) => bacaIsiPerubahan(app, sha),
+  isiKerja: IsiKerjaLoader = (app, sha, path) => bacaIsiPerubahan(app, sha, path),
 ) {
   const app = new Hono<{ Variables: SesiVars }>();
   const limiterConsole = rateLimit({ limit: BATAS_CONSOLE, windowMs: 60_000, now: clock });
@@ -526,6 +526,10 @@ export function createApp(
     // satu `/` atau `..` cukup untuk membaca direktori lain di mesin ini.
     if (!/^[0-9a-zA-Z._-]+$/.test(aplikasi)) return c.json({ error: "app tidak sah" }, 400);
     if (!/^[0-9a-fA-F]{7,40}$/.test(sha)) return c.json({ error: "sha tidak sah" }, 400);
+    const berkas = (c.req.query("path") ?? "").trim();
+    if (berkas && (berkas.length > 1024 || /[\0\r\n]/.test(berkas))) {
+      return c.json({ error: "path tidak sah" }, 400);
+    }
 
     // Lapis kedua: aplikasi yang tidak ada di daftar hidup tidak punya salinan
     // repo yang boleh dibaca. Kalau daftar itu sendiri tak terbaca (CLI mati),
@@ -542,7 +546,7 @@ export function createApp(
     }
 
     try {
-      const isi = await isiKerja(aplikasi, sha);
+      const isi = await isiKerja(aplikasi, sha, berkas || undefined);
       if (!isi) return c.json({ error: "commit tidak ada di salinan repo" }, 404);
       return c.json({ data: isi, stale: false });
     } catch {

@@ -57,7 +57,7 @@ const ISI: IsiPerubahan = {
  * pembaca isi perubahannya supaya tak ada proses git nyata yang dijalankan.
  */
 function siapkan(
-  isiKerja: (app: string, sha: string) => Promise<IsiPerubahan | null>,
+  isiKerja: (app: string, sha: string, path?: string) => Promise<IsiPerubahan | null>,
   jam = { now: 1_000_000 },
   buat: typeof createApp = createApp,
 ) {
@@ -94,7 +94,7 @@ function siapkan(
  * memakan tepat satu jatah, bukan besar tiap jatah.
  */
 async function siapkanBatas(
-  isiKerja: (app: string, sha: string) => Promise<IsiPerubahan | null>,
+  isiKerja: (app: string, sha: string, path?: string) => Promise<IsiPerubahan | null>,
   jam: { now: number },
   batas: number,
 ) {
@@ -185,4 +185,31 @@ describe("GET /api/kerja/isi", () => {
     }
     expect((await ambil(app, `/api/kerja/isi?app=cek&sha=${SHA}`)).status).toBe(429);
   });
+
+  it("meneruskan path ke pembaca isi", async () => {
+    const isiKerja = vi.fn(async () => ISI);
+    const res = await ambil(
+      siapkan(isiKerja),
+      `/api/kerja/isi?app=cek&sha=${SHA}&path=${encodeURIComponent("berkas-uji/uji-01.md")}`,
+    );
+    expect(res.status).toBe(200);
+    expect(isiKerja).toHaveBeenCalledWith("cek", SHA, "berkas-uji/uji-01.md");
+  });
+
+  it("tanpa path tetap memanggil pembaca tanpa path", async () => {
+    const isiKerja = vi.fn(async () => ISI);
+    await ambil(siapkan(isiKerja), `/api/kerja/isi?app=cek&sha=${SHA}`);
+    expect(isiKerja).toHaveBeenCalledWith("cek", SHA, undefined);
+  });
+
+  it("menolak path yang memuat baris baru, NUL, atau kepanjangan", async () => {
+    const isiKerja = vi.fn(async () => ISI);
+    const app = siapkan(isiKerja);
+    for (const jahat of ["a%0Ab", "a%00b", "a".repeat(1025)]) {
+      const res = await ambil(app, `/api/kerja/isi?app=cek&sha=${SHA}&path=${jahat}`);
+      expect(res.status).toBe(400);
+    }
+    expect(isiKerja).not.toHaveBeenCalled();
+  });
 });
+

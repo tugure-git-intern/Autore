@@ -4,7 +4,7 @@
 
 use crate::connect::deteksi_stack;
 use crate::templates::{
-    render_dockerfile, render_dockerignore, validate_app_name, InitConfig, TechStack,
+    render_dockerfile_untuk, render_dockerignore, validate_app_name, InitConfig, TechStack,
 };
 use crate::workspace;
 use colored::Colorize;
@@ -1271,7 +1271,7 @@ fn tulis_pipeline_kurang(dir: &Path, cfg: &InitConfig) -> Result<Vec<PathBuf>, S
     let mut dibuat = Vec::new();
     let dockerfile = dir.join("Dockerfile");
     if !dockerfile.is_file() {
-        std::fs::write(&dockerfile, render_dockerfile(cfg))
+        std::fs::write(&dockerfile, render_dockerfile_untuk(cfg, dir))
             .map_err(|e| format!("gagal menulis {}: {e}", dockerfile.display()))?;
         dibuat.push(dockerfile);
     }

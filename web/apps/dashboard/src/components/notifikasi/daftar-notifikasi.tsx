@@ -88,19 +88,18 @@ function KartuNotifikasi({
             {item.detail}
           </p>
         ) : null}
-        <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-gray-500 dark:text-[var(--color-muted)]">
-          {item.pelaku ? (
+        {item.pelaku ? (
+          <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-gray-500 dark:text-[var(--color-muted)]">
             <span className="inline-flex items-center gap-1.5">
               <span className="flex h-5 w-5 items-center justify-center rounded-full bg-gray-100 text-[10px] font-semibold text-gray-600 dark:bg-[var(--bg-sidebar)] dark:text-[var(--color-ink)]">
                 {inisial(item.pelaku)}
               </span>
               {item.pelaku}
             </span>
-          ) : null}
-          <Link
-            href={item.tautan}
-            className={`shrink-0 ${gayaTombol("secondary")}`}
-          >
+          </div>
+        ) : null}
+        <div className="mt-2">
+          <Link href={item.tautan} className={gayaTombol("secondary")}>
             {t(kunciTautan(item))}
           </Link>
         </div>

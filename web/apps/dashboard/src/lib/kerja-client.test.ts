@@ -35,6 +35,17 @@ describe("fetchIsiPerubahan", () => {
     expect(panggil.mock.calls[0]?.[0]).toBe("/api/kerja/isi?app=cek-cek&sha=c1d19ff");
   });
 
+  it("menyertakan path berkas yang diminta, ter-encode", async () => {
+    const panggil = vi.fn(async (_alamat: string) => jawab({ data: { sha: "a", teks: "", dipotong: false } }));
+    vi.stubGlobal("fetch", panggil);
+
+    await fetchIsiPerubahan("cek-cek", "c1d19ff", undefined, "berkas-uji/uji 01.md");
+
+    expect(panggil.mock.calls[0]?.[0]).toBe(
+      "/api/kerja/isi?app=cek-cek&sha=c1d19ff&path=berkas-uji%2Fuji%2001.md",
+    );
+  });
+
   it("404 dari API berarti commit belum ada di salinan repo", async () => {
     vi.stubGlobal(
       "fetch",

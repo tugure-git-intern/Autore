@@ -62,7 +62,7 @@ const gambar = (isi: KerjaPayload) => {
   );
 };
 
-/** Isi perubahan selalu diminta saat laci terbuka; tes yang bukan tentangnya
+/** Isi perubahan baru diminta saat berkas diklik; tes yang bukan tentangnya
  * cukup dapat jawaban "belum ada di salinan repo". */
 beforeEach(() => {
   vi.restoreAllMocks();
@@ -141,28 +141,81 @@ test("commit yang salinan repo tak terbaca tetap menjelaskan keadaannya", async 
   );
 });
 
-test("menampilkan isi perubahannya, bukan cuma jumlah barisnya", async () => {
-  vi.spyOn(klien, "fetchIsiPerubahan").mockResolvedValue({
-    jenis: "ada",
-    isi: {
-      sha: "9d18c72aaaa",
-      teks: [
-        "diff --git a/VERSION b/VERSION",
-        "--- a/VERSION",
-        "+++ b/VERSION",
-        "@@ -1 +1 @@",
-        "-1.0.0",
-        "+1.0.1",
-      ].join("\n"),
-      dipotong: false,
-    },
-  });
+const ISI_VERSION = [
+  "diff --git a/VERSION b/VERSION",
+  "--- a/VERSION",
+  "+++ b/VERSION",
+  "@@ -1 +1 @@",
+  "-1.0.0",
+  "+1.0.1",
+].join("\n");
+
+const ISI_SERVER = [
+  "diff --git a/server.py b/server.py",
+  "--- a/server.py",
+  "+++ b/server.py",
+  "@@ -0,0 +1 @@",
+  "+print(1)",
+].join("\n");
+
+test("isi perubahan tidak diminta sebelum berkas diklik", async () => {
+  const spy = vi.spyOn(klien, "fetchIsiPerubahan").mockResolvedValue({ jenis: "kosong" });
   gambar(payload([{ status: "diubah", berkas: "VERSION", tambah: 1, hapus: 1 }]));
 
-  await waitFor(() => expect(screen.getByText("Isi perubahan")).toBeTruthy());
+  await waitFor(() => expect(screen.getByText("VERSION")).toBeTruthy());
+  expect(screen.getByText("Pilih berkas untuk melihat perubahannya.")).toBeTruthy();
+  expect(spy).not.toHaveBeenCalled();
+  expect(screen.queryByText("Isi perubahan")).toBeNull();
+  expect(document.querySelector("pre")).toBeNull();
+});
+
+test("klik berkas memuat diff berkas itu saja, lalu bisa pindah atau tutup", async () => {
+  const spy = vi.spyOn(klien, "fetchIsiPerubahan").mockImplementation(async (_app, _sha, _signal, path) => ({
+    jenis: "ada",
+    isi: { sha: "9d18c72aaaa", teks: path === "VERSION" ? ISI_VERSION : ISI_SERVER, dipotong: false },
+  }));
+  gambar(
+    payload([
+      { status: "diubah", berkas: "VERSION", tambah: 1, hapus: 1 },
+      { status: "ditambah", berkas: "server.py", tambah: 5, hapus: 0 },
+    ]),
+  );
+
+  await waitFor(() => expect(screen.getByText("VERSION")).toBeTruthy());
+  const tombolVersion = screen.getByRole("button", { name: /VERSION/ });
+  expect(tombolVersion.getAttribute("aria-expanded")).toBe("false");
+
+  fireEvent.click(tombolVersion);
   expect(await screen.findByText("-1.0.0")).toBeTruthy();
-  expect(screen.getByText("+1.0.1")).toBeTruthy();
-  expect(screen.queryByText(/batas tampilan/)).toBeNull();
+  expect(screen.queryByText("+print(1)")).toBeNull();
+  expect(tombolVersion.getAttribute("aria-expanded")).toBe("true");
+  expect(spy).toHaveBeenCalledWith("cek-cek", "9d18c72aaaa", expect.any(AbortSignal), "VERSION");
+
+  const tombolServer = screen.getByRole("button", { name: /server\.py/ });
+  fireEvent.click(tombolServer);
+  expect(await screen.findByText("+print(1)")).toBeTruthy();
+  expect(screen.queryByText("-1.0.0")).toBeNull();
+  expect(spy).toHaveBeenLastCalledWith("cek-cek", "9d18c72aaaa", expect.any(AbortSignal), "server.py");
+
+  fireEvent.click(tombolServer);
+  expect(screen.queryByText("+print(1)")).toBeNull();
+
+  // Dibuka lagi: isi yang sama diambil dari cache laci, bukan dari server.
+  fireEvent.click(tombolVersion);
+  expect(screen.getByText("-1.0.0")).toBeTruthy();
+  expect(spy.mock.calls.filter((panggil) => panggil[3] === "VERSION")).toHaveLength(1);
+});
+
+test("gagal memuat satu berkas tidak menjatuhkan daftar berkas", async () => {
+  vi.spyOn(klien, "fetchIsiPerubahan").mockResolvedValue({ jenis: "gagal", pesan: null });
+  gambar(payload([{ status: "diubah", berkas: "VERSION", tambah: 1, hapus: 1 }]));
+
+  await waitFor(() => expect(screen.getByText("VERSION")).toBeTruthy());
+  fireEvent.click(screen.getByRole("button", { name: /VERSION/ }));
+
+  expect(await screen.findByRole("alert")).toBeTruthy();
+  expect(screen.getByText("Rincian perubahan gagal dimuat.")).toBeTruthy();
+  expect(screen.getByRole("button", { name: /VERSION/ })).toBeTruthy();
 });
 
 test("commit raksasa ditandai dipotong, bukan diam-diam terpangkas", async () => {
@@ -172,13 +225,19 @@ test("commit raksasa ditandai dipotong, bukan diam-diam terpangkas", async () =>
   });
   gambar(payload([{ status: "diubah", berkas: "VERSION", tambah: 3, hapus: 0 }]));
 
+  await waitFor(() => expect(screen.getByText("VERSION")).toBeTruthy());
+  fireEvent.click(screen.getByRole("button", { name: /VERSION/ }));
+
   await waitFor(() =>
     expect(screen.getByText("Ditampilkan 3 baris pertama; perubahannya lebih besar dari batas tampilan.")).toBeTruthy(),
   );
 });
 
-test("commit yang belum ada di salinan repo tidak dikarang isinya", async () => {
+test("berkas commit yang belum ada di salinan repo tidak dikarang isinya", async () => {
   gambar(payload([{ status: "diubah", berkas: "VERSION", tambah: 1, hapus: 0 }]));
+
+  await waitFor(() => expect(screen.getByText("VERSION")).toBeTruthy());
+  fireEvent.click(screen.getByRole("button", { name: /VERSION/ }));
 
   await waitFor(() =>
     expect(screen.getByText(/Commit ini belum ada di salinan repo/)).toBeTruthy(),

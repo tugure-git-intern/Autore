@@ -56,8 +56,10 @@ export async function fetchIsiPerubahan(
   app: string,
   sha: string,
   signal?: AbortSignal,
+  path?: string,
 ): Promise<HasilIsi> {
-  const alamat = `${ALAMAT_KERJA}/isi?app=${encodeURIComponent(app)}&sha=${encodeURIComponent(sha)}`;
+  const jalur = path ? `&path=${encodeURIComponent(path)}` : "";
+  const alamat = `${ALAMAT_KERJA}/isi?app=${encodeURIComponent(app)}&sha=${encodeURIComponent(sha)}${jalur}`;
   let res: Response;
   try {
     res = await fetch(alamat, { cache: "no-store", signal });

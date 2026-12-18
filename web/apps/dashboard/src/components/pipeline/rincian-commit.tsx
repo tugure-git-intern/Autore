@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { ExternalLink } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ChevronDown, ChevronRight, ExternalLink } from "lucide-react";
 import { useBahasa } from "@/components/bahasa-provider";
 import { StatusBadge, type AppStatus } from "@/components/status-badge";
 import type { KunciTerjemah } from "@/lib/i18n";
@@ -18,9 +18,8 @@ const LABEL_STATUS: Record<PerubahanBerkas["status"], KunciTerjemah> = {
 
 /**
  * Batas baris daftar berkas sebelum sisanya disembunyikan di balik tombol.
- * Commit yang mengubah ratusan berkas membuat "Total baris" dan isi
- * perubahannya tenggelam di bawah daftar — padahal itu yang dicari orang
- * begitu laci dibuka.
+ * Commit yang mengubah ratusan berkas membuat "Total baris" tenggelam di
+ * bawah daftar — padahal itu yang dicari orang begitu laci dibuka.
  */
 const BATAS_BERKAS = 10;
 
@@ -116,55 +115,67 @@ function kelasBaris(baris: string): string {
 }
 
 /**
- * Isi perubahan satu commit — baris kodenya, bukan cuma jumlah barisnya.
- * Diminta saat laci dibuka: satu commit bisa ratusan kilobita, sementara halaman
- * Rekap Kerja memuat seluruh riwayat sekaligus. Kegagalannya tidak menjatuhkan
- * rincian lain di laci yang sama.
+ * Isi perubahan satu berkas. Baru diminta saat berkasnya diklik dan disimpan di
+ * cache laci, jadi membuka-menutup berkas yang sama tidak memanggil server lagi.
+ * Kegagalannya tidak menjatuhkan daftar berkas di atasnya.
  */
-function IsiKode({ app, sha }: { app: string; sha: string }) {
+function IsiBerkas({
+  app,
+  sha,
+  path,
+  cache,
+}: {
+  app: string;
+  sha: string;
+  path: string;
+  cache: { current: Map<string, HasilIsi> };
+}) {
   const { t, tf } = useBahasa();
-  const [isi, setIsi] = useState<HasilIsi | { jenis: "memuat" }>({ jenis: "memuat" });
+  const [isi, setIsi] = useState<HasilIsi | { jenis: "memuat" }>(
+    () => cache.current.get(path) ?? { jenis: "memuat" },
+  );
 
   useEffect(() => {
-    if (!SHA_SAH.test(sha)) return;
+    if (!SHA_SAH.test(sha) || cache.current.has(path)) return;
     let hidup = true;
     const batal = new AbortController();
-    void fetchIsiPerubahan(app, sha, batal.signal).then((hasil) => {
-      if (hidup) setIsi(hasil);
+    void fetchIsiPerubahan(app, sha, batal.signal, path).then((hasil) => {
+      if (!hidup) return;
+      if (hasil.jenis !== "gagal") cache.current.set(path, hasil);
+      setIsi(hasil);
     });
     return () => {
       hidup = false;
       batal.abort();
     };
-  }, [app, sha]);
+  }, [app, sha, path, cache]);
 
   if (!SHA_SAH.test(sha)) return null;
 
   const baris = isi.jenis === "ada" ? isi.isi.teks.split("\n") : [];
 
   return (
-    <div>
-      <p className="text-xs uppercase tracking-wide text-muted">{t("laci.isiJudul")}</p>
+    <div className="mt-2">
       {isi.jenis === "memuat" ? (
-        <p className="mt-2 text-sm text-muted">{t("laci.memuat")}</p>
+        <p className="text-sm text-muted">{t("laci.memuat")}</p>
       ) : null}
       {isi.jenis === "terlarang" ? (
-        <p className="mt-2 text-sm text-muted">{t("laci.terlarang")}</p>
+        <p className="text-sm text-muted">{t("laci.terlarang")}</p>
       ) : null}
       {isi.jenis === "kosong" ? (
-        <p className="mt-2 text-sm text-muted">{t("laci.isiHilang")}</p>
+        <p className="text-sm text-muted">{t("laci.isiHilang")}</p>
       ) : null}
       {isi.jenis === "gagal" ? (
-        <p role="alert" className="mt-2 text-sm text-red-700 dark:text-red-300">
+        <p role="alert" className="text-sm text-red-700 dark:text-red-300">
           {isi.pesan ?? t("laci.gagal")}
         </p>
       ) : null}
       {isi.jenis === "ada" && isi.isi.teks.trim() === "" ? (
-        <p className="mt-2 text-sm text-muted">{t("laci.isiKosong")}</p>
+        <p className="text-sm text-muted">{t("laci.isiKosong")}</p>
       ) : null}
       {isi.jenis === "ada" && isi.isi.teks.trim() !== "" ? (
         <>
-          <pre className="mt-2 max-h-80 overflow-auto rounded-md border border-gray-200 bg-gray-50 p-3 text-xs leading-5 dark:border-[var(--color-line)] dark:bg-[var(--color-surface)]">
+          <pre className="max-h-80 overflow-auto rounded-md border border-gray-200 bg-gray-50 p-3 text-xs leading-5 dark:border-[var(--color-line)] dark:bg-[var(--color-surface)]">
             {baris.map((satu, nomor) => (
               <div key={nomor} className={kelasBaris(satu)}>
                 {satu === "" ? " " : satu}
@@ -209,6 +220,8 @@ export function IsiRincian({
   // "+0 −0" cuma menyamar jadi informasi.
   const adaAngka = perubahan.some((berkas) => berkas.tambah !== null || berkas.hapus !== null);
   const [semuaBerkas, setSemuaBerkas] = useState(false);
+  const [terbuka, setTerbuka] = useState<string | null>(null);
+  const cache = useRef<Map<string, HasilIsi>>(new Map());
   const berkasTampil = semuaBerkas ? perubahan : perubahan.slice(0, BATAS_BERKAS);
   const sisaBerkas = perubahan.length - berkasTampil.length;
 
@@ -249,29 +262,55 @@ export function IsiRincian({
         <p className="text-xs uppercase tracking-wide text-muted">
           {t("laci.jumlahBerkas").replace("{n}", String(perubahan.length))}
         </p>
+        {perubahan.length > 0 ? (
+          <p className="mt-1 text-xs text-muted">{t("laci.petunjukBerkas")}</p>
+        ) : null}
         {perubahan.length === 0 ? (
           <p className="mt-2 text-sm text-muted">{t("laci.tanpaPerubahan")}</p>
         ) : (
           <ul className="mt-2 divide-y divide-gray-100 dark:divide-[var(--color-line)]">
-            {berkasTampil.map((berkas) => (
-              <li
-                key={`${berkas.status}:${berkas.berkas}`}
-                className="flex items-baseline gap-2 py-1.5 text-sm"
-              >
-                <span className="w-20 shrink-0 text-xs text-gray-500 dark:text-[var(--color-muted)]">
-                  {t(LABEL_STATUS[berkas.status])}
-                </span>
-                <span className="min-w-0 flex-1 break-all font-mono text-xs text-ink">
-                  {berkas.berkas}
-                </span>
-                {berkas.tambah !== null || berkas.hapus !== null ? (
-                  <span className="shrink-0 text-xs tabular-nums">
-                    <span className="text-emerald-600 dark:text-emerald-400">{`+${berkas.tambah ?? 0}`}</span>{" "}
-                    <span className="text-rose-600 dark:text-rose-400">{`−${berkas.hapus ?? 0}`}</span>
-                  </span>
-                ) : null}
-              </li>
-            ))}
+            {berkasTampil.map((berkas) => {
+              const aktif = terbuka === berkas.berkas;
+              return (
+                <li key={`${berkas.status}:${berkas.berkas}`}>
+                  <button
+                    type="button"
+                    aria-expanded={aktif}
+                    onClick={() => setTerbuka(aktif ? null : berkas.berkas)}
+                    className={`flex w-full items-center gap-2 rounded-sm px-1 py-1.5 text-left text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                      aktif ? "bg-gray-50 dark:bg-[var(--color-surface)]" : ""
+                    }`}
+                  >
+                    <span className="w-20 shrink-0 text-xs text-gray-500 dark:text-[var(--color-muted)]">
+                      {t(LABEL_STATUS[berkas.status])}
+                    </span>
+                    <span className="min-w-0 flex-1 break-all font-mono text-xs text-ink">
+                      {berkas.berkas}
+                    </span>
+                    {berkas.tambah !== null || berkas.hapus !== null ? (
+                      <span className="shrink-0 text-xs tabular-nums">
+                        <span className="text-emerald-600 dark:text-emerald-400">{`+${berkas.tambah ?? 0}`}</span>{" "}
+                        <span className="text-rose-600 dark:text-rose-400">{`−${berkas.hapus ?? 0}`}</span>
+                      </span>
+                    ) : null}
+                    {aktif ? (
+                      <ChevronDown className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
+                    ) : (
+                      <ChevronRight className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
+                    )}
+                  </button>
+                  {aktif ? (
+                    <IsiBerkas
+                      key={berkas.berkas}
+                      app={ringkas.app}
+                      sha={ringkas.sha}
+                      path={berkas.berkas}
+                      cache={cache}
+                    />
+                  ) : null}
+                </li>
+              );
+            })}
           </ul>
         )}
         {sisaBerkas > 0 ? (
@@ -292,7 +331,6 @@ export function IsiRincian({
         ) : null}
       </div>
 
-      <IsiKode app={ringkas.app} sha={ringkas.sha} />
 
       {rilis ? (
         <div className="border-t border-gray-200 pt-3 dark:border-[var(--color-line)]">

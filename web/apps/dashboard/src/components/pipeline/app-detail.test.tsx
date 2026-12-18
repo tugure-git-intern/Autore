@@ -3,6 +3,7 @@ import { expect, test, vi } from "vitest";
 import type { KerjaPayload } from "@/lib/contracts";
 import type { ActivePipeline, ApplicationRecord, DashboardStatus, RunRecord } from "@/lib/contracts";
 import type { ApiCabangResponse } from "@/lib/contracts";
+import { UserContext } from "@/components/app-shell";
 import { BahasaProvider } from "@/components/bahasa-provider";
 import * as klien from "@/lib/kerja-client";
 import * as klienCabang from "@/lib/cabang-client";
@@ -351,4 +352,36 @@ test("menampilkan build cabang (PR) beserta tautan Jenkins", async () => {
     "href",
     "http://j/job/portal-klaim-cabang/job/uji%252Fcabang-qa/2/",
   );
+});
+
+test("role qa tidak melihat tombol Jalankan Ulang (pemicu build baru)", () => {
+  render(
+    <UserContext.Provider value={{ login: "ryusicode", name: "QA", image: null, role: "qa" }}>
+      <AppDetail
+        app={app}
+        pipeline={pipelineMilikAppLain}
+        runs={[]}
+        aktif={[]}
+        applications={[app]}
+      />
+    </UserContext.Provider>,
+  );
+
+  expect(screen.queryByRole("button", { name: "Jalankan Ulang" })).toBeNull();
+});
+
+test("role dev tetap melihat tombol Jalankan Ulang", () => {
+  render(
+    <UserContext.Provider value={{ login: "maliffadlan", name: "Dev", image: null, role: "dev" }}>
+      <AppDetail
+        app={app}
+        pipeline={pipelineMilikAppLain}
+        runs={[]}
+        aktif={[]}
+        applications={[app]}
+      />
+    </UserContext.Provider>,
+  );
+
+  expect(screen.getByRole("button", { name: "Jalankan Ulang" })).toBeVisible();
 });

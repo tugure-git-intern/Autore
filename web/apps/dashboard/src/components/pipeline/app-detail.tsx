@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from "react";
 import { ArrowLeft, Boxes, ChevronRight, ExternalLink } from "lucide-react";
 import { ActionButton } from "@/components/actions/action-button";
+import { useCurrentUser } from "@/components/app-shell";
 import { useBahasa } from "@/components/bahasa-provider";
 import { ReleasePanel } from "@/components/release-panel";
 import { StatusBadge, type AppStatus } from "@/components/status-badge";
@@ -56,6 +57,7 @@ export function AppDetail({
   onSelesai?: () => void;
 }) {
   const { bahasa, t, tf } = useBahasa();
+  const { role } = useCurrentUser();
   // Build yang lacinya sedang dibuka; `null` = tertutup.
   const [rincian, setRincian] = useState<RunRecord | null>(null);
   const riwayat = runs.filter((run) => run.app === app.id).slice(0, MAKS_RUN);
@@ -116,13 +118,15 @@ export function AppDetail({
             </p>
           </div>
         </div>
-        <ActionButton
-          label={t("detail.jalankanUlang")}
-          action="deploy"
-          app={app.id}
-          confirm={rerunConfirm}
-          onDone={onSelesai}
-        />
+        {role !== "qa" ? (
+          <ActionButton
+            label={t("detail.jalankanUlang")}
+            action="deploy"
+            app={app.id}
+            confirm={rerunConfirm}
+            onDone={onSelesai}
+          />
+        ) : null}
       </div>
 
       <ReleasePanel appId={app.id} appName={app.name} />

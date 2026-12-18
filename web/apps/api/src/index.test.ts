@@ -1054,3 +1054,39 @@ describe("GET /api/cabang/:app", () => {
     expect(response.status).toBe(401);
   });
 });
+
+describe("POST /api/actions/deploy — QA tidak boleh memicu build ulang", () => {
+  async function appDeploy(peran: "qa" | "dev") {
+    const { createApp } = await freshApp();
+    const { hatchActions } = await import("./actions");
+    const dir = await workspace();
+    const spawn = vi.fn(async () => ok());
+    const audit = vi.fn();
+    const app = createApp(
+      async () => STATUS,
+      hatchActions({ workspace: dir, run: async () => STATUS, spawn, bin: "autore", audit }),
+      undefined,
+      { secret: TEST_SECRET, allowlist: () => new Map([["alif", peran]]) },
+    );
+    return { app, spawn };
+  }
+
+  it("menolak QA dengan 403 tanpa menjalankan CLI", async () => {
+    const { app, spawn } = await appDeploy("qa");
+
+    const res = await post(app, "/api/actions/deploy", { app: "tes-web" });
+
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ ok: false, status: 403 });
+    expect(spawn).not.toHaveBeenCalled();
+  });
+
+  it("tetap meneruskan deploy untuk dev", async () => {
+    const { app, spawn } = await appDeploy("dev");
+
+    const res = await post(app, "/api/actions/deploy", { app: "tes-web" });
+
+    expect(res.status).toBe(200);
+    expect(spawn).toHaveBeenCalled();
+  });
+});

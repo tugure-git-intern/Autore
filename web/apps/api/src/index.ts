@@ -377,6 +377,18 @@ export function createApp(
   // Gerbang paling ketat didahulukan atas rate limiter: penolakan izin tidak boleh
   // memakan kuota, kalau tidak sesi berperan rendah malah dapat 429 bukan 403.
   app.use("/api/actions/remove", requireSession(auth, "admin"));
+  // "Jalankan ulang" (deploy) menulis commit, push, dan memicu build: kerja
+  // developer. QA menilai bukti lalu menyetujui/menolak/rollback staging, jadi
+  // QA tidak boleh memicu build baru — tombol di UI juga disembunyikan untuk QA.
+  app.use("/api/actions/deploy", async (c, next) => {
+    if (c.get("peran") === "qa") {
+      return c.json(
+        { ok: false, status: 403 as const, error: "Aksi deploy hanya untuk role dev atau admin; role Anda qa." },
+        403,
+      );
+    }
+    await next();
+  });
   app.use("/api/actions/*", rateLimiter);
 
   // Riwayat build: cache 60 detik di dalam `getRuns`; Jenkins diam tetap 200 + stale.

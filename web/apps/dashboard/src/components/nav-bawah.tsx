@@ -16,8 +16,11 @@ import type { KunciTerjemah } from "@/lib/i18n";
  * Tujuan yang sengaja TIDAK masuk bar bawah mobile: konsol log dibaca sambil
  * menggulir baris panjang, dan Notifikasi punya pintu sendiri di topbar
  * (lonceng). Sidebar desktop tetap menampilkan keduanya.
- * Antrean QA ikut bar bawah untuk qa ke atas — qa 7 kolom, admin 8; bar dengan
- * 8 kolom merapatkan label ke 10px supaya tetap muat di 360px.
+ * Antrean QA ikut bar bawah untuk qa ke atas — qa 7 kolom, admin 8. Bar dengan
+ * 7 kolom atau lebih merapatkan label ke 10px + tracking-tighter: di 360px tiap
+ * kolom cuma 51px (qa) atau 45px (admin), 12px memotong "Keamanan"/"Dashboard".
+ * Admin di layar <390px turun ke 9px karena 8 kolom di 360px tak menampung
+ * "Dashboard" 10px tanpa terpotong tepi kiri.
  */
 const SEMBUNYI_MOBILE: readonly string[] = ["/console", "/notifikasi"];
 
@@ -45,8 +48,10 @@ export function NavBawah() {
   const { role } = useCurrentUser();
   const { t } = useBahasa();
   const menu = navItemsUntuk(role).filter((item) => !SEMBUNYI_MOBILE.includes(item.href));
-  // 8 kolom (admin) di 360px cuma ~45px per label; 12px memotong "Keamanan".
-  const rapat = menu.length >= 8;
+  // 7 kolom (qa) ke atas di 360px cuma <=51px per label; 12px memotong "Keamanan".
+  const rapat = menu.length >= 7;
+  // Diukur di 360px: 8 kolom @10px "Dashboard" mulai -1.3px; 9px mulai +0.5px.
+  const rapatLagi = menu.length >= 8;
 
   return (
     <nav
@@ -67,7 +72,7 @@ export function NavBawah() {
               href={href}
               aria-current={active ? "page" : undefined}
               className={`flex min-h-11 flex-col items-center justify-center gap-0.5 py-2 ${
-                rapat ? "text-[10px]" : "text-xs"
+                rapat ? `text-[10px] tracking-tighter${rapatLagi ? " max-[389px]:text-[9px]" : ""}` : "text-xs"
               } ${
                 active
                   ? "bg-[#DBEDFC] font-medium text-[#2E406B] dark:bg-[#2A3F5E] dark:text-[#DDE0E5]"

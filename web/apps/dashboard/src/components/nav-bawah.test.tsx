@@ -94,13 +94,18 @@ describe("NavBawah", () => {
       "repeat(8, minmax(0, 1fr))",
     );
     expect(screen.getAllByRole("link")[0]?.className).toContain("text-[10px]");
+    expect(screen.getAllByRole("link")[0]?.className).toContain("max-[389px]:text-[9px]");
   });
 
-  it("qa mendapat 7 kolom dan tetap memakai ukuran label normal", () => {
+  it("qa 7 kolom dan admin 8 kolom merapatkan label; dev 6 kolom tetap 12px", () => {
     const { container } = renderBar("qa");
     expect(container.querySelector("nav > div")?.getAttribute("style")).toContain(
       "repeat(7, minmax(0, 1fr))",
     );
+    expect(screen.getAllByRole("link")[0]?.className).toContain("text-[10px]");
+    cleanup();
+
+    renderBar("dev");
     expect(screen.getAllByRole("link")[0]?.className).toContain("text-xs");
   });
 

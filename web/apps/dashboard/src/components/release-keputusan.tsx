@@ -22,6 +22,7 @@ export function ReleaseKeputusan({
   status,
   digantikan = false,
   stagingAktif = false,
+  adaTargetRollbackStaging = true,
 }: {
   releaseId: string;
   role: Role | null;
@@ -30,6 +31,8 @@ export function ReleaseKeputusan({
   digantikan?: boolean;
   /** Rilis ini deployment aktif di staging: satu-satunya yang bisa di-rollback staging. */
   stagingAktif?: boolean;
+  /** Ada deployment sehat lain di staging untuk dibaliki; tanpa ini tombol rollback menyesatkan. */
+  adaTargetRollbackStaging?: boolean;
 }) {
   const { t, tf } = useBahasa();
   const tfGagal = (status: number) => tf("rilis.permintaanGagal", { status });
@@ -53,6 +56,7 @@ export function ReleaseKeputusan({
   // cuma mencatat penutupnya), jadi tombolnya tidak ditawarkan.
   const bolehRollbackStaging =
     stagingAktif &&
+    adaTargetRollbackStaging &&
     status !== "gagal" &&
     roleAtLeast(efektif, "qa") &&
     aksiRollback(status, false) !== null;

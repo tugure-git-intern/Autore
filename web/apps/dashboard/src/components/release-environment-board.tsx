@@ -130,7 +130,7 @@ function DaftarRelease({
   label,
   role,
 }: {
-  items: { release: Release; pengganti: string | null; stagingAktif: boolean }[];
+  items: { release: Release; pengganti: string | null; stagingAktif: boolean; adaTargetRollbackStaging: boolean }[];
   label: string;
   role: Role | null;
 }) {
@@ -139,12 +139,13 @@ function DaftarRelease({
       aria-label={label}
       className="mt-3 divide-y divide-gray-200 dark:divide-[var(--color-line)]"
     >
-      {items.map(({ release, pengganti, stagingAktif }) => (
+      {items.map(({ release, pengganti, stagingAktif, adaTargetRollbackStaging }) => (
         <li key={release.id} className="py-4 first:pt-0 last:pb-0">
           <ReleaseRow
             release={release}
             pengganti={pengganti}
             stagingAktif={stagingAktif}
+            adaTargetRollbackStaging={adaTargetRollbackStaging}
             role={role}
           />
         </li>
@@ -157,11 +158,13 @@ function ReleaseRow({
   release,
   pengganti,
   stagingAktif,
+  adaTargetRollbackStaging,
   role,
 }: {
   release: Release;
   pengganti: string | null;
   stagingAktif: boolean;
+  adaTargetRollbackStaging: boolean;
   role: Role | null;
 }) {
   const { t, tf, bahasa } = useBahasa();
@@ -311,6 +314,7 @@ function ReleaseRow({
               status={release.status}
               digantikan={pengganti !== null}
               stagingAktif={stagingAktif}
+              adaTargetRollbackStaging={adaTargetRollbackStaging}
             />
           </div>
         </div>
@@ -355,17 +359,25 @@ export function ReleaseEnvironmentBoard({
 
   // Rollback staging hanya masuk akal untuk rilis yang sedang memegang deployment
   // aktif di staging; rilis lain tidak punya apa pun untuk dibalik di sana.
+  const environmentStaging = environments.find((environment) => environment.nama === "staging");
   const releaseStagingAktif =
-    deployments.find(
-      (item) =>
-        item.id ===
-        environments.find((environment) => environment.nama === "staging")
-          ?.active_deployment_id,
-    )?.release_id ?? null;
+    deployments.find((item) => item.id === environmentStaging?.active_deployment_id)?.release_id ?? null;
+  // Samakan dengan pilihTargetRollback di API: deployment sehat terakhir yang
+  // bukan deployment aktif dan bukan milik rilis ini.
+  const targetRollbackStaging = (releaseId: string) =>
+    environmentStaging != null &&
+    deployments.some(
+      (deployment) =>
+        deployment.environment_id === environmentStaging.id &&
+        deployment.status === "sehat" &&
+        deployment.id !== environmentStaging.active_deployment_id &&
+        deployment.release_id !== releaseId,
+    );
   const baris = releases.map((release) => ({
     release,
     pengganti: digantikanDiStaging(release.id, environments, deployments),
     stagingAktif: release.id === releaseStagingAktif,
+    adaTargetRollbackStaging: targetRollbackStaging(release.id),
   }));
   const terlihat = baris.slice(0, MAKS_TERLIHAT);
   const sisa = baris.slice(MAKS_TERLIHAT);

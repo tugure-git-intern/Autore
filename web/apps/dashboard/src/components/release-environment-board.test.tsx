@@ -527,13 +527,19 @@ describe("ReleaseEnvironmentBoard", () => {
 });
 
 describe("Rollback Staging di papan", () => {
-  it("tombol muncul hanya untuk rilis yang memegang deployment aktif staging", () => {
+  it("tombol muncul hanya untuk rilis yang memegang deployment aktif staging dan punya tujuan sehat sebelumnya", () => {
     const lain: Release = { ...releases[0]!, id: "rel-2", commit_sha: "f".repeat(40) };
+    const sebelumnya: Deployment = {
+      ...deployments[0]!,
+      id: "dep-staging-lama",
+      release_id: "rel-0",
+      mulai_pada: "2026-11-11T06:01:00.000Z",
+    };
     render(
       <ReleaseEnvironmentBoard
         releases={[releases[0]!, lain]}
         environments={environments}
-        deployments={deployments}
+        deployments={[...deployments, sebelumnya]}
         role="qa"
       />,
     );
@@ -542,5 +548,19 @@ describe("Rollback Staging di papan", () => {
     const barisLain = screen.getByText(lain.commit_sha.slice(0, 7)).closest("article")!;
     expect(within(barisAktif).getByRole("button", { name: /rollback staging/i })).toBeVisible();
     expect(within(barisLain).queryByRole("button", { name: /rollback staging/i })).toBeNull();
+  });
+
+  it("rilis pertama tanpa deployment sehat sebelumnya tidak ditawari rollback staging", () => {
+    render(
+      <ReleaseEnvironmentBoard
+        releases={releases}
+        environments={environments}
+        deployments={deployments}
+        role="qa"
+      />,
+    );
+
+    expect(screen.queryByRole("button", { name: /rollback staging/i })).toBeNull();
+    expect(screen.getByRole("button", { name: /^setujui$/i })).toBeVisible();
   });
 });

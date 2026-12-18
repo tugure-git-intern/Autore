@@ -188,6 +188,51 @@ describe("susunNotifikasi", () => {
     expect(payload.ringkas.versi_naik).toBe(0);
   });
 
+  it("build gagal yang sama dari Jenkins dan event rilis hanya muncul sekali", () => {
+    const payload = susunNotifikasi({
+      runs: RUNS,
+      events: [
+        ev({
+          id: "cek-38-build_failed",
+          ts: "2026-12-13T10:06:00Z",
+          kind: "build_failed",
+          app: "cek",
+          build_number: 38,
+          error: "10. Deploy by Verified Digest",
+        }),
+      ],
+      audit: [],
+      sekarang,
+    });
+
+    const gagal = payload.items.filter((i) => i.judul === "Build #38 gagal");
+    expect(gagal).toHaveLength(1);
+    expect(gagal[0]!.id).toBe("run:cek:38");
+    expect(payload.ringkas.gagal).toBe(1);
+  });
+
+  it("event build_failed tetap masuk bila tidak ada run Jenkins pasangannya", () => {
+    const payload = susunNotifikasi({
+      runs: { ...RUNS, runs: [] },
+      events: [
+        ev({
+          id: "cek-39-build_failed",
+          ts: "2026-12-13T10:06:00Z",
+          kind: "build_failed",
+          app: "cek",
+          build_number: 39,
+          error: "Tes unit gagal",
+        }),
+      ],
+      audit: [],
+      sekarang,
+    });
+
+    expect(payload.items).toHaveLength(1);
+    expect(payload.items[0]!.id).toBe("event:cek-39-build_failed");
+    expect(payload.items[0]!.judul).toBe("Build #39 gagal");
+  });
+
   it("memotong feed pada batas kejadian terbaru", () => {
     const audit = Array.from({ length: BATAS_NOTIFIKASI + 25 }, (_, i) => ({
       ts: `2026-12-13T10:${String(i % 60).padStart(2, "0")}:00Z`,

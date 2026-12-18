@@ -298,9 +298,21 @@ function ringkasHariIni(items: NotifikasiItem[], sekarang: string): NotifikasiRi
 
 /** Gabungkan tiga sumber jadi satu feed terbaru-duluan; dipotong `BATAS_NOTIFIKASI`. */
 export function susunNotifikasi(sumber: SumberNotifikasi): NotifikasiPayload {
+  // Jenkins dan event rilis sama-sama mencatat build gagal yang sama; kalau run
+  // Jenkins adalah run gagal dengan app + nomor yang sama, event-nya dilewati
+  // supaya tidak muncul dua kartu.
+  const runGagal = new Set(
+    sumber.runs.runs
+      .filter((run) => run.status === "failed")
+      .map((run) => `${run.app}:${run.number}`),
+  );
+  const events = sumber.events.filter(
+    (event) =>
+      !(event.kind === "build_failed" && runGagal.has(`${event.app}:${event.build_number}`)),
+  );
   const items = [
     ...sumber.runs.runs.map(itemDariRun),
-    ...itemDariEvents(sumber.events),
+    ...itemDariEvents(events),
     ...sumber.audit.map(itemDariAudit),
   ]
     .sort((a, b) => b.ts.localeCompare(a.ts))

@@ -99,7 +99,7 @@ function KartuNotifikasi({
           ) : null}
           <Link
             href={item.tautan}
-            className={`ml-auto shrink-0 ${gayaTombol("secondary")}`}
+            className={`shrink-0 ${gayaTombol("secondary")}`}
           >
             {t(kunciTautan(item))}
           </Link>

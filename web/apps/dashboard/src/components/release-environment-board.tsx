@@ -130,7 +130,13 @@ function DaftarRelease({
   label,
   role,
 }: {
-  items: { release: Release; pengganti: string | null; stagingAktif: boolean; adaTargetRollbackStaging: boolean }[];
+  items: {
+    release: Release;
+    pengganti: string | null;
+    stagingAktif: boolean;
+    adaTargetRollbackStaging: boolean;
+    rollbackStagingKe: string | null;
+  }[];
   label: string;
   role: Role | null;
 }) {
@@ -139,13 +145,14 @@ function DaftarRelease({
       aria-label={label}
       className="mt-3 divide-y divide-gray-200 dark:divide-[var(--color-line)]"
     >
-      {items.map(({ release, pengganti, stagingAktif, adaTargetRollbackStaging }) => (
+      {items.map(({ release, pengganti, stagingAktif, adaTargetRollbackStaging, rollbackStagingKe }) => (
         <li key={release.id} className="py-4 first:pt-0 last:pb-0">
           <ReleaseRow
             release={release}
             pengganti={pengganti}
             stagingAktif={stagingAktif}
             adaTargetRollbackStaging={adaTargetRollbackStaging}
+            rollbackStagingKe={rollbackStagingKe}
             role={role}
           />
         </li>
@@ -159,12 +166,14 @@ function ReleaseRow({
   pengganti,
   stagingAktif,
   adaTargetRollbackStaging,
+  rollbackStagingKe,
   role,
 }: {
   release: Release;
   pengganti: string | null;
   stagingAktif: boolean;
   adaTargetRollbackStaging: boolean;
+  rollbackStagingKe: string | null;
   role: Role | null;
 }) {
   const { t, tf, bahasa } = useBahasa();
@@ -315,6 +324,7 @@ function ReleaseRow({
               digantikan={pengganti !== null}
               stagingAktif={stagingAktif}
               adaTargetRollbackStaging={adaTargetRollbackStaging}
+              rollbackStagingKe={rollbackStagingKe}
             />
           </div>
         </div>
@@ -362,23 +372,38 @@ export function ReleaseEnvironmentBoard({
   const environmentStaging = environments.find((environment) => environment.nama === "staging");
   const releaseStagingAktif =
     deployments.find((item) => item.id === environmentStaging?.active_deployment_id)?.release_id ?? null;
-  // Samakan dengan pilihTargetRollback di API: deployment sehat terakhir yang
+  // Samakan dengan pilihTargetRollback di API: deployment sehat TERAKHIR yang
   // bukan deployment aktif dan bukan milik rilis ini.
-  const targetRollbackStaging = (releaseId: string) =>
-    environmentStaging != null &&
-    deployments.some(
-      (deployment) =>
-        deployment.environment_id === environmentStaging.id &&
-        deployment.status === "sehat" &&
-        deployment.id !== environmentStaging.active_deployment_id &&
-        deployment.release_id !== releaseId,
-    );
-  const baris = releases.map((release) => ({
-    release,
-    pengganti: digantikanDiStaging(release.id, environments, deployments),
-    stagingAktif: release.id === releaseStagingAktif,
-    adaTargetRollbackStaging: targetRollbackStaging(release.id),
-  }));
+  const targetRollbackStaging = (releaseId: string): string | null => {
+    if (environmentStaging == null) return null;
+    const kandidat = deployments
+      .filter(
+        (deployment) =>
+          deployment.environment_id === environmentStaging.id &&
+          deployment.status === "sehat" &&
+          deployment.id !== environmentStaging.active_deployment_id &&
+          deployment.release_id !== releaseId,
+      )
+      .sort((kiri, kanan) =>
+        kiri.mulai_pada === kanan.mulai_pada
+          ? kiri.id.localeCompare(kanan.id)
+          : kiri.mulai_pada < kanan.mulai_pada
+            ? -1
+            : 1,
+      );
+    const target = kandidat[kandidat.length - 1];
+    return target ? nomorBuild(target.release_id) : null;
+  };
+  const baris = releases.map((release) => {
+    const targetKe = targetRollbackStaging(release.id);
+    return {
+      release,
+      pengganti: digantikanDiStaging(release.id, environments, deployments),
+      stagingAktif: release.id === releaseStagingAktif,
+      adaTargetRollbackStaging: targetKe !== null,
+      rollbackStagingKe: targetKe,
+    };
+  });
   const terlihat = baris.slice(0, MAKS_TERLIHAT);
   const sisa = baris.slice(MAKS_TERLIHAT);
 

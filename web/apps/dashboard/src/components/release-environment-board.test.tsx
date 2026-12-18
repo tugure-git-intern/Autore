@@ -532,7 +532,7 @@ describe("Rollback Staging di papan", () => {
     const sebelumnya: Deployment = {
       ...deployments[0]!,
       id: "dep-staging-lama",
-      release_id: "rel-0",
+      release_id: "app-1:sha:7",
       mulai_pada: "2026-11-11T06:01:00.000Z",
     };
     render(
@@ -546,8 +546,10 @@ describe("Rollback Staging di papan", () => {
 
     const barisAktif = screen.getByText(releases[0]!.commit_sha.slice(0, 7)).closest("article")!;
     const barisLain = screen.getByText(lain.commit_sha.slice(0, 7)).closest("article")!;
-    expect(within(barisAktif).getByRole("button", { name: /rollback staging/i })).toBeVisible();
-    expect(within(barisLain).queryByRole("button", { name: /rollback staging/i })).toBeNull();
+    expect(
+      within(barisAktif).getByRole("button", { name: /kembalikan staging ke #7/i }),
+    ).toBeVisible();
+    expect(within(barisLain).queryByRole("button", { name: /kembalikan staging/i })).toBeNull();
   });
 
   it("rilis pertama tanpa deployment sehat sebelumnya tidak ditawari rollback staging", () => {
@@ -560,7 +562,7 @@ describe("Rollback Staging di papan", () => {
       />,
     );
 
-    expect(screen.queryByRole("button", { name: /rollback staging/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /kembalikan staging/i })).toBeNull();
     expect(screen.getByRole("button", { name: /^setujui$/i })).toBeVisible();
   });
 });

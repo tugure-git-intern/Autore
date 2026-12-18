@@ -23,6 +23,7 @@ export function ReleaseKeputusan({
   digantikan = false,
   stagingAktif = false,
   adaTargetRollbackStaging = true,
+  rollbackStagingKe = null,
 }: {
   releaseId: string;
   role: Role | null;
@@ -33,6 +34,8 @@ export function ReleaseKeputusan({
   stagingAktif?: boolean;
   /** Ada deployment sehat lain di staging untuk dibaliki; tanpa ini tombol rollback menyesatkan. */
   adaTargetRollbackStaging?: boolean;
+  /** Nomor build target rollback staging; ditampilkan di label supaya beda dari Setujui/Tolak. */
+  rollbackStagingKe?: string | null;
 }) {
   const { t, tf } = useBahasa();
   const tfGagal = (status: number) => tf("rilis.permintaanGagal", { status });
@@ -143,7 +146,9 @@ export function ReleaseKeputusan({
             onClick={() => void jalankan("rollback", { environment: "staging" })}
           >
             <RotateCcw size={16} aria-hidden="true" />
-            {t("rilis.rollbackStaging")}
+            {rollbackStagingKe
+              ? tf("rilis.rollbackStagingKe", { n: rollbackStagingKe })
+              : t("rilis.rollbackStaging")}
           </Button>
         ) : null}
       </div>

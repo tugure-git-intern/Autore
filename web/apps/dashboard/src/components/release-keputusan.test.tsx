@@ -131,6 +131,24 @@ describe("Rollback Staging", () => {
     expect(reload).not.toHaveBeenCalled();
   });
 
+  it("label rollback staging menyebut build tujuan bila diketahui", () => {
+    vi.stubGlobal("fetch", vi.fn());
+
+    render(
+      <ReleaseKeputusan
+        releaseId={ID}
+        role="qa"
+        status="menunggu_persetujuan"
+        stagingAktif
+        rollbackStagingKe="335"
+      />,
+    );
+
+    expect(
+      screen.getByRole("button", { name: /^kembalikan staging ke #335$/i }),
+    ).toBeVisible();
+  });
+
   it("tombol staging tidak muncul kalau rilis bukan deployment aktif di staging", () => {
     vi.stubGlobal("fetch", vi.fn());
 

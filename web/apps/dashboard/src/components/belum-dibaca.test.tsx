@@ -25,7 +25,7 @@ const feed = [
     detail: "",
     versi: "",
     versi_sebelum: "",
-    hasil: "sukses" as const,
+    hasil: "gagal" as const,
     tautan: "/pipeline",
   },
 ];
@@ -102,6 +102,15 @@ describe("useBelumDibaca", () => {
     // Halaman Notifikasi mencatat kunjungannya ke API, lalu mengabarkan lewat
     // event: lencana harus ikut turun saat itu juga, bukan setelah poll.
     window.dispatchEvent(new Event(EVENT_DIBACA));
+
+    await waitFor(() => expect(screen.getByTestId("angka").textContent).toBe("0"));
+  });
+
+  it("sukses rutin tidak menambah lencana", async () => {
+    const sukses = [{ ...feed[0], id: "run:sukses", hasil: "sukses" as const, judul: "Build #76 lulus" }];
+    vi.spyOn(klien, "fetchNotifikasi").mockResolvedValue(payload(sukses));
+
+    render(<Uji />);
 
     await waitFor(() => expect(screen.getByTestId("angka").textContent).toBe("0"));
   });

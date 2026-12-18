@@ -54,41 +54,55 @@ export async function fetchNotifikasi(signal?: AbortSignal): Promise<NotifikasiP
   return validateNotifikasiPayload(amplop.data);
 }
 
-/** Berapa kejadian lebih baru dari kunjungan terakhir. */
+/** Kejadian yang perlu perhatian: gagal, sedang jalan, promosi, atau versi naik. */
+export function perluPerhatian(item: NotifikasiItem): boolean {
+  if (item.hasil === "gagal" || item.hasil === "jalan") return true;
+  if (item.jenis === "promosi") return true;
+  return (
+    item.jenis === "versi" &&
+    item.versi_sebelum !== "" &&
+    item.versi !== item.versi_sebelum
+  );
+}
+
+/** Berapa kejadian perlu perhatian yang lebih baru dari kunjungan terakhir. */
 export function hitungBelumDibaca(items: NotifikasiItem[], terakhir: string): number {
-  if (terakhir === "") return items.length;
-  return items.filter((item) => item.ts > terakhir).length;
+  return items.filter(
+    (item) => perluPerhatian(item) && (terakhir === "" || item.ts > terakhir),
+  ).length;
 }
 
-export type SaringanNotifikasi = {
-  jenis: JenisNotifikasi | "semua";
+export type KelompokRutin = {
+  kunci: string;
   app: string;
-  gagalSaja: boolean;
-  kata: string;
+  jenis: JenisNotifikasi;
+  items: NotifikasiItem[];
+  terbaru: string;
 };
 
-export const SARINGAN_AWAL: SaringanNotifikasi = {
-  jenis: "semua",
-  app: "",
-  gagalSaja: false,
-  kata: "",
-};
-
-export function filterNotifikasi(
-  items: NotifikasiItem[],
-  saringan: SaringanNotifikasi,
-): NotifikasiItem[] {
-  const kata = saringan.kata.trim().toLowerCase();
-  return items.filter((item) => {
-    if (saringan.jenis !== "semua" && item.jenis !== saringan.jenis) return false;
-    if (saringan.app !== "" && item.app !== saringan.app) return false;
-    if (saringan.gagalSaja && item.hasil !== "gagal") return false;
-    if (kata === "") return true;
-    return `${item.judul} ${item.detail} ${item.app} ${item.pelaku}`.toLowerCase().includes(kata);
-  });
-}
-
-/** Aplikasi yang muncul di feed, terurut; dipakai pilihan filter. */
-export function daftarAppNotifikasi(items: NotifikasiItem[]): string[] {
-  return [...new Set(items.map((item) => item.app).filter((app) => app !== ""))].sort();
+/** Kejadian sukses rutin dikelompokkan per aplikasi + jenis; yang perlu perhatian tidak ikut. */
+export function kelompokkanRutin(items: NotifikasiItem[]): KelompokRutin[] {
+  const grup = new Map<string, KelompokRutin>();
+  for (const item of items) {
+    if (perluPerhatian(item)) continue;
+    const kunci = `${item.app}:${item.jenis}`;
+    const ada = grup.get(kunci);
+    if (ada) {
+      ada.items.push(item);
+      if (item.ts > ada.terbaru) ada.terbaru = item.ts;
+    } else {
+      grup.set(kunci, {
+        kunci,
+        app: item.app,
+        jenis: item.jenis,
+        items: [item],
+        terbaru: item.ts,
+      });
+    }
+  }
+  const hasil = [...grup.values()];
+  for (const kelompok of hasil) {
+    kelompok.items.sort((a, b) => b.ts.localeCompare(a.ts));
+  }
+  return hasil.sort((a, b) => b.terbaru.localeCompare(a.terbaru));
 }

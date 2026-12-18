@@ -39,7 +39,7 @@ describe("NotifikasiPage", () => {
     await waitFor(() => {
       expect(screen.getByText(payload.items[0]!.judul)).toBeTruthy();
     });
-    expect(screen.getByText(/5 aktivitas hari ini/)).toBeTruthy();
+    expect(screen.getByText("1 gagal · 1 versi naik · 5 aktivitas hari ini")).toBeTruthy();
   });
 
   it("mencatat kunjungan ke API dengan waktu kejadian terbaru", async () => {
@@ -72,6 +72,20 @@ describe("NotifikasiPage", () => {
     render(<NotifikasiPage />);
 
     await waitFor(() => expect(screen.getByText("Belum ada aktivitas.")).toBeTruthy());
-    expect(screen.getByText(/0 aktivitas hari ini/)).toBeTruthy();
+    expect(screen.getByText("Tidak ada yang gagal hari ini · 0 aktivitas")).toBeTruthy();
+  });
+
+  it("memakai ringkasan tenang saat tidak ada yang gagal", async () => {
+    vi.spyOn(klien, "fetchNotifikasi").mockResolvedValue({
+      generated_at: "2026-12-13T11:00:00Z",
+      items: [payload.items[0]!],
+      ringkas: { hari_ini: 3, gagal: 0, versi_naik: 0 },
+    });
+
+    render(<NotifikasiPage />);
+
+    await waitFor(() =>
+      expect(screen.getByText("Tidak ada yang gagal hari ini · 3 aktivitas")).toBeTruthy(),
+    );
   });
 });

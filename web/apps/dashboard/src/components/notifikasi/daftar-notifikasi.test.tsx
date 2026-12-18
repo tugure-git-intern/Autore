@@ -20,9 +20,11 @@ const item = (ubah: Partial<NotifikasiItem>): NotifikasiItem => ({
 });
 
 const ITEMS: NotifikasiItem[] = [
-  item({}),
+  item({ id: "run:76", judul: "Build #76 lulus" }),
+  item({ id: "run:75", ts: new Date(Date.now() - 120_000).toISOString(), judul: "Build #75 lulus" }),
   item({
     id: "event:2",
+    ts: new Date(Date.now() - 180_000).toISOString(),
     jenis: "versi",
     app: "cek-cek",
     judul: "Versi cek-cek naik 1.0.0 → 1.0.1 (staging)",
@@ -31,67 +33,89 @@ const ITEMS: NotifikasiItem[] = [
   }),
   item({
     id: "event:3",
+    ts: new Date(Date.now() - 240_000).toISOString(),
     jenis: "build",
     app: "cek",
     judul: "Build #38 gagal",
     detail: "4b. SonarQube SAST",
     hasil: "gagal",
   }),
+  item({
+    id: "event:4",
+    ts: new Date(Date.now() - 300_000).toISOString(),
+    jenis: "versi",
+    app: "cek-cek",
+    judul: "Deploy staging cek-cek",
+    versi: "1.0.0",
+    versi_sebelum: "",
+  }),
 ];
 
 describe("DaftarNotifikasi", () => {
-  it("merender kejadian dengan jenis, pelaku, dan tautan", () => {
+  it("menampilkan yang perlu perhatian dan menyembunyikan aktivitas rutin di balik kelompok", () => {
     render(<DaftarNotifikasi items={ITEMS} />);
+
+    expect(screen.getByRole("heading", { name: "Perlu perhatian" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Aktivitas rutin" })).toBeTruthy();
+    expect(screen.getByText("Build #38 gagal")).toBeTruthy();
+    expect(screen.getByText("Versi cek-cek naik 1.0.0 → 1.0.1 (staging)")).toBeTruthy();
+    expect(screen.queryByText("Build #76 lulus")).toBeNull();
+    expect(screen.queryByText("Deploy staging cek-cek")).toBeNull();
+
+    const kelompok = screen.getByRole("button", { name: /cek-cek: 2 kejadian Build/ });
+    expect(kelompok.getAttribute("aria-expanded")).toBe("false");
+
+    fireEvent.click(kelompok);
+
+    expect(kelompok.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByText("Build #76 lulus")).toBeTruthy();
+    expect(screen.getByText("Build #75 lulus")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /cek-cek: 1 kejadian Versi/ })).toBeTruthy();
+  });
+
+  it("tidak punya bilah saring ala audit", () => {
+    render(<DaftarNotifikasi items={ITEMS} />);
+
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(screen.queryByRole("searchbox")).toBeNull();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+  });
+
+  it("deploy yang menaikkan versi masuk perlu perhatian, bukan kelompok rutin", () => {
+    render(
+      <DaftarNotifikasi
+        items={[
+          item({
+            id: "naik",
+            jenis: "versi",
+            judul: "Versi cek-cek naik 1.0.0 → 1.0.1 (staging)",
+            versi: "1.0.1",
+            versi_sebelum: "1.0.0",
+          }),
+        ]}
+      />,
+    );
 
     expect(screen.getByText("Versi cek-cek naik 1.0.0 → 1.0.1 (staging)")).toBeTruthy();
-    expect(screen.getByText("Build #38 gagal")).toBeTruthy();
-    expect(screen.getByText("4b. SonarQube SAST")).toBeTruthy();
-    // Pelaku tampil dengan inisialnya.
-    expect(screen.getAllByText("MAliffadlan").length).toBe(3);
-    // Tautan ke halaman asal kejadian.
-    expect(screen.getAllByRole("link").some((a) => a.getAttribute("href") === "/pipeline")).toBe(true);
+    expect(screen.queryByRole("heading", { name: "Aktivitas rutin" })).toBeNull();
   });
 
-  it("menyaring jadi kegagalan saja", () => {
-    render(<DaftarNotifikasi items={ITEMS} />);
-
-    fireEvent.click(screen.getByLabelText(/gagal saja/i));
-
-    expect(screen.getByText("Build #38 gagal")).toBeTruthy();
-    expect(screen.queryByText("Build #76 lulus")).toBeNull();
-  });
-
-  it("mencari dengan kata kunci", () => {
-    render(<DaftarNotifikasi items={ITEMS} />);
-
-    fireEvent.change(screen.getByPlaceholderText(/cari aplikasi, pelaku, atau pesan/i), {
-      target: { value: "sonarqube" },
-    });
-
-    expect(screen.getByText("Build #38 gagal")).toBeTruthy();
-    expect(screen.queryByText("Build #76 lulus")).toBeNull();
-  });
-
-  it("beda pesan antara feed kosong dan saringan tanpa hasil", () => {
+  it("membedakan feed kosong dari hari tanpa kejadian penting", () => {
     const { unmount } = render(<DaftarNotifikasi items={[]} />);
     expect(screen.getByText("Belum ada aktivitas.")).toBeTruthy();
     unmount();
 
-    render(<DaftarNotifikasi items={ITEMS} />);
-    fireEvent.change(screen.getByPlaceholderText(/cari aplikasi, pelaku, atau pesan/i), {
-      target: { value: "tidak-ada-sama-sekali" },
-    });
-    expect(screen.getByText(/tidak ada kejadian yang cocok/i)).toBeTruthy();
+    render(<DaftarNotifikasi items={[item({ id: "satu-sukses" })]} />);
+    expect(screen.getByText("Tidak ada yang perlu perhatian saat ini.")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Aktivitas rutin" })).toBeTruthy();
   });
 
   it("memberi tahu feed dibatasi kejadian terbaru", () => {
     render(<DaftarNotifikasi items={ITEMS} />);
-    expect(screen.getByText(/Menampilkan 3 kejadian terbaru/)).toBeTruthy();
+    expect(screen.getByText(/Menampilkan 5 kejadian terbaru/)).toBeTruthy();
   });
 
-  it("memisah feed per hari", () => {
-    // Tengah hari aman: mundur 24 jam dari tengah hari selalu jatuh di hari
-    // kalender sebelumnya, sedangkan mundur 1 jam tidak akan menyeberang.
+  it("memisah daftar perlu perhatian per hari", () => {
     const siang = new Date();
     siang.setHours(12, 0, 0, 0);
     const hariLalu = (n: number) => new Date(siang.getTime() - n * 86_400_000).toISOString();
@@ -99,22 +123,45 @@ describe("DaftarNotifikasi", () => {
     render(
       <DaftarNotifikasi
         items={[
-          item({ id: "a", ts: hariLalu(0) }),
-          item({ id: "b", ts: hariLalu(1) }),
-          item({ id: "c", ts: hariLalu(5) }),
+          item({ id: "a", ts: hariLalu(0), hasil: "gagal", judul: "A" }),
+          item({ id: "b", ts: hariLalu(1), hasil: "gagal", judul: "B" }),
+          item({ id: "c", ts: hariLalu(5), hasil: "gagal", judul: "C" }),
         ]}
       />,
     );
 
     expect(screen.getAllByText("Hari ini").length).toBe(1);
     expect(screen.getAllByText("Kemarin").length).toBe(1);
-    // Tiga hari -> tiga pemisah, urut, label lama pakai tanggal panjang.
     const pemisah = screen.getAllByTestId("notif-pemisah-hari");
     expect(pemisah.length).toBe(3);
     expect(pemisah[0].textContent).toContain("Hari ini");
     expect(pemisah[1].textContent).toContain("Kemarin");
     expect(pemisah[2].textContent).not.toContain("Kemarin");
-    // Pemisah hari menambah baris, bukan menggantikan kejadian.
     expect(screen.getAllByRole("link").length).toBe(3);
+  });
+
+  it("memilih label tautan sesuai jenis kejadian", () => {
+    render(
+      <DaftarNotifikasi
+        items={[
+          item({ id: "gagal-build", judul: "Build gagal", hasil: "gagal", tautan: "/pipeline" }),
+          item({ id: "promosi", jenis: "promosi", judul: "Promosi production", tautan: "/applications" }),
+          item({ id: "aksi", jenis: "aksi", app: "", judul: "Pindai keamanan", hasil: "gagal", tautan: "/audit" }),
+          item({
+            id: "versi-pipeline",
+            jenis: "versi",
+            judul: "Versi naik",
+            versi: "1.0.1",
+            versi_sebelum: "1.0.0",
+            tautan: "/pipeline",
+          }),
+        ]}
+      />,
+    );
+
+    expect(screen.getByRole("link", { name: "Lihat build" }).getAttribute("href")).toBe("/pipeline");
+    expect(screen.getByRole("link", { name: "Lihat rilis" }).getAttribute("href")).toBe("/applications");
+    expect(screen.getByRole("link", { name: "Lihat audit" }).getAttribute("href")).toBe("/audit");
+    expect(screen.getByRole("link", { name: "Lihat pipeline" }).getAttribute("href")).toBe("/pipeline");
   });
 });

@@ -3,12 +3,11 @@ import type { NotifikasiItem, NotifikasiPayload } from "@autore/contracts";
 
 import {
   catatSudahDibaca,
-  daftarAppNotifikasi,
   EVENT_DIBACA,
   fetchNotifikasi,
-  filterNotifikasi,
   hitungBelumDibaca,
-  SARINGAN_AWAL,
+  kelompokkanRutin,
+  perluPerhatian,
 } from "./notifikasi-client";
 
 const item = (ubah: Partial<NotifikasiItem>): NotifikasiItem => ({
@@ -33,39 +32,76 @@ const ITEMS: NotifikasiItem[] = [
 ];
 
 describe("hitungBelumDibaca", () => {
-  it("tanpa kunjungan sebelumnya semua dihitung belum dibaca", () => {
-    expect(hitungBelumDibaca(ITEMS, "")).toBe(3);
+  it("tanpa kunjungan sebelumnya hanya yang perlu perhatian yang dihitung", () => {
+    expect(hitungBelumDibaca(ITEMS, "")).toBe(2);
   });
 
-  it("hanya kejadian lebih baru dari kunjungan terakhir yang dihitung", () => {
-    expect(hitungBelumDibaca(ITEMS, "2026-12-13T10:10:00Z")).toBe(1);
-    expect(hitungBelumDibaca(ITEMS, "2026-12-13T10:20:00Z")).toBe(0);
-  });
-});
-
-describe("filterNotifikasi", () => {
-  it("tanpa saringan mengembalikan semua", () => {
-    expect(filterNotifikasi(ITEMS, SARINGAN_AWAL)).toHaveLength(3);
-  });
-
-  it("menyaring jenis, aplikasi, dan kegagalan", () => {
-    expect(filterNotifikasi(ITEMS, { ...SARINGAN_AWAL, jenis: "versi" })).toHaveLength(1);
-    expect(filterNotifikasi(ITEMS, { ...SARINGAN_AWAL, app: "cek" })).toHaveLength(1);
-    const gagal = filterNotifikasi(ITEMS, { ...SARINGAN_AWAL, gagalSaja: true });
-    expect(gagal).toHaveLength(1);
-    expect(gagal[0]?.judul).toBe("Pindai keamanan");
-  });
-
-  it("mencari di judul, detail, aplikasi, dan pelaku", () => {
-    expect(filterNotifikasi(ITEMS, { ...SARINGAN_AWAL, kata: "1.0.0 → 1.0.1" })).toHaveLength(1);
-    expect(filterNotifikasi(ITEMS, { ...SARINGAN_AWAL, kata: "maliffadlan" })).toHaveLength(3);
-    expect(filterNotifikasi(ITEMS, { ...SARINGAN_AWAL, kata: "  " })).toHaveLength(3);
+  it("hanya kejadian perlu perhatian yang lebih baru dari kunjungan terakhir dihitung", () => {
+    const baru = [
+      item({ id: "gagal", ts: "2026-12-13T10:30:00Z", hasil: "gagal" }),
+      item({ id: "sukses", ts: "2026-12-13T10:20:00Z", hasil: "sukses" }),
+      item({ id: "promosi", ts: "2026-12-13T10:00:00Z", jenis: "promosi", tautan: "/applications" }),
+      item({
+        id: "versi",
+        ts: "2026-12-13T09:00:00Z",
+        jenis: "versi",
+        versi: "1.0.1",
+        versi_sebelum: "1.0.0",
+      }),
+    ];
+    expect(hitungBelumDibaca(baru, "2026-12-13T10:10:00Z")).toBe(1);
+    expect(hitungBelumDibaca(baru, "2026-12-13T10:20:00Z")).toBe(1);
+    expect(hitungBelumDibaca(baru, "2026-12-13T10:30:00Z")).toBe(0);
   });
 });
 
-describe("daftarAppNotifikasi", () => {
-  it("unik, terurut, dan tanpa entri kosong", () => {
-    expect(daftarAppNotifikasi(ITEMS)).toEqual(["cek", "cek-cek"]);
+describe("perluPerhatian", () => {
+  it("gagal, sedang jalan, promosi, dan versi naik perlu perhatian", () => {
+    expect(perluPerhatian(item({ hasil: "gagal" }))).toBe(true);
+    expect(perluPerhatian(item({ hasil: "jalan" }))).toBe(true);
+    expect(perluPerhatian(item({ jenis: "promosi", tautan: "/applications" }))).toBe(true);
+    expect(
+      perluPerhatian(item({ jenis: "versi", versi: "1.0.1", versi_sebelum: "1.0.0" })),
+    ).toBe(true);
+    expect(perluPerhatian(item({ jenis: "aksi", app: "", hasil: "gagal", tautan: "/audit" }))).toBe(true);
+  });
+
+  it("sukses rutin bukan perlu perhatian", () => {
+    expect(perluPerhatian(item({ jenis: "build", hasil: "sukses" }))).toBe(false);
+    expect(
+      perluPerhatian(item({ jenis: "versi", judul: "Deploy staging", versi: "1.0.0", versi_sebelum: "" })),
+    ).toBe(false);
+    expect(perluPerhatian(item({ jenis: "aksi", app: "", hasil: "sukses", tautan: "/audit" }))).toBe(false);
+  });
+});
+
+describe("kelompokkanRutin", () => {
+  const rutin = [
+    item({ id: "b1", app: "cek-cek", jenis: "build", ts: "2026-12-13T10:00:00Z" }),
+    item({ id: "b2", app: "cek-cek", jenis: "build", ts: "2026-12-13T11:00:00Z" }),
+    item({
+      id: "d1",
+      app: "cek-cek",
+      jenis: "versi",
+      judul: "Deploy staging",
+      versi: "1.0.0",
+      versi_sebelum: "",
+      ts: "2026-12-13T10:30:00Z",
+    }),
+    item({ id: "b3", app: "dotnet-contoh", jenis: "build", ts: "2026-12-13T09:00:00Z" }),
+    item({ id: "g1", app: "cek-cek", jenis: "build", hasil: "gagal", ts: "2026-12-13T12:00:00Z" }),
+  ];
+
+  it("mengelompokkan rutin per aplikasi+jenis dan membuang yang perlu perhatian", () => {
+    const grup = kelompokkanRutin(rutin);
+    expect(grup.map((g) => [g.kunci, g.app, g.jenis, g.items.length])).toEqual([
+      ["cek-cek:build", "cek-cek", "build", 2],
+      ["cek-cek:versi", "cek-cek", "versi", 1],
+      ["dotnet-contoh:build", "dotnet-contoh", "build", 1],
+    ]);
+    expect(grup[0]?.terbaru).toBe("2026-12-13T11:00:00Z");
+    expect(grup[0]?.items.map((i) => i.id)).toEqual(["b2", "b1"]);
+    expect(grup.flatMap((g) => g.items).some((i) => i.id === "g1")).toBe(false);
   });
 });
 

@@ -150,10 +150,10 @@ Pahami role berdasarkan implementasi API:
 |---|---|---|
 | Setujui / Tolak | `qa` | |
 | Promosikan ke production | `admin` | |
-| Rollback staging melalui API | `qa` | Status harus mengizinkan rollback; wajib ada deployment sehat sebelumnya. |
+| Rollback staging (UI atau API) | `qa` | Rilis harus memegang deployment aktif staging; status harus mengizinkan rollback; wajib ada deployment sehat sebelumnya. |
 | Rollback production melalui API | `admin` | Wajib ada release aktif dan deployment sehat sebelumnya. |
 
-Tombol **Rollback Production** disembunyikan untuk semua role di bawah `admin`, dan API juga menolaknya dengan HTTP `403`. Rollback staging hanya tersedia lewat API; tidak ada tombol staging rollback yang didukung. Jangan gunakan tombol production untuk pengujian. Gunakan rollback API hanya dengan persetujuan admin dan aplikasi uji nonproduction terisolasi yang disetujui.
+Tombol **Rollback Production** disembunyikan untuk semua role di bawah `admin`, dan API juga menolaknya dengan HTTP `403`. Tombol **Rollback Staging** ditampilkan untuk `qa` ke atas pada kartu rilis yang sedang memegang deployment aktif staging. Jangan gunakan tombol production untuk pengujian; rollback staging diuji lewat tombol staging atau API hanya dengan persetujuan admin dan aplikasi uji nonproduction terisolasi yang disetujui.
 
 API juga menegakkan aturan dua orang: akun yang menyetujui rilis tidak dapat
 memicu promosinya — permintaan ditolak dengan `403`. Admin lain harus menjalankan

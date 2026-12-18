@@ -17,18 +17,18 @@ The server reads roles from `web/allowed-users.json`, not from the browser token
 | Approve / reject staging | `qa` | `menunggu_persetujuan` |
 | Promote to production | `admin` | `disetujui` |
 | Roll back production via UI or API | `admin` | Active release and healthy prior deployment required |
-| Roll back staging via API | `qa` | Status allows rollback and a healthy prior deployment exists |
+| Roll back staging via UI or API | `qa` | Release must hold the active staging deployment; status allows rollback and a healthy prior deployment exists |
 
 Rejecting a release requires a reason.
 
-## Route 1 — dashboard UI (production)
+## Route 1 — dashboard UI (staging or production)
 
-1. Sign in to the dashboard. It may show **Rollback Production** to a `qa` account, but the API rejects QA with HTTP `403`; only `admin` may roll back production.
+1. Sign in to the dashboard.
 2. Open `/pipeline?app=<app>`.
-3. On the active release card, an `admin` may select **Rollback Production**.
+3. On the release card, select **Rollback Staging** (`qa` and above) for the release that currently holds the active staging deployment, or **Rollback Production** (`admin`) on the release that is **Aktif** in production.
 4. Confirm. HTTP `202` means `<app>-rollback` was triggered, not that deployment finished. Monitor Jenkins and verify health and ledger evidence.
 
-The dashboard is not an authorization boundary. The API enforces `admin` for production rollback even if the UI exposes the button to QA. Staging rollback is API-only; there is no supported staging rollback button.
+The dashboard is not an authorization boundary. The API enforces its own gate: `qa` for staging, `admin` for production. A release that is not the active staging deployment does not show **Rollback Staging** — there is nothing to roll back there.
 
 ## Route 2 — API (staging or production)
 

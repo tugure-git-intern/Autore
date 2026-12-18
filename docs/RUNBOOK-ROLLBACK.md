@@ -20,20 +20,20 @@ Role dibaca server dari `web/allowed-users.json`, bukan dari token browser.
 | Setujui / Tolak staging | `qa` | `menunggu_persetujuan` |
 | Promosikan ke production | `admin` | `disetujui` |
 | Rollback production (UI atau API) | `admin` | release aktif dengan deployment sehat sebelumnya |
-| Rollback staging lewat API | `qa` | status release mengizinkan rollback dan ada deployment sehat sebelumnya |
+| Rollback staging (UI atau API) | `qa` | rilis memegang deployment aktif staging, status mengizinkan rollback, dan ada deployment sehat sebelumnya |
 
 Penolakan wajib menyertakan alasan (tombol **Tolak** → isi alasan → kirim).
 
-## Jalur 1 — UI (production)
+## Jalur 1 — UI (staging atau production)
 
-Gunakan label UI Inggris berikut: **Rollback Production**. Dashboard dapat menampilkan tombol ini untuk QA, tetapi API tetap menolak QA dengan HTTP `403`; hanya admin yang dapat menjalankan rollback production.
+Gunakan label UI Inggris berikut: **Rollback Staging** dan **Rollback Production**. Dashboard menampilkan tombol sesuai role: **Rollback Production** hanya untuk `admin`, **Rollback Staging** untuk `qa` ke atas.
 
-1. Login dashboard. Tombol **Rollback Production** bisa terlihat oleh akun `qa`, tetapi API menolak permintaan QA dengan HTTP `403`; hanya `admin` yang boleh menjalankan rollback production.
+1. Login dashboard.
 2. Buka `/pipeline?app=<app>`.
-3. Pada kartu release berstatus **Aktif**, pilih **Rollback Production** hanya sebagai admin.
+3. Pada kartu rilis, pilih **Rollback Staging** (`qa` ke atas) untuk rilis yang sedang memegang deployment aktif staging, atau **Rollback Production** (`admin`) untuk rilis berstatus **Aktif** di production.
 4. Konfirmasi. `202` berarti job `<app>-rollback` sudah dipicu, bukan bahwa deployment selesai; pantau build Jenkins dan verifikasi health serta ledger.
 
-Dashboard bukan kontrol otorisasi. API menegakkan role `admin` untuk rollback production, termasuk bila UI menampilkan tombol kepada QA. Rollback staging hanya tersedia lewat API; tidak ada tombol staging rollback yang didukung.
+Dashboard bukan kontrol otorisasi. API menegakkan role-nya sendiri: `qa` untuk staging, `admin` untuk production. Rilis yang bukan deployment aktif staging tidak menampilkan **Rollback Staging**; di sana tidak ada yang bisa dibalik.
 
 ## Jalur 2 — API (staging atau production)
 

@@ -30,7 +30,7 @@ account's next request — no restart needed.
 | Runs | build history of the last 7 days |
 | Release evidence | ledger of promoted digests, approvals, deployments |
 | Work recap | builds per commit author, plus open pull requests per app: what is being worked on and where |
-| Notifications | every activity: builds, version changes, promotions, operator actions |
+| Notifications | events needing attention: failed or running builds, version changes, promotions; routine activity grouped per app and type |
 | SBOM | dependencies of a built image |
 | Settings → Users & Roles | allowlist and roles, admin only |
 
@@ -66,15 +66,14 @@ the failure is reported.
 
 ## Notifications
 
-The bell in the topbar (right group, left of Sync) opens **Notifications**: one feed
-of everything that happened — build results, version changes, promotions and
-rejections, and operator actions. Each row names the app, the actor, the version
-where relevant, and links to the page that shows more.
+The bell in the topbar (right group, left of Sync) opens **Notifications**: an inbox
+for events that need your attention — failed or running builds, version changes,
+and promotions. Routine successful builds and deploys are grouped per app and type;
+click a group to expand its details. Full search and filters remain in **Audit Log**.
 
-The badge counts events newer than the last time you opened the page, and it is
-remembered per browser (localStorage), not per account: on a new machine the
-counter starts from scratch. The page itself lists the newest events, filterable by
-type, app, failures only, or free text.
+The badge counts attention events newer than the last time you opened the page. The
+read mark is stored on the server per account, not in the browser, so it is
+consistent across devices and survives clearing site data.
 
 The feed is built from the ledger and the audit log that already exist — no extra
 database and no extra pipeline stage. The API caches its answer for 30 seconds, so

@@ -29,7 +29,7 @@ setelah layanan di-restart, jadi pasangkan pencabutan dengan `autore restart`.
 | Runs | riwayat build 7 hari terakhir |
 | Release evidence | ledger digest yang dipromosikan, persetujuan, deployment |
 | Rekap kerja | build per penulis commit, plus pull request terbuka per app: sedang dikerjakan apa dan di mana |
-| Notifikasi | semua aktivitas: build, perubahan versi, promosi, aksi operator |
+| Notifikasi | kejadian yang perlu perhatian: build gagal atau berjalan, perubahan versi, promosi; aktivitas rutin dikelompokkan per aplikasi dan jenis |
 | SBOM | dependensi image hasil build |
 | Pengaturan → Pengguna & Role | daftar izin dan peran, hanya admin |
 
@@ -66,14 +66,14 @@ yang terakhir berhasil sambil memberi tahu kegagalannya.
 ## Notifikasi
 
 Lonceng di topbar (grup kanan, di kiri tombol Sinkronkan) membuka **Notifikasi**:
-satu feed berisi semua yang terjadi — hasil build, perubahan versi, promosi dan
-penolakan, serta aksi operator. Tiap baris menyebut aplikasi, pelakunya, versinya
-bila ada, dan menautkan ke halaman yang menampilkan detailnya.
+kotak masuk untuk kejadian yang perlu perhatianmu — build gagal atau sedang
+berjalan, perubahan versi, dan promosi. Build dan deploy sukses yang rutin
+dikelompokkan per aplikasi dan jenis; klik kelompoknya untuk membuka rinciannya.
+Pencarian dan saringan lengkap tetap ada di **Catatan Audit**.
 
-Badge menghitung kejadian yang lebih baru dari kunjungan terakhir Anda, dan
-diingat per peramban (localStorage), bukan per akun: di mesin baru hitungannya
-mulai dari nol. Halamannya sendiri menampilkan kejadian terbaru, bisa disaring
-per jenis, per aplikasi, hanya yang gagal, atau lewat pencarian bebas.
+Badge menghitung kejadian perlu perhatian yang lebih baru dari kunjungan terakhir
+Anda. Tanda baca disimpan di server per akun, bukan di peramban, jadi konsisten
+di semua perangkat dan tidak hilang saat data situs dibersihkan.
 
 Feed-nya disusun dari ledger dan audit log yang sudah ada — tanpa basis data baru
 dan tanpa stage pipeline tambahan. API-nya menyimpan jawabannya selama 30 detik,

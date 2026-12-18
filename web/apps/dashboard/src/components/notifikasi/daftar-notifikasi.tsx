@@ -14,6 +14,7 @@ import Link from "next/link";
 import { Fragment, useMemo, useState } from "react";
 import { useBahasa } from "@/components/bahasa-provider";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
+import { gayaTombol } from "@/components/ui/button";
 import { hariLokal, inisial, relativeTime, tanggalPanjang } from "@/lib/format";
 import type { Bahasa, KunciTerjemah } from "@/lib/i18n";
 import { kelompokkanRutin, perluPerhatian } from "@/lib/notifikasi-client";
@@ -98,7 +99,7 @@ function KartuNotifikasi({
           ) : null}
           <Link
             href={item.tautan}
-            className="ml-auto shrink-0 whitespace-nowrap rounded border border-gray-200 px-2 py-0.5 font-medium text-[#2E406B] hover:bg-gray-50 dark:border-[var(--color-line)] dark:text-[var(--color-ink)] dark:hover:bg-[var(--bg-sidebar)]"
+            className={`ml-auto shrink-0 ${gayaTombol("secondary")}`}
           >
             {t(kunciTautan(item))}
           </Link>

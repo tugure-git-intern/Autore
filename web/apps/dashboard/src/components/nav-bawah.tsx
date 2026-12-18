@@ -14,15 +14,12 @@ import type { KunciTerjemah } from "@/lib/i18n";
  */
 /**
  * Tujuan yang sengaja TIDAK masuk bar bawah mobile: konsol log dibaca sambil
- * menggulir baris panjang, dan kolom ketujuh membuat label terpotong di 360px.
- * Sidebar desktop tetap menampilkannya.
+ * menggulir baris panjang, dan Notifikasi punya pintu sendiri di topbar
+ * (lonceng). Sidebar desktop tetap menampilkan keduanya.
+ * Antrean QA ikut bar bawah untuk qa ke atas — qa 7 kolom, admin 8; bar dengan
+ * 8 kolom merapatkan label ke 10px supaya tetap muat di 360px.
  */
-// Notifikasi punya pintu sendiri di topbar (lonceng), jadi bar bawah tidak
-// perlu kolom kedelapan yang akan memotong label di layar 360px.
-// Antrean QA juga tidak masuk bar bawah: dengan admin, kolomnya jadi delapan
-// dan label terpotong di layar 360px. Halamannya memang kerja desktop
-// (keputusan butuh bukti staging + log build), dan sidebar menjaga pintunya.
-const SEMBUNYI_MOBILE: readonly string[] = ["/console", "/notifikasi", "/antrean"];
+const SEMBUNYI_MOBILE: readonly string[] = ["/console", "/notifikasi"];
 
 const LABEL_PENDEK: Record<HrefMenu, KunciTerjemah> = {
   "/": "nav.dashboard",
@@ -48,6 +45,8 @@ export function NavBawah() {
   const { role } = useCurrentUser();
   const { t } = useBahasa();
   const menu = navItemsUntuk(role).filter((item) => !SEMBUNYI_MOBILE.includes(item.href));
+  // 8 kolom (admin) di 360px cuma ~45px per label; 12px memotong "Keamanan".
+  const rapat = menu.length >= 8;
 
   return (
     <nav
@@ -67,7 +66,9 @@ export function NavBawah() {
               key={href}
               href={href}
               aria-current={active ? "page" : undefined}
-              className={`flex min-h-11 flex-col items-center justify-center gap-0.5 py-2 text-xs ${
+              className={`flex min-h-11 flex-col items-center justify-center gap-0.5 py-2 ${
+                rapat ? "text-[10px]" : "text-xs"
+              } ${
                 active
                   ? "bg-[#DBEDFC] font-medium text-[#2E406B] dark:bg-[#2A3F5E] dark:text-[#DDE0E5]"
                   : "text-[#2E406B] dark:text-[#DDE0E5]"

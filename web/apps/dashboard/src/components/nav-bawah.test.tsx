@@ -8,7 +8,7 @@ vi.mock("next/navigation", () => ({ usePathname: () => nav.pathname }));
 import { UserContext } from "./app-shell";
 import { NavBawah } from "./nav-bawah";
 
-/** Bar dibaca dari context user: tanpa role = 5 kolom, admin = 6. */
+/** Bar dibaca dari context user: tanpa role/dev = 6 kolom, qa = 7, admin = 8. */
 const renderBar = (role?: "dev" | "qa" | "admin") =>
   render(
     <UserContext.Provider value={{ login: "uji", name: "Uji", image: null, role }}>
@@ -38,19 +38,39 @@ describe("NavBawah", () => {
     expect(screen.queryByText("Daftar Aplikasi")).toBeNull();
   });
 
-  it("admin mendapat tujuan ketujuh Setelan; dev dan qa tidak", () => {
+  it("qa mendapat Antrean di bar bawah; Setelan hanya admin; dev tidak dapat keduanya", () => {
     renderBar("admin");
-    expect(screen.getAllByRole("link").map((t) => t.textContent)).toContain("Setelan");
-    // Console Log ada di sidebar desktop, bukan di kolom kedelapan bar bawah.
+    expect(screen.getAllByRole("link").map((t) => t.textContent)).toEqual([
+      "Dashboard",
+      "Aplikasi",
+      "Pipeline",
+      "Kerja",
+      "Antrean",
+      "Keamanan",
+      "Audit",
+      "Setelan",
+    ]);
+    // Console Log ada di sidebar desktop, bukan di bar bawah.
     expect(screen.queryByRole("link", { name: "Konsol" })).toBeNull();
     cleanup();
 
-    for (const role of ["dev", "qa"] as const) {
-      renderBar(role);
-      expect(screen.queryByRole("link", { name: "Setelan" })).toBeNull();
-      expect(screen.getAllByRole("link")).toHaveLength(6);
-      cleanup();
-    }
+    renderBar("qa");
+    expect(screen.getAllByRole("link").map((t) => t.textContent)).toEqual([
+      "Dashboard",
+      "Aplikasi",
+      "Pipeline",
+      "Kerja",
+      "Antrean",
+      "Keamanan",
+      "Audit",
+    ]);
+    expect(screen.queryByRole("link", { name: "Setelan" })).toBeNull();
+    cleanup();
+
+    renderBar("dev");
+    expect(screen.getAllByRole("link")).toHaveLength(6);
+    expect(screen.queryByRole("link", { name: "Antrean" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Setelan" })).toBeNull();
   });
 
   it("menandai rute aktif saja, dan subpath ikut induknya", () => {
@@ -69,10 +89,19 @@ describe("NavBawah", () => {
     expect(bar.className).toContain("bottom-0");
     expect(bar.className).toContain("lg:hidden");
     expect(bar.className).toContain("pb-[env(safe-area-inset-bottom)]");
-    // Satu kolom per tujuan: 7 untuk admin, label terpendek tetap muat 390px.
+    // Satu kolom per tujuan: 8 untuk admin (dengan Antrean), label dirapatkan.
+    expect(container.querySelector("nav > div")?.getAttribute("style")).toContain(
+      "repeat(8, minmax(0, 1fr))",
+    );
+    expect(screen.getAllByRole("link")[0]?.className).toContain("text-[10px]");
+  });
+
+  it("qa mendapat 7 kolom dan tetap memakai ukuran label normal", () => {
+    const { container } = renderBar("qa");
     expect(container.querySelector("nav > div")?.getAttribute("style")).toContain(
       "repeat(7, minmax(0, 1fr))",
     );
+    expect(screen.getAllByRole("link")[0]?.className).toContain("text-xs");
   });
 
   it("memakai latar GCP Console #F0F5FE agar menyatu dengan topbar dan kanvas", () => {

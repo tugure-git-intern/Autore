@@ -39,7 +39,12 @@ function adaCli(): boolean {
 }
 
 function jalan(args: string[]): string {
-  return execFileSync(BIN, args, { encoding: "utf8", timeout: 20_000, env: process.env });
+  return execFileSync(BIN, args, {
+    encoding: "utf8",
+    timeout: 20_000,
+    maxBuffer: 64 * 1024 * 1024,
+    env: process.env,
+  });
 }
 
 /**

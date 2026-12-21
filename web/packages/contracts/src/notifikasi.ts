@@ -168,8 +168,10 @@ const STATUS_BUILD: Record<string, { judul: string; hasil: HasilNotifikasi }> = 
   dilewati: { judul: "dilewati", hasil: "" },
 };
 
-function itemDariRun(run: RunsPayload["runs"][number]): NotifikasiItem {
+function itemDariRun(run: RunsPayload["runs"][number], versiSebelum: string): NotifikasiItem {
   const petunjuk = STATUS_BUILD[run.status] ?? { judul: run.status, hasil: "" as HasilNotifikasi };
+  const versi = run.versi ?? "";
+  const naik = versi !== "" && versiSebelum !== "" && versi !== versiSebelum;
   return {
     id: `run:${run.app}:${run.number}`,
     ts: run.started_at,
@@ -180,8 +182,8 @@ function itemDariRun(run: RunsPayload["runs"][number]): NotifikasiItem {
     // Subjek commit menjelaskan "kerja apa"; sha hanya dipakai bila build itu
     // belum punya catatan rilis. Bidangnya diisi API dari ledger.
     detail: run.commit_subject?.trim() || (run.commit_sha ?? "").slice(0, 7),
-    versi: run.versi ?? "",
-    versi_sebelum: "",
+    versi,
+    versi_sebelum: naik ? versiSebelum : "",
     hasil: petunjuk.hasil,
     tautan: "/pipeline",
   };
@@ -269,6 +271,19 @@ function itemDariAudit(baris: BarisNotifikasiAudit): NotifikasiItem {
   };
 }
 
+/** Build dibaca urut waktu supaya versi sebelumnya per aplikasi diketahui. */
+function itemDariRuns(runs: RunsPayload["runs"]): NotifikasiItem[] {
+  const versiTerakhir = new Map<string, string>();
+  const urut = [...runs].sort((a, b) => a.started_at.localeCompare(b.started_at));
+  const hasil: NotifikasiItem[] = [];
+  for (const run of urut) {
+    const sebelumnya = versiTerakhir.get(run.app) ?? "";
+    hasil.push(itemDariRun(run, sebelumnya));
+    if (run.versi) versiTerakhir.set(run.app, run.versi);
+  }
+  return hasil;
+}
+
 /**
  * Event rilis dibaca urut waktu supaya versi sebelumnya per aplikasi diketahui:
  * `active_before` hanya membawa id deployment + digest, bukan nomor versi.
@@ -289,10 +304,15 @@ function itemDariEvents(events: ReleaseEvent[]): NotifikasiItem[] {
 function ringkasHariIni(items: NotifikasiItem[], sekarang: string): NotifikasiRingkas {
   const hari = sekarang.slice(0, 10);
   const hariIni = items.filter((i) => i.ts.slice(0, 10) === hari);
+  const transisi = new Set(
+    hariIni
+      .filter((i) => i.versi_sebelum !== "" && i.versi !== i.versi_sebelum)
+      .map((i) => `${i.app}|${i.versi_sebelum}|${i.versi}`),
+  );
   return {
     hari_ini: hariIni.length,
     gagal: hariIni.filter((i) => i.hasil === "gagal").length,
-    versi_naik: hariIni.filter((i) => i.versi_sebelum !== "" && i.versi !== i.versi_sebelum).length,
+    versi_naik: transisi.size,
   };
 }
 
@@ -311,7 +331,7 @@ export function susunNotifikasi(sumber: SumberNotifikasi): NotifikasiPayload {
       !(event.kind === "build_failed" && runGagal.has(`${event.app}:${event.build_number}`)),
   );
   const items = [
-    ...sumber.runs.runs.map(itemDariRun),
+    ...itemDariRuns(sumber.runs.runs),
     ...itemDariEvents(events),
     ...sumber.audit.map(itemDariAudit),
   ]

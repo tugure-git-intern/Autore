@@ -515,6 +515,7 @@ print(next((a.get("versi", "") for a in d.get("applications", []) if a.get("name
                             --commit-subject "${AUDIT_MESSAGE}" \
                             --branch "${GIT_BRANCH}" \
                             --repo-url "${GIT_URL}" \
+                            --actor "${AUDIT_AUTHOR}" \
                             --versi "${APP_VERSION}" \
                             --request-id "build-${BUILD_NUMBER}" >/dev/null
                         fi
@@ -589,7 +590,7 @@ print(next((a.get("versi", "") for a in d.get("applications", []) if a.get("name
                                           logs: ["[done] build #${BUILD_NUMBER} ${currentBuild.currentResult}".toString()])
                             if (releaseEnvironment) {
                                 def releaseKode = sh(
-                                    script: "AUTORE_WORKSPACE=${q(workspace)} ${autoreBin} release record --event build_failed --app ${q(appName)} --environment ${q(releaseEnvironment)} --build ${BUILD_NUMBER} --commit ${q(env.FULL_GIT_COMMIT ?: '')} --commit-subject ${q(env.AUDIT_MESSAGE ?: '')} --branch ${q(env.GIT_BRANCH ?: '')} --repo-url ${q(env.GIT_URL ?: '')} --versi ${q(env.VERSI_APP ?: '')} --error ${q(env.FAILED_STAGE ?: 'pipeline gagal')}",
+                                    script: "AUTORE_WORKSPACE=${q(workspace)} ${autoreBin} release record --event build_failed --app ${q(appName)} --environment ${q(releaseEnvironment)} --build ${BUILD_NUMBER} --commit ${q(env.FULL_GIT_COMMIT ?: '')} --commit-subject ${q(env.AUDIT_MESSAGE ?: '')} --branch ${q(env.GIT_BRANCH ?: '')} --repo-url ${q(env.GIT_URL ?: '')} --actor ${q(env.AUDIT_AUTHOR ?: '')} --versi ${q(env.VERSI_APP ?: '')} --error ${q(env.FAILED_STAGE ?: 'pipeline gagal')}",
                                     returnStatus: true
                                 )
                                 if (releaseKode != 0) {

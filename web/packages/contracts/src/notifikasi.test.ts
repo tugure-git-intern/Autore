@@ -175,6 +175,73 @@ describe("susunNotifikasi", () => {
     expect(gagal.app).toBe("cek-cek");
   });
 
+  it("build mencatat versi sebelumnya saat versi aplikasi naik", () => {
+    const payload = susunNotifikasi({
+      runs: {
+        ...RUNS,
+        runs: [
+          { ...RUNS.runs[0]!, number: 75, started_at: "2026-12-13T09:00:00Z", versi: "1.0.0" },
+          { ...RUNS.runs[0]!, number: 76, started_at: "2026-12-13T10:18:00Z", versi: "1.0.1" },
+        ],
+      },
+      events: [],
+      audit: [],
+      sekarang,
+    });
+
+    const build = payload.items.find((i) => i.id === "run:cek-cek:76")!;
+    expect(build.versi).toBe("1.0.1");
+    expect(build.versi_sebelum).toBe("1.0.0");
+  });
+
+  it("build dengan versi sama tidak mengklaim versi naik", () => {
+    const payload = susunNotifikasi({
+      runs: {
+        ...RUNS,
+        runs: [
+          { ...RUNS.runs[0]!, number: 75, started_at: "2026-12-13T09:00:00Z", versi: "1.0.0" },
+          { ...RUNS.runs[0]!, number: 76, started_at: "2026-12-13T10:18:00Z", versi: "1.0.0" },
+        ],
+      },
+      events: [],
+      audit: [],
+      sekarang,
+    });
+
+    const build = payload.items.find((i) => i.id === "run:cek-cek:76")!;
+    expect(build.versi).toBe("1.0.0");
+    expect(build.versi_sebelum).toBe("");
+  });
+
+  it("ringkasan versi_naik tidak menggandakan build dan deploy", () => {
+    const payload = susunNotifikasi({
+      runs: {
+        ...RUNS,
+        runs: [
+          { ...RUNS.runs[0]!, number: 75, started_at: "2026-12-12T10:00:00Z", versi: "1.0.0" },
+          { ...RUNS.runs[0]!, number: 76, started_at: "2026-12-13T10:18:00Z", versi: "1.0.1" },
+        ],
+      },
+      events: [deploy("1.0.0", "2026-12-12T10:00:00Z"), deploy("1.0.1", "2026-12-13T10:18:41Z")],
+      audit: [],
+      sekarang,
+    });
+
+    expect(payload.ringkas.versi_naik).toBe(1);
+  });
+
+  it("event deploy memakai actor sebagai pelaku", () => {
+    const payload = susunNotifikasi({
+      runs: { ...RUNS, runs: [] },
+      events: [{ ...deploy("1.0.1", "2026-12-13T10:18:41Z"), actor: "Alif <alif@example.com>" }],
+      audit: [],
+      sekarang,
+    });
+
+    const item = payload.items.find((i) => i.versi === "1.0.1")!;
+    expect(item.pelaku).toBe("Alif <alif@example.com>");
+  });
+
   it("ringkasan hanya menghitung kejadian hari ini", () => {
     const payload = susunNotifikasi({
       runs: RUNS,

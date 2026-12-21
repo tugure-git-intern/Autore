@@ -22,6 +22,7 @@ export async function runReleaseStatus(): Promise<string> {
       env: process.env,
       shell: false,
       timeout: 15_000,
+      maxBuffer: 16 * 1024 * 1024,
     },
   );
   return stdout;

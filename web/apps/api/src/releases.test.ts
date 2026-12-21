@@ -1,8 +1,11 @@
 import { randomBytes } from "node:crypto";
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { encode } from "@auth/core/jwt";
 import { describe, expect, it, vi } from "vitest";
 import { createApp } from "./index";
-import { loadReleases, type ReleaseLoader } from "./releases";
+import { loadReleases, runReleaseStatus, type ReleaseLoader } from "./releases";
 
 /** `/api/releases` butuh sesi sejak Tahap 4; cookie-nya JWE asli @auth/core. */
 const SECRET = randomBytes(40).toString("hex");
@@ -122,4 +125,27 @@ describe("GET /api/releases", () => {
     );
     expect(response.status).toBe(404);
   });
+});
+
+describe("runReleaseStatus", () => {
+  it.skipIf(process.platform === "win32")(
+    "membaca keluaran CLI yang melewati batas buffer bawaan 1 MiB",
+    async () => {
+      const dir = mkdtempSync(join(tmpdir(), "autore-release-"));
+      const bin = join(dir, "autore-palsu");
+      writeFileSync(
+        bin,
+        `#!${process.execPath}\nprocess.stdout.write(JSON.stringify({ version: 1, events: [] }) + " ".repeat(1024 * 1024));\n`,
+      );
+      chmodSync(bin, 0o755);
+      vi.stubEnv("AUTORE_BIN", bin);
+      try {
+        const stdout = await runReleaseStatus();
+        expect(stdout.length).toBeGreaterThan(1024 * 1024);
+      } finally {
+        vi.unstubAllEnvs();
+        rmSync(dir, { recursive: true, force: true });
+      }
+    },
+  );
 });

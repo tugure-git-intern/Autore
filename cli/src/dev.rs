@@ -15,10 +15,10 @@ use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-/// Rentang port host untuk `dev`, dijauhkan dari port deploy (8003-9000) supaya
-/// tidak bertabrakan dengan container staging/production di mesin yang sama.
-pub(crate) const PORT_AWAL: u16 = 8300;
-pub(crate) const PORT_AKHIR: u16 = 8400;
+/// Rentang port host untuk `dev`, dijauhkan dari ledger deploy (8300-8399)
+/// supaya tidak bertabrakan dengan container staging/production di mesin yang sama.
+pub(crate) const PORT_AWAL: u16 = 8400;
+pub(crate) const PORT_AKHIR: u16 = 8499;
 
 pub(crate) struct DevArgs {
     pub(crate) app_name: Option<String>,
@@ -150,11 +150,11 @@ fn nama_app(dir: &Path, pilihan: Option<&str>) -> Result<String, String> {
 fn stack_pilihan(dir: &Path, pilihan: Option<&str>) -> Result<TechStack, String> {
     if let Some(s) = pilihan {
         return TechStack::from_str_loose(s).ok_or_else(|| {
-            format!("Stack '{s}' tidak dikenali. Pilih: python, nodejs, java, go, dotnet")
+            format!("Stack '{s}' tidak dikenali. Pilih: python, nodejs, java, go, dotnet, php")
         });
     }
     deteksi_stack(dir).ok_or_else(|| {
-        "tidak menemukan kode aplikasi di folder ini; sebut stack-nya: --stack python|nodejs|java|go|dotnet"
+        "tidak menemukan kode aplikasi di folder ini; sebut stack-nya: --stack python|nodejs|java|go|dotnet|php"
             .to_string()
     })
 }
@@ -2279,12 +2279,20 @@ mod tests {
         std::fs::create_dir_all(&kosong).unwrap();
         let e = stack_pilihan(&kosong, None).unwrap_err();
         assert!(e.contains("--stack"), "saran --stack wajib ada: {e}");
+        assert!(e.contains("php"), "daftar stack wajib memuat php: {e}");
+        let e = stack_pilihan(&kosong, Some("bukan-stack")).unwrap_err();
+        assert!(e.contains("php"), "pesan stack salah wajib memuat php: {e}");
         assert_eq!(stack_pilihan(&kosong, Some("go")).unwrap(), TechStack::Go);
         std::fs::remove_dir_all(&kosong).ok();
     }
 
     #[test]
     fn port_host_yang_terpakai_dilewati() {
+        let pertama = cari_port_host(|_| true).unwrap();
+        assert!(
+            pertama > 8399,
+            "rentang dev tidak boleh menabrak ledger 8300-8399"
+        );
         let mulai = PORT_AWAL + 1;
         assert_eq!(cari_port_host(|p| p >= mulai), Some(mulai));
         assert_eq!(cari_port_host(|_| false), None);

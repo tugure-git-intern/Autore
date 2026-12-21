@@ -2,7 +2,7 @@
 //! belum ada, image dibangun, container jalan di foreground. Repo GitHub, Jenkins,
 //! dan deploy VPS tetap di luar cakupan perintah ini.
 
-use crate::connect::deteksi_stack;
+use crate::connect::{deteksi_port_aplikasi, deteksi_stack};
 use crate::templates::{
     render_dockerfile_untuk, render_dockerignore, validate_app_name, InitConfig, TechStack,
 };
@@ -55,7 +55,9 @@ pub(crate) fn jalankan(args: DevArgs) -> i32 {
             return 1;
         }
     };
-    let app_port = args.app_port.unwrap_or_else(|| stack.default_port());
+    let app_port = args
+        .app_port
+        .unwrap_or_else(|| deteksi_port_aplikasi(&dir).unwrap_or_else(|| stack.default_port()));
     if app_port == 0 {
         eprintln!("{} --app-port harus antara 1-65535", "ERROR:".red().bold());
         return 1;

@@ -1677,14 +1677,18 @@ fn execute_command(
                         return 1;
                     }
                 },
-                None if bisa_tanya() => {
-                    match ui_ask_choose("Pilih bahasa / Tech Stack", &stack_labels())
+                None if bisa_tanya() => match connect::deteksi_stack(&cwd) {
+                    Some(st) => {
+                        println!("  Stack terdeteksi: {st}");
+                        st
+                    }
+                    None => match ui_ask_choose("Pilih bahasa / Tech Stack", &stack_labels())
                         .and_then(stack_at)
                     {
                         Some(st) => st,
                         None => return 1,
-                    }
-                }
+                    },
+                },
                 None => match connect::deteksi_stack(&cwd) {
                     Some(st) => st,
                     None => {
@@ -1697,16 +1701,17 @@ fn execute_command(
                 },
             };
 
+            let port_terdeteksi = connect::deteksi_port_aplikasi(&cwd);
             let resolved_port = match app_port {
                 Some(p) => p,
                 None if bisa_tanya() => match ui_ask_u16(
                     "Port aplikasi di dalam container",
-                    resolved_stack.default_port(),
+                    port_terdeteksi.unwrap_or_else(|| resolved_stack.default_port()),
                 ) {
                     Some(p) => p,
                     None => return 1,
                 },
-                None => resolved_stack.default_port(),
+                None => port_terdeteksi.unwrap_or_else(|| resolved_stack.default_port()),
             };
 
             // Port deploy memakai ledger lingkungan (staging + production);

@@ -106,6 +106,66 @@ pub fn deteksi_stack(dir: &Path) -> Option<TechStack> {
     }
 }
 
+/// Parsing `appPort:` di Jenkinsfile (tanpa regex; baris komentar dilewati).
+fn port_dari_jenkinsfile(isi: &str) -> Option<u16> {
+    for baris in isi.lines() {
+        let baris = baris.trim();
+        if baris.starts_with("//") {
+            continue;
+        }
+        let Some((_, kanan)) = baris.split_once("appPort:") else {
+            continue;
+        };
+        let angka = kanan
+            .split(|c: char| !c.is_ascii_digit())
+            .find(|s| !s.is_empty());
+        if let Some(port) = angka.and_then(|s| s.parse::<u16>().ok()).filter(|p| *p > 0) {
+            return Some(port);
+        }
+    }
+    None
+}
+
+/// Parsing `EXPOSE <port>` di Dockerfile (abaikan komentar dan suffix `/tcp`).
+fn port_dari_dockerfile(isi: &str) -> Option<u16> {
+    for baris in isi.lines() {
+        let baris = baris.trim();
+        if baris.starts_with('#') {
+            continue;
+        }
+        let mut bagian = baris.split_whitespace();
+        if !bagian
+            .next()
+            .is_some_and(|kata| kata.eq_ignore_ascii_case("EXPOSE"))
+        {
+            continue;
+        }
+        for token in bagian {
+            let angka = token.split('/').next().unwrap_or(token);
+            if let Ok(port) = angka.parse::<u16>() {
+                if port > 0 {
+                    return Some(port);
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Port aplikasi yang sudah tercatat di project (Jenkinsfile dulu, lalu
+/// Dockerfile). Supaya `init`/`dev`/`connect` tidak menimpa port lama dengan
+/// default stack saat project dijalankan ulang.
+pub fn deteksi_port_aplikasi(dir: &Path) -> Option<u16> {
+    std::fs::read_to_string(dir.join("Jenkinsfile"))
+        .ok()
+        .and_then(|isi| port_dari_jenkinsfile(&isi))
+        .or_else(|| {
+            std::fs::read_to_string(dir.join("Dockerfile"))
+                .ok()
+                .and_then(|isi| port_dari_dockerfile(&isi))
+        })
+}
+
 /// Pilihan dari form dashboard / flag CLI. Tidak ada `Default`: setiap pemanggil
 /// harus menyebut branch dan path secara sadar.
 pub struct ConnectOpts {
@@ -412,7 +472,9 @@ pub fn jalankan(opts: &ConnectOpts, interactive: bool) -> i32 {
         Err(e) => return gagal(&e),
     };
     let workspace = workspace::workspace_dir();
-    let app_port = opts.app_port.unwrap_or_else(|| stack.default_port());
+    let app_port = opts
+        .app_port
+        .unwrap_or_else(|| deteksi_port_aplikasi(&target).unwrap_or_else(|| stack.default_port()));
     // Port staging/production dikunci di awal supaya Jenkinsfile yang dikirim ke
     // repo memakai port yang sama dengan ledger (dan promotion punya container_port).
     let (staging_port, production_port, entri_baru) =
@@ -769,6 +831,35 @@ mod tests {
         std::fs::remove_file(tmp.join("Api.csproj")).unwrap();
         std::fs::write(tmp.join("composer.json"), "{}").unwrap();
         assert_eq!(deteksi_stack(&tmp), Some(TechStack::Php));
+        std::fs::remove_dir_all(&tmp).ok();
+    }
+
+    #[test]
+    fn deteksi_port_aplikasi_dari_jenkinsfile_dan_dockerfile() {
+        let tmp = std::env::temp_dir().join(format!(
+            "autore-port-aplikasi-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&tmp).unwrap();
+        assert_eq!(deteksi_port_aplikasi(&tmp), None);
+
+        std::fs::write(tmp.join("Dockerfile"), "FROM node\nEXPOSE 3000/tcp\n").unwrap();
+        assert_eq!(deteksi_port_aplikasi(&tmp), Some(3000));
+
+        std::fs::write(
+            tmp.join("Jenkinsfile"),
+            "// appPort: 1111\n@Library('autore') _\nautorePipeline(\n  appPort: 4321,\n)\n",
+        )
+        .unwrap();
+        assert_eq!(
+            deteksi_port_aplikasi(&tmp),
+            Some(4321),
+            "Jenkinsfile lebih autoritatif daripada Dockerfile"
+        );
         std::fs::remove_dir_all(&tmp).ok();
     }
 }

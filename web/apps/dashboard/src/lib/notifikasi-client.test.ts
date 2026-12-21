@@ -63,6 +63,9 @@ describe("perluPerhatian", () => {
     expect(
       perluPerhatian(item({ jenis: "versi", versi: "1.0.1", versi_sebelum: "1.0.0" })),
     ).toBe(true);
+    expect(
+      perluPerhatian(item({ jenis: "build", versi: "1.0.1", versi_sebelum: "1.0.0" })),
+    ).toBe(true);
     expect(perluPerhatian(item({ jenis: "aksi", app: "", hasil: "gagal", tautan: "/audit" }))).toBe(true);
   });
 

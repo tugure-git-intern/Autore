@@ -81,6 +81,26 @@ describe("DaftarNotifikasi", () => {
     expect(screen.queryByRole("checkbox")).toBeNull();
   });
 
+  it("build yang menaikkan versi tampil di perlu perhatian dengan versi lama dan baru", () => {
+    render(
+      <DaftarNotifikasi
+        items={[
+          item({
+            id: "build-naik",
+            jenis: "build",
+            judul: "Build #76 lulus",
+            versi: "1.0.1",
+            versi_sebelum: "1.0.0",
+          }),
+        ]}
+      />,
+    );
+
+    expect(screen.getByText("Build #76 lulus")).toBeTruthy();
+    expect(screen.getByText("Versi 1.0.0 → 1.0.1")).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Aktivitas rutin" })).toBeNull();
+  });
+
   it("deploy yang menaikkan versi masuk perlu perhatian, bukan kelompok rutin", () => {
     render(
       <DaftarNotifikasi

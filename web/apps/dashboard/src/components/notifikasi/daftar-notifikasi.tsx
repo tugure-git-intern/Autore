@@ -88,6 +88,11 @@ function KartuNotifikasi({
             {item.detail}
           </p>
         ) : null}
+        {item.jenis === "build" && item.versi_sebelum && item.versi !== item.versi_sebelum ? (
+          <p className="mt-0.5 text-xs text-gray-600 dark:text-[var(--color-muted)]">
+            Versi {item.versi_sebelum} → {item.versi}
+          </p>
+        ) : null}
         {item.pelaku ? (
           <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-gray-500 dark:text-[var(--color-muted)]">
             <span className="inline-flex items-center gap-1.5">

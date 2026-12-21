@@ -59,7 +59,7 @@ export function perluPerhatian(item: NotifikasiItem): boolean {
   if (item.hasil === "gagal" || item.hasil === "jalan") return true;
   if (item.jenis === "promosi") return true;
   return (
-    item.jenis === "versi" &&
+    (item.jenis === "versi" || item.jenis === "build") &&
     item.versi_sebelum !== "" &&
     item.versi !== item.versi_sebelum
   );

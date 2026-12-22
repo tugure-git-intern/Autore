@@ -167,9 +167,11 @@ One command publishes the CLI. It picks the version number itself — a patch bu
 `v<version>` tag for `cli/Cargo.toml` is already published **and** installed — then runs the
 gates (`cargo test`, `clippy --locked -D warnings`, `check-content.py`), writes the version to
 `cli/Cargo.toml` + `Cargo.lock`, commits and pushes `main`, builds Linux musl + Windows into
-`~/autore-aset/v<version>/`, uploads the assets and `SHA256SUMS` to GitHub Releases, verifies
-them from the outside (all three assets present, tag pointing at a commit whose `cli/Cargo.toml`
-carries that version), fills the release notes from `git log`, and finally installs here:
+`~/autore-aset/v<version>/` (the macOS arm64 binary is built on a Mac with
+`scripts/build-macos-release.sh` and placed there first), uploads the assets and `SHA256SUMS`
+to GitHub Releases, verifies them from the outside (all three platform binaries plus
+`SHA256SUMS` present, tag pointing at a commit whose `cli/Cargo.toml` carries that version),
+fills the release notes from `git log`, and finally installs here:
 `autore update`, the CI copy at `/usr/local/lib/autore-ci/autore` (the previous one kept as
 `.bak-<stamp>`), and the repo pre-commit hook.
 

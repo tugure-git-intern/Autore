@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
-# install.sh — One-line installer untuk Autore CLI (static Linux x86_64 musl).
+# install.sh — One-line installer untuk Autore CLI (Linux x86_64 musl / macOS arm64).
 # Penggunaan:
 #   curl -fsSL https://raw.githubusercontent.com/tugure-git-intern/Autore/main/install.sh | bash
 set -euo pipefail
 
 REPO="tugure-git-intern/Autore"
-BIN_NAME="autore-linux-x86_64-musl"
 SUM_NAME="SHA256SUMS"
 RELEASE_BASE="https://github.com/${REPO}/releases/latest/download"
 
@@ -19,10 +18,18 @@ printf "\n${ORANGE}${BOLD}● Autore CLI Installer${RESET}\n"
 
 ARCH="$(uname -m)"
 OS="$(uname -s)"
-if [[ "${OS}" != "Linux" || "${ARCH}" != "x86_64" ]]; then
-  echo "ERROR: Installer ini hanya mendukung Linux x86_64 (terdeteksi: ${OS}/${ARCH})." >&2
-  exit 1
-fi
+case "${OS}/${ARCH}" in
+  Linux/x86_64)
+    BIN_NAME="autore-linux-x86_64-musl"
+    ;;
+  Darwin/arm64)
+    BIN_NAME="autore-macos-aarch64"
+    ;;
+  *)
+    echo "ERROR: Installer ini hanya mendukung Linux x86_64 dan macOS Apple Silicon (terdeteksi: ${OS}/${ARCH})." >&2
+    exit 1
+    ;;
+esac
 
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "${TMP_DIR}"' EXIT
@@ -34,7 +41,11 @@ curl -fsSL "${RELEASE_BASE}/${SUM_NAME}" -o "${TMP_DIR}/${SUM_NAME}"
 printf "  ${ORANGE}•${RESET} Memverifikasi integritas SHA-256 (fail-closed)...\n"
 (
   cd "${TMP_DIR}"
-  grep " ${BIN_NAME}\$" "${SUM_NAME}" | sha256sum -c - >/dev/null
+  if command -v sha256sum >/dev/null 2>&1; then
+    grep " ${BIN_NAME}\$" "${SUM_NAME}" | sha256sum -c - >/dev/null
+  else
+    grep " ${BIN_NAME}\$" "${SUM_NAME}" | shasum -a 256 -c - >/dev/null
+  fi
 )
 chmod 0755 "${TMP_DIR}/${BIN_NAME}"
 

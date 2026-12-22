@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# publish-release.sh — Unggah binary Linux musl, Windows .exe, dan SHA256SUMS ke GitHub Releases.
+# publish-release.sh — Unggah binary Linux musl, Windows .exe, macOS arm64, dan SHA256SUMS ke GitHub Releases.
 # Otomatis membaca versi dari cli/Cargo.toml (mis. 0.3.0 -> tag v0.3.0).
 #
 # SHA256SUMS WAJIB memuat SEMUA platform yang dirilis. Kalau direktori artefak hanya
@@ -36,7 +36,7 @@ repo = os.environ["REPO"]
 art_dir = os.environ["ARTIFACT_DIR"]
 
 # Semua platform yang boleh dipakai updater (lihat cli/src/updater.rs).
-PLATFORM_ASSETS = ["autore-linux-x86_64-musl", "autore-windows-x86_64.exe"]
+PLATFORM_ASSETS = ["autore-linux-x86_64-musl", "autore-windows-x86_64.exe", "autore-macos-aarch64"]
 SUMS = "SHA256SUMS"
 
 token = os.environ.get("GITHUB_TOKEN", "").strip()
@@ -85,7 +85,7 @@ except urllib.error.HTTPError:
     payload = json.dumps({
         "tag_name": tag,
         "name": f"Autore CLI {tag}",
-        "body": f"Rilis stabil {tag} Autore CLI (Linux x86_64 static musl & Windows x86_64 + SHA256SUMS).",
+        "body": f"Rilis stabil {tag} Autore CLI (Linux x86_64 static musl, Windows x86_64 & macOS arm64 + SHA256SUMS).",
         "draft": False,
         "prerelease": False,
     }).encode()

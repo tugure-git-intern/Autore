@@ -7,7 +7,7 @@ prasyarat terpasang.
 
 | Kebutuhan | Keterangan |
 |---|---|
-| OS | Linux x86_64 **atau** Windows 10/11 x86_64 — setiap rilis menyediakan binary keduanya |
+| OS | Linux x86_64, Windows 10/11 x86_64, **atau** macOS arm64 (Apple Silicon) — setiap rilis menyediakan binary ketiganya |
 | Docker Engine | v24 atau lebih baru, daemon harus hidup. Di Windows: Docker Desktop (backend WSL2) atau Docker CLI yang dapat dijangkau |
 | Java | untuk Jenkins agent lokal (`autore doctor` memeriksa); di Windows, JDK harus ada di `PATH` |
 | Git | repo harus punya `origin` yang menunjuk GitHub |
@@ -24,6 +24,12 @@ akan gagal di langkah kredensial, bukan di langkah ini.
     curl -fsSL https://raw.githubusercontent.com/tugure-git-intern/Autore/main/install.sh | bash
     ```
 
+=== "macOS (Apple Silicon)"
+
+    ```bash
+    curl -fsSL https://raw.githubusercontent.com/tugure-git-intern/Autore/main/install.sh | bash
+    ```
+
 === "Windows (PowerShell)"
 
     ```powershell
@@ -34,7 +40,7 @@ akan gagal di langkah kredensial, bukan di langkah ini.
     folder itu ke `PATH` **pengguna**. Buka jendela PowerShell baru setelahnya —
     jendela yang sedang terbuka masih memakai `PATH` lama.
 
-Kedua installer mengunduh binary rilis beserta `SHA256SUMS` dan menolak instalasi
+Semua installer mengunduh binary rilis beserta `SHA256SUMS` dan menolak instalasi
 jika hash tidak cocok. Untuk memakai versi rilis tertentu lewat installer Windows,
 set variabel versi **sebelum** menjalankannya:
 
@@ -43,8 +49,8 @@ $env:AUTORE_VERSION = "v0.6.11"
 irm https://raw.githubusercontent.com/tugure-git-intern/Autore/main/install.ps1 | iex
 ```
 
-`install.sh` Linux selalu memakai rilis terbaru; untuk versi tertentu, unduh
-`autore-linux-x86_64-musl` dari halaman rilis lalu `chmod +x` dan taruh di `PATH`.
+`install.sh` Linux dan macOS selalu memakai rilis terbaru; untuk versi tertentu, unduh
+`autore-linux-x86_64-musl` atau `autore-macos-aarch64` dari halaman rilis lalu `chmod +x` dan taruh di `PATH`.
 
 Verifikasi manual di Windows (bandingkan hash dengan `SHA256SUMS` pada halaman
 rilis):

@@ -42,14 +42,17 @@ mode = sys.argv[2]  # "gagal-sekali" | "normal"
 siap_gagal = {"aktif": mode == "gagal-sekali"}
 musl_lama = b"musl-lama"
 exe_lama = b"exe-lama"
+mac_lama = b"mac-lama"
 sums_lama = (
     hashlib.sha256(musl_lama).hexdigest() + "  autore-linux-x86_64-musl\n"
     + hashlib.sha256(exe_lama).hexdigest() + "  autore-windows-x86_64.exe\n"
+    + hashlib.sha256(mac_lama).hexdigest() + "  autore-macos-aarch64\n"
 ).encode()
 aset = {
     "SHA256SUMS": {"id": 1, "data": sums_lama},
     "autore-linux-x86_64-musl": {"id": 2, "data": musl_lama},
     "autore-windows-x86_64.exe": {"id": 3, "data": exe_lama},
+    "autore-macos-aarch64": {"id": 4, "data": mac_lama},
 }
 berikut_id = {"nilai": 10}
 
@@ -191,6 +194,7 @@ sums = s.get("SHA256SUMS", {}).get("data", "")
 musl = s.get("autore-linux-x86_64-musl", {}).get("data", "")
 assert sums, "SHA256SUMS hilang dari rilis — pemulihan gagal"
 assert "autore-windows-x86_64.exe" in sums, f"SUMS tidak lagi memuat windows: {sums!r}"
+assert "autore-macos-aarch64" in sums, f"SUMS tidak lagi memuat macOS: {sums!r}"
 assert musl == "musl-baru", f"musl baru tidak terpasang: {musl!r}"
 print("    ✔ aset lama dipulihkan, unggahan musl yang berhasil tetap ada")
 PY

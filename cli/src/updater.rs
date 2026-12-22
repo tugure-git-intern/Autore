@@ -26,8 +26,13 @@ pub fn resolve_platform_for(os: &str, arch: &str) -> Result<PlatformTarget, Stri
             arch: "x86_64",
             asset_name: "autore-windows-x86_64.exe",
         }),
+        ("macos", "aarch64") => Ok(PlatformTarget {
+            os: "macos",
+            arch: "aarch64",
+            asset_name: "autore-macos-aarch64",
+        }),
         _ => Err(format!(
-            "OS/arsitektur '{os}/{arch}' belum didukung oleh Update Autore (hanya linux/x86_64 & windows/x86_64)."
+            "OS/arsitektur '{os}/{arch}' belum didukung oleh Update Autore (hanya linux/x86_64, windows/x86_64 & macOS/aarch64)."
         )),
     }
 }
@@ -300,8 +305,23 @@ fn download_to(url: &str, dest: &Path) -> Result<(), String> {
 
 fn compute_file_sha256(path: &Path) -> Result<String, String> {
     let path_str = path.to_str().ok_or("Path file bukan UTF-8 valid")?;
-    // Linux/macOS: sha256sum; Windows: certutil -hashfile <file> SHA256
+    // Linux: sha256sum; macOS: shasum -a 256; Windows: certutil -hashfile <file> SHA256
     if let Ok(out) = Command::new("sha256sum").arg(path_str).output() {
+        if out.status.success() {
+            if let Some(h) = String::from_utf8_lossy(&out.stdout)
+                .split_whitespace()
+                .next()
+            {
+                if h.len() == 64 && h.chars().all(|c| c.is_ascii_hexdigit()) {
+                    return Ok(h.to_ascii_lowercase());
+                }
+            }
+        }
+    }
+    if let Ok(out) = Command::new("shasum")
+        .args(["-a", "256", path_str])
+        .output()
+    {
         if out.status.success() {
             if let Some(h) = String::from_utf8_lossy(&out.stdout)
                 .split_whitespace()
@@ -326,7 +346,7 @@ fn compute_file_sha256(path: &Path) -> Result<String, String> {
             }
         }
     }
-    Err("Tidak dapat menghitung SHA-256 (sha256sum / certutil tidak tersedia)".to_string())
+    Err("Tidak dapat menghitung SHA-256 (sha256sum / shasum / certutil tidak tersedia)".to_string())
 }
 
 pub fn clean_exe_path(path: PathBuf) -> PathBuf {
@@ -648,6 +668,7 @@ fn rapikan_unit(home: &Path, repo: &Path, versi: &str) -> Vec<String> {
 /// mesin tanpa systemd memang tidak punya unit user untuk di-reload. Kalau itu
 /// dilaporkan sebagai gagal, `autore update` mengaku rusak padahal berkas unit
 /// sudah tersalin — dan tesnya gagal di CI yang tidak punya systemd.
+#[cfg(target_os = "linux")]
 fn klasifikasi_reload(
     program: &str,
     hasil: std::io::Result<std::process::ExitStatus>,
@@ -712,18 +733,21 @@ mod tests {
     use tempfile::TempDir;
 
     #[test]
-    fn resolves_linux_and_windows_x86_64_and_rejects_others() {
+    fn resolves_linux_windows_macos_and_rejects_others() {
         let lin = resolve_platform_for("linux", "x86_64").unwrap();
         assert_eq!(lin.asset_name, "autore-linux-x86_64-musl");
 
         let win = resolve_platform_for("windows", "x86_64").unwrap();
         assert_eq!(win.asset_name, "autore-windows-x86_64.exe");
 
+        let mac = resolve_platform_for("macos", "aarch64").unwrap();
+        assert_eq!(mac.asset_name, "autore-macos-aarch64");
+
         assert_eq!(
             clean_exe_path(PathBuf::from("/home/tugure/.local/bin/autore (deleted)")),
             PathBuf::from("/home/tugure/.local/bin/autore")
         );
-        assert!(resolve_platform_for("macos", "aarch64").is_err());
+        assert!(resolve_platform_for("macos", "x86_64").is_err());
         assert!(resolve_platform_for("linux", "aarch64").is_err());
     }
 
@@ -1088,7 +1112,7 @@ mod tests {
         );
     }
 
-    #[cfg(unix)]
+    #[cfg(target_os = "linux")]
     #[test]
     fn klasifikasi_reload_membedakan_absen_dari_rusak() {
         use std::os::unix::process::ExitStatusExt;

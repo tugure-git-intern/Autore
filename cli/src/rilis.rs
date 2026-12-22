@@ -22,7 +22,8 @@ const CARGO_LOCK: &str = "cli/Cargo.lock";
 const AUTORE_CI: &str = "/usr/local/lib/autore-ci/autore";
 const AUTORE_PRODUKSI: &str = "/usr/local/bin/autore";
 
-/// Dua target aset rilis yang wajib ada di `SHA256SUMS` (lihat `publish-release.sh`).
+/// Target rustup yang dibutuhkan untuk build Linux musl + Windows (lihat build-musl-release.sh).
+/// Aset macOS dibangun terpisah di Mac; tetap wajib ada di `SHA256SUMS` saat rilis.
 const TARGET_WAJIB: [&str; 2] = ["x86_64-unknown-linux-musl", "x86_64-pc-windows-gnu"];
 
 /// Urutan langkah rilis. Dipakai untuk dicetak dan diuji urutannya.
@@ -32,7 +33,7 @@ pub const LANGKAH: &[&str] = &[
     "tulis versi ke cli/Cargo.toml + Cargo.lock",
     "gerbang tes: cargo test, clippy -D warnings, check-content",
     "commit + push ke main",
-    "build musl linux + windows + SHA256SUMS",
+    "build musl linux + windows + macos + SHA256SUMS",
     "unggah ke GitHub Releases",
     "verifikasi dari luar: cek-rilis + tag menunjuk commit berversi",
     "catatan rilis dari git log",
@@ -297,24 +298,30 @@ fn commit_dan_push(p: &dyn Penjalankan, akar: &Path, versi: &str) -> Result<(), 
     Ok(())
 }
 
-/// Build dua platform lewat skrip lama, hasilnya ke `~/autore-aset/v<versi>/`.
+/// Build dua platform lewat skrip lama; binary macOS harus sudah disiapkan di
+/// `~/autore-aset/v<versi>/autore-macos-aarch64` (dibangun di Mac lewat
+/// `scripts/build-macos-release.sh`) supaya SHA256SUMS memuat ketiga platform.
 ///
 /// Sengaja di luar pohon repo: satpam pre-commit memindai seluruh pohon kerja, dan biner
 /// hasil build memicu temuannya (dangerous-code) sehingga commit berikutnya diblokir —
 /// kejadian saat mencoba rilis v0.6.53.
 fn build(p: &dyn Penjalankan, akar: &Path, versi: &str) -> Result<PathBuf, String> {
     let dist = dirs_home().join("autore-aset").join(format!("v{versi}"));
-    println!("==> Build linux-musl + windows-gnu → {}...", dist.display());
+    println!(
+        "==> Build linux-musl + windows-gnu (+ macOS yang sudah disiapkan) → {}...",
+        dist.display()
+    );
     jalankan_atau_gagal(
         p,
         akar,
         &["bash", "scripts/build-musl-release.sh"],
         &[("DIST_DIR", dist.to_string_lossy().as_ref())],
-        "build rilis dua platform",
+        "build rilis linux + windows + macOS",
     )?;
     let kurang: Vec<&str> = [
         "autore-linux-x86_64-musl",
         "autore-windows-x86_64.exe",
+        "autore-macos-aarch64",
         "SHA256SUMS",
     ]
     .into_iter()
@@ -891,7 +898,8 @@ pub fn periksa_tag(tag: &str, sudah_ada: bool) -> Result<(), String> {
     Ok(())
 }
 
-/// Build dua platform butuh target rustup-nya; Docker hanya jalur alternatif (image builder).
+/// Build linux/windows butuh target rustup-nya; Docker hanya jalur alternatif (image builder).
+/// macOS dibangun terpisah di mesin Mac lewat `scripts/build-macos-release.sh`.
 pub fn periksa_toolchain(daftar_target: &str, docker_ada: bool) -> Result<(), String> {
     let kurang: Vec<&str> = TARGET_WAJIB
         .iter()

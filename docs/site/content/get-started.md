@@ -7,7 +7,7 @@ prerequisites are in place.
 
 | Requirement | Notes |
 |---|---|
-| OS | Linux x86_64 **or** Windows 10/11 x86_64 — both binaries ship in every release |
+| OS | Linux x86_64, Windows 10/11 x86_64, **or** macOS arm64 (Apple Silicon) — all three binaries ship in every release |
 | Docker Engine | v24 or newer, daemon must be running. On Windows: Docker Desktop (WSL2 backend) or any reachable Docker CLI |
 | Java | for the local Jenkins agent (`autore doctor` checks it); on Windows a JDK on `PATH` |
 | Git | the repo needs an `origin` pointing at GitHub |
@@ -24,6 +24,12 @@ the credential step, not this one.
     curl -fsSL https://raw.githubusercontent.com/tugure-git-intern/Autore/main/install.sh | bash
     ```
 
+=== "macOS (Apple Silicon)"
+
+    ```bash
+    curl -fsSL https://raw.githubusercontent.com/tugure-git-intern/Autore/main/install.sh | bash
+    ```
+
 === "Windows (PowerShell)"
 
     ```powershell
@@ -34,7 +40,7 @@ the credential step, not this one.
     folder to your **user** `PATH`. Open a new PowerShell window afterwards — the
     current one keeps the old `PATH`.
 
-Both installers download the release binary and its `SHA256SUMS`, and refuse to
+All installers download the release binary and its `SHA256SUMS`, and refuse to
 install when the hash does not match. To use a specific release with the Windows
 installer, set the version **before** running it:
 
@@ -43,9 +49,9 @@ $env:AUTORE_VERSION = "v0.6.11"
 irm https://raw.githubusercontent.com/tugure-git-intern/Autore/main/install.ps1 | iex
 ```
 
-Linux `install.sh` always installs the latest release; for a specific version,
-download `autore-linux-x86_64-musl` from the release page, then `chmod +x` it and
-put it on your `PATH`.
+Linux and macOS `install.sh` always install the latest release; for a specific
+version, download `autore-linux-x86_64-musl` or `autore-macos-aarch64` from the
+release page, then `chmod +x` it and put it on your `PATH`.
 
 Verify by hand on Windows (compare against `SHA256SUMS` on the release page):
 

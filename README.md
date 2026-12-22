@@ -182,7 +182,7 @@ The sample app (`--kode contoh`) already answers `/health`. When no health route
 
 ### 1. Installation
 
-#### Automated One-Line Installer (Linux / macOS)
+#### Automated One-Line Installer (Linux / macOS Apple Silicon)
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/tugure-git-intern/Autore/main/install.sh | bash
@@ -192,8 +192,10 @@ curl -fsSL https://raw.githubusercontent.com/tugure-git-intern/Autore/main/insta
 ```powershell
 irm https://raw.githubusercontent.com/tugure-git-intern/Autore/main/install.ps1 | iex
 ```
-Both installers verify `SHA256SUMS` and refuse a mismatch. On Windows the binary lands in
+All installers verify `SHA256SUMS` and refuse a mismatch. On Windows the binary lands in
 `%USERPROFILE%\.autore\bin` (added to the user `PATH`; open a new PowerShell window afterwards).
+On macOS the installer supports Apple Silicon (arm64) and installs to `/usr/local/bin` or
+`~/.local/bin`.
 
 #### Manual Build from Source
 
@@ -289,7 +291,7 @@ Access the dashboard at `http://localhost:9120` (or through your assigned host/T
 | `autore start / stop / restart` | — | Controls background services via systemd user manager. |
 | `autore logs` | — | Streams real-time operational logs from dashboard and API services (`--lines N`, `--no-follow`). |
 | `autore console` | — | Read-only console for what Autore runs on the server: `build:<app>`, `app:<app>`, `layanan:<unit>`, or `sistem` (`--build N`, `--mulai N`, `--follow`, `--lines N`, `--json`). App names are checked against `registry.tsv` and units against a fixed list, so no caller-supplied command is ever executed. Secrets are masked and ANSI/`ESC[8m` blocks stripped before output. The dashboard consumes `--json` through `GET /api/console` (admin only). |
-| `autore rilis` | — | Publishes a new CLI release from the release host in one run: picks the version number (patch bump when the tag for `cli/Cargo.toml` is already published and installed), runs the gates (tests, clippy, check-content), writes the version, commits and pushes `main`, builds Linux musl + Windows into `~/autore-aset/v<version>/`, uploads the assets and `SHA256SUMS` to GitHub Releases, verifies them from the outside, fills the release notes, then installs the binary, the CI copy at `/usr/local/lib/autore-ci/autore` and the repo hook here. Rerunning resumes what is left; a failing step stops the run. |
+| `autore rilis` | — | Publishes a new CLI release from the release host in one run: picks the version number (patch bump when the tag for `cli/Cargo.toml` is already published and installed), runs the gates (tests, clippy, check-content), writes the version, commits and pushes `main`, builds Linux musl + Windows into `~/autore-aset/v<version>/` (the macOS arm64 binary is built on a Mac via `scripts/build-macos-release.sh` and placed there first), uploads the assets and `SHA256SUMS` to GitHub Releases, verifies them from the outside, fills the release notes, then installs the binary, the CI copy at `/usr/local/lib/autore-ci/autore` and the repo hook here. Rerunning resumes what is left; a failing step stops the run. |
 | `autore update` | — | Downloads and atomicity verifies the latest binary release from GitHub Releases. It replaces the CLI binary only; the dashboard is a separate Next.js build, so its sidebar version stays stale until the web app is rebuilt |
 
 Branch locking has its own page: [`BRANCH-PROTECTION.md`](BRANCH-PROTECTION.md) — the two tiers, the `kebijakan.conf` rules, and what each GitHub error means.

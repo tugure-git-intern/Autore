@@ -112,12 +112,24 @@ fn masih_hidup(isi: &str) -> bool {
     proses_hidup(pid)
 }
 
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
 fn proses_hidup(pid: u32) -> bool {
     Path::new(&format!("/proc/{pid}")).exists()
 }
 
-#[cfg(not(unix))]
+/// macOS tidak punya /proc. `ps -p <pid> -o pid=` mencetak PID kalau proses
+/// masih ada dan keluar bukan nol kalau sudah mati; baris kosong juga berarti mati.
+#[cfg(target_os = "macos")]
+fn proses_hidup(pid: u32) -> bool {
+    use std::process::Command;
+    Command::new("ps")
+        .args(["-p", &pid.to_string(), "-o", "pid="])
+        .output()
+        .map(|out| out.status.success() && !String::from_utf8_lossy(&out.stdout).trim().is_empty())
+        .unwrap_or(false)
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 fn proses_hidup(_pid: u32) -> bool {
     // Windows tidak punya /proc; umur berkas yang menentukan.
     true

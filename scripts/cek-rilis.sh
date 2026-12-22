@@ -34,7 +34,7 @@ import urllib.request
 
 repo = os.environ["REPO"]
 tag = os.environ["TAG"]
-PLATFORM_ASSETS = ["autore-linux-x86_64-musl", "autore-windows-x86_64.exe"]
+PLATFORM_ASSETS = ["autore-linux-x86_64-musl", "autore-windows-x86_64.exe", "autore-macos-aarch64"]
 SUMS = "SHA256SUMS"
 
 token = os.environ.get("GITHUB_TOKEN", "").strip()

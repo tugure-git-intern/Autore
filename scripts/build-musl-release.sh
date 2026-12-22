@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # scripts/build-musl-release.sh — Build binary release Linux musl + Windows x86_64 & SHA256SUMS.
-# Kedua platform dibangun dari commit yang sama supaya SHA256SUMS selalu lengkap;
+# Linux dan Windows dibangun dari commit yang sama supaya SHA256SUMS selalu lengkap;
 # updater di satu platform tidak boleh menerima SUMS yang tidak menyebut platformnya.
+# Bila binary macOS sudah ada di DIST_DIR (dibangun lewat build-macos-release.sh di Mac),
+# sertakan juga di SHA256SUMS supaya rilis tetap memuat semua platform.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}" )" && pwd)"
@@ -99,10 +101,14 @@ if ! echo "${exe_out}" | grep -qE "PE32\+ executable"; then
   exit 1
 fi
 
-log "Menghasilkan checksum SHA256SUMS (linux + windows)..."
+log "Menghasilkan checksum SHA256SUMS..."
 (
   cd "${DIST_DIR}"
-  sha256sum autore-linux-x86_64-musl autore-windows-x86_64.exe > SHA256SUMS
+  assets=(autore-linux-x86_64-musl autore-windows-x86_64.exe)
+  if [[ -f autore-macos-aarch64 ]]; then
+    assets+=(autore-macos-aarch64)
+  fi
+  sha256sum "${assets[@]}" > SHA256SUMS
   sha256sum -c SHA256SUMS
 )
 

@@ -167,9 +167,10 @@ Satu perintah menerbitkan CLI. Nomor versi ditentukan perintah sendiri — patch
 `v<versi>` untuk `cli/Cargo.toml` sudah terbit **dan** sudah terpasang — lalu gerbang dijalankan
 (`cargo test`, `clippy --locked -D warnings`, `check-content.py`), versi ditulis ke
 `cli/Cargo.toml` + `Cargo.lock`, di-commit dan di-push ke `main`, dibangun Linux musl + Windows ke
-`~/autore-aset/v<versi>/`, aset dan `SHA256SUMS` diunggah ke GitHub Releases, diverifikasi dari
-luar (tiga aset ada, tag menunjuk commit yang `cli/Cargo.toml`-nya memuat versi itu), catatan
-rilis diisi dari `git log`, lalu dipasang di mesin ini: `autore update`, salinan jalur CI di
+`~/autore-aset/v<versi>/` (binary macOS arm64 dibangun di Mac dengan `scripts/build-macos-release.sh`
+lalu ditaruh di sana lebih dulu), aset dan `SHA256SUMS` diunggah ke GitHub Releases, diverifikasi
+dari luar (ketiga binary platform plus `SHA256SUMS` ada, tag menunjuk commit yang `cli/Cargo.toml`-nya
+memuat versi itu), catatan rilis diisi dari `git log`, lalu dipasang di mesin ini: `autore update`, salinan jalur CI di
 `/usr/local/lib/autore-ci/autore` (yang lama dicadangkan `.bak-<stempel>`), dan hook pre-commit
 repo.
 

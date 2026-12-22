@@ -5,7 +5,7 @@
 //! hasilnya tidak bergantung pada layanan yang kebetulan sedang jalan. Listener itu mengikat
 //! semua antarmuka, karena dashboard mengikat IP tailnet dan probe-nya tidak lewat localhost.
 
-#![cfg(unix)]
+#![cfg(target_os = "linux")]
 
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};

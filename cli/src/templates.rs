@@ -216,6 +216,7 @@ RUN if [ -f package.json ]; then npm run build --if-present && npm test --if-pre
 FROM node:20-alpine
 WORKDIR /app
 COPY --from=test /app /app
+ENV PORT={port}
 # AUTORE_WATCH_SYNC_APP_V1
 RUN chown -R node:node /app
 USER node
@@ -1719,6 +1720,18 @@ mod tests {
         assert!(df.contains("mcr.microsoft.com/dotnet/aspnet:10.0"), "{df}");
         assert!(df.contains("EXPOSE 8080"), "{df}");
         assert!(df.contains("ASPNETCORE_URLS=http://+:8080"), "{df}");
+    }
+
+    #[test]
+    fn dockerfile_node_menyetel_port_ke_app_port() {
+        let cfg = InitConfig {
+            app_name: "uji-node".into(),
+            stack: TechStack::NodeJs,
+            app_port: 3000,
+            deploy_port: 8300,
+        };
+        let df = render_dockerfile(&cfg);
+        assert!(df.contains("ENV PORT=3000"), "{df}");
     }
 
     /// Stage runtime .NET memakai pola yang sama dengan Java/Python: tambal paket

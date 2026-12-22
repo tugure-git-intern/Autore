@@ -86,7 +86,9 @@ pub fn deteksi_stack(dir: &Path) -> Option<TechStack> {
     let ada = |nama: &str| dir.join(nama).is_file();
     if ada("go.mod") {
         Some(TechStack::Go)
-    } else if ada("pom.xml") || ada("gradlew") {
+    } else if ada("pom.xml") || ada("gradlew") || punya_ekstensi(dir, &[".java"]) {
+        // `.java` di root: contoh `autore init --kode contoh --stack java`
+        // menulis Main.java tanpa pom.xml, dan dev harus mendeteksinya.
         Some(TechStack::Java)
     } else if ada("package.json") {
         Some(TechStack::NodeJs)
@@ -831,6 +833,15 @@ mod tests {
         std::fs::remove_file(tmp.join("Api.csproj")).unwrap();
         std::fs::write(tmp.join("composer.json"), "{}").unwrap();
         assert_eq!(deteksi_stack(&tmp), Some(TechStack::Php));
+        std::fs::remove_dir_all(&tmp).ok();
+    }
+
+    #[test]
+    fn deteksi_stack_java_polos_dari_main_java() {
+        let tmp = std::env::temp_dir().join(format!("autore-stack-java-{}", std::process::id()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        std::fs::write(tmp.join("Main.java"), "class Main {}").unwrap();
+        assert_eq!(deteksi_stack(&tmp), Some(TechStack::Java));
         std::fs::remove_dir_all(&tmp).ok();
     }
 

@@ -78,9 +78,17 @@ def call(Map config = [:]) {
         if (!gitUrl) {
             gitUrl = sh(script: 'git remote get-url origin 2>/dev/null || true', returnStdout: true).trim()
         }
-        def m = gitUrl =~ /github\.com[:\/]([^\/]+)\/([^\/]+?)(?:\.git)?\/?$/
-        if (!m.find()) { return }
-        def repoSlug = "${m.group(1)}/${m.group(2)}"
+        // Tanpa variabel Matcher: CPS Jenkins gagal men-serialisasi Matcher
+        // antar-step (NotSerializableException), cukup pakai split String.
+        def repoSlug = ''
+        def potong = gitUrl.split(/github\.com[:\/]/, 2)
+        if (potong.length == 2) {
+            def dua = potong[1].split('/')
+            if (dua.length >= 2) {
+                repoSlug = dua[0] + '/' + dua[1].replaceFirst(/\.git$/, '')
+            }
+        }
+        if (!repoSlug) { return }
         def sha = (env.FULL_GIT_COMMIT ?: env.GIT_COMMIT ?: '').toString().trim()
         if (!(sha ==~ /[0-9a-f]{40}/)) { return }
         def ctx = "autore/${env.APP_NAME ?: appName}".toString()

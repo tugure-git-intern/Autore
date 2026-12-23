@@ -212,3 +212,30 @@ fn deploy_port_pilihan_dipakai_untuk_staging_dan_jenkinsfile() {
         staging
     );
 }
+
+#[test]
+fn init_memakai_port_lama_dan_stack_terdeteksi_tanpa_ditanya() {
+    let tmp = TempDir::new().unwrap();
+    let ws = tmp.path().join("ws");
+    fs::create_dir_all(&ws).unwrap();
+    fs::write(tmp.path().join("Jenkinsfile"), "appPort: 8081\n").unwrap();
+    fs::write(
+        tmp.path().join("Dockerfile"),
+        "FROM python:3.12-slim\nEXPOSE 8081\n",
+    )
+    .unwrap();
+    fs::write(tmp.path().join("app.py"), "print('ok')\n").unwrap();
+    let out = init(
+        &ws,
+        tmp.path(),
+        &["--app-name", "uji", "--force", "--output-dir", "."],
+    );
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(isi(&tmp.path().join("Dockerfile")).contains("EXPOSE 8081"));
+    assert!(isi(&tmp.path().join("Jenkinsfile")).contains("appPort: 8081"));
+}

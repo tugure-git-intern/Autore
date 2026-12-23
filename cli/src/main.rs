@@ -725,9 +725,14 @@ const MENU: &[tui::Item] = &[
         hints: "Butuh: token GitHub + akses Jenkins (ditanya sekali, lalu disimpan).",
     },
     tui::Item {
-        label: "Buat Project Baru (Dockerfile & Jenkinsfile)",
-        desc: "Menulis Dockerfile, Jenkinsfile, dan .dockerignore plus starter /health. Tidak menyentuh GitHub maupun Jenkins.",
+        label: "Buat Project Baru (Otomatis)",
+        desc: "Menulis Dockerfile, Jenkinsfile, dan .dockerignore; nama, stack, dan port dideteksi sendiri. Tidak menyentuh GitHub maupun Jenkins.",
         hints: "Cocok kalau mau atur repo & Jenkins sendiri.",
+    },
+    tui::Item {
+        label: "Buat Project Baru (Atur Sendiri)",
+        desc: "Sama seperti otomatis, tapi tanya nama, stack, dan port dulu.",
+        hints: "Pilih ini kalau mau mengatur sendiri nilainya.",
     },
     tui::Item {
         label: "Hapus Project",
@@ -792,33 +797,46 @@ fn commands_for(index: usize) -> Commands {
             force: false,
             health_path: None,
             kode: None,
+            manual: false,
         },
-        2 => Commands::DeleteProject,
-        3 => Commands::Scan {
+        2 => Commands::Init {
+            app_name: None,
+            stack: None,
+            app_port: None,
+            deploy_port: None,
+            output_dir: PathBuf::from("."),
+            force: false,
+            health_path: None,
+            kode: None,
+            manual: true,
+        },
+        3 => Commands::DeleteProject,
+        4 => Commands::Scan {
             path: PathBuf::from("."),
             severity: "HIGH,CRITICAL".to_string(),
             no_docker: false,
             include_build_dirs: false,
             docker: false,
         },
-        4 => Commands::Deploy {
+        5 => Commands::Deploy {
             path: PathBuf::from("."),
             git_url: None,
             reconfigure: false,
             author_name: None,
             author_email: None,
         },
-        5 => Commands::Hook {
+        6 => Commands::Hook {
             action: HookAction::Install {
                 repo: PathBuf::from("."),
             },
         },
-        6 => Commands::Hook {
+        7 => Commands::Hook {
             action: HookAction::Uninstall {
                 repo: PathBuf::from("."),
             },
         },
-        8 => Commands::Update,
+        8 => Commands::Doctor { bersihkan: false },
+        9 => Commands::Update,
         _ => Commands::Doctor { bersihkan: false },
     }
 }
@@ -1099,6 +1117,11 @@ enum Commands {
         /// Tanpa flag ini, ditanya sekali kalau folder belum berisi kode aplikasi
         #[arg(long)]
         kode: Option<String>,
+
+        /// Mode atur sendiri: tanya nama, stack, dan port dulu. Tanpa flag ini
+        /// `init` memakai hasil deteksi otomatis dan tidak bertanya apa pun.
+        #[arg(long)]
+        manual: bool,
     },
 
     /// Jalankan project di laptop ini: buat Dockerfile kalau belum ada, build, lalu
@@ -1664,16 +1687,16 @@ fn execute_command(
             force,
             health_path,
             kode,
+            manual,
         } => {
             let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+            let tanya = manual && bisa_tanya();
             let resolved_name = match app_name {
                 Some(n) => n,
-                None if bisa_tanya() => {
-                    match ui_ask_text("Nama aplikasi", &nama_app_bawaan(&cwd)) {
-                        Some(n) => n.trim().to_string(),
-                        None => return 1,
-                    }
-                }
+                None if tanya => match ui_ask_text("Nama aplikasi", &nama_app_bawaan(&cwd)) {
+                    Some(n) => n.trim().to_string(),
+                    None => return 1,
+                },
                 None => nama_app_bawaan(&cwd),
             };
             if let Err(e) = validate_app_name(&resolved_name) {
@@ -1693,7 +1716,7 @@ fn execute_command(
                         return 1;
                     }
                 },
-                None if bisa_tanya() => match connect::deteksi_stack(&cwd) {
+                None if tanya => match connect::deteksi_stack(&cwd) {
                     Some(st) => {
                         println!("  Stack terdeteksi: {st}");
                         st
@@ -1720,7 +1743,7 @@ fn execute_command(
             let port_terdeteksi = connect::deteksi_port_aplikasi(&cwd);
             let resolved_port = match app_port {
                 Some(p) => p,
-                None if bisa_tanya() => match ui_ask_u16(
+                None if tanya => match ui_ask_u16(
                     "Port aplikasi di dalam container",
                     port_terdeteksi.unwrap_or_else(|| resolved_stack.default_port()),
                 ) {
@@ -1745,7 +1768,7 @@ fn execute_command(
                     }
                     p
                 }
-                None if interactive => loop {
+                None if tanya => loop {
                     match ui_ask_u16("Port deploy di server (host)", saran_port) {
                         Some(p) => {
                             match lingkungan::validasi_port_pilihan(&workspace, &resolved_name, p) {
@@ -1770,7 +1793,7 @@ fn execute_command(
                 let target_dir = resolve_interactive_project_dir(&cwd, &cfg.app_name);
                 cetak_pindai(&target_dir, cfg.deploy_port);
                 let mut effective_force = force;
-                if !effective_force && has_existing_pipeline_files(&target_dir) {
+                if manual && !effective_force && has_existing_pipeline_files(&target_dir) {
                     let prompt_msg = format!(
                         "Project '{}' ({}) sudah punya Dockerfile/Jenkinsfile. Timpa dengan yang baru?",
                         cfg.app_name,
@@ -1801,6 +1824,10 @@ fn execute_command(
                             "✔ Project baru berhasil disiapkan otomatis:".green().bold()
                         );
                         println!("  • Folder project : {}", project_dir.display());
+                        println!(
+                            "  • Stack & port   : {} (app port {})",
+                            cfg.stack, cfg.app_port
+                        );
                         if git_created {
                             println!("  • Git repository : aktif (branch 'main')");
                         } else {
@@ -1809,7 +1836,7 @@ fn execute_command(
                         for f in files {
                             println!("  • File pipeline  : {}", f.display());
                         }
-                        match tawarkan_kode_contoh(&project_dir, cfg.stack, None, bisa_tanya()) {
+                        match tawarkan_kode_contoh(&project_dir, cfg.stack, None, tanya) {
                             Ok(dibuat) if !dibuat.is_empty() => println!(
                                 "  • Kode contoh    : {} ditulis — ganti dengan kodemu",
                                 dibuat.join(", ")
@@ -1892,12 +1919,7 @@ fn execute_command(
                         println!(
                             "  • Production  : http://localhost:{production_port} (setelah promotion disetujui)"
                         );
-                        match tawarkan_kode_contoh(
-                            &output_dir,
-                            cfg.stack,
-                            kode.as_deref(),
-                            bisa_tanya(),
-                        ) {
+                        match tawarkan_kode_contoh(&output_dir, cfg.stack, kode.as_deref(), tanya) {
                             Ok(dibuat) if !dibuat.is_empty() => {
                                 println!(
                                     "  • Kode contoh : {} ditulis — ganti dengan kodemu",
@@ -3012,6 +3034,7 @@ mod tests {
             force: true,
             health_path: None,
             kode: None,
+            manual: false,
         }
     }
 
@@ -3361,27 +3384,34 @@ mod tests {
     #[test]
     fn setiap_index_menu_dipetakan_ke_perintah_yang_benar() {
         assert!(matches!(commands_for(0), Commands::QuickStart { .. }));
-        assert!(matches!(commands_for(1), Commands::Init { .. }));
-        assert!(matches!(commands_for(2), Commands::DeleteProject));
-        assert!(matches!(commands_for(3), Commands::Scan { .. }));
-        assert!(matches!(commands_for(4), Commands::Deploy { .. }));
         assert!(matches!(
-            commands_for(5),
+            commands_for(1),
+            Commands::Init { manual: false, .. }
+        ));
+        assert!(matches!(
+            commands_for(2),
+            Commands::Init { manual: true, .. }
+        ));
+        assert!(matches!(commands_for(3), Commands::DeleteProject));
+        assert!(matches!(commands_for(4), Commands::Scan { .. }));
+        assert!(matches!(commands_for(5), Commands::Deploy { .. }));
+        assert!(matches!(
+            commands_for(6),
             Commands::Hook {
                 action: HookAction::Install { .. }
             }
         ));
         assert!(matches!(
-            commands_for(6),
+            commands_for(7),
             Commands::Hook {
                 action: HookAction::Uninstall { .. }
             }
         ));
-        // 7 = Cek Kesehatan Sistem, lewat jalur default; index asing juga Doctor.
         assert!(matches!(
-            commands_for(7),
+            commands_for(8),
             Commands::Doctor { bersihkan: false }
         ));
+        assert!(matches!(commands_for(9), Commands::Update));
         assert!(matches!(
             commands_for(99),
             Commands::Doctor { bersihkan: false }

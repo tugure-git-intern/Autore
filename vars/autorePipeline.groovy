@@ -69,6 +69,46 @@ def call(Map config = [:]) {
         return code
     }
 
+    // Status hijau/merah di commit/PR GitHub (mirip "checks" Travis).
+    // Best-effort: kredensial belum ada atau GitHub tak bisa dihubungi tidak
+    // boleh menggagalkan pipeline; cukup satu baris INFO di log.
+    def githubStatusCreds = config.githubStatusCredentialsId ?: 'github-status-token'
+    def githubStatus = { String state, String description ->
+        def gitUrl = (env.GIT_URL ?: env.GIT_URL_1 ?: '').toString().trim()
+        if (!gitUrl) {
+            gitUrl = sh(script: 'git remote get-url origin 2>/dev/null || true', returnStdout: true).trim()
+        }
+        def m = gitUrl =~ /github\.com[:\/]([^\/]+)\/([^\/]+?)(?:\.git)?\/?$/
+        if (!m.find()) { return }
+        def repoSlug = "${m.group(1)}/${m.group(2)}"
+        def sha = (env.FULL_GIT_COMMIT ?: env.GIT_COMMIT ?: '').toString().trim()
+        if (!(sha ==~ /[0-9a-f]{40}/)) { return }
+        def ctx = "autore/${env.APP_NAME ?: appName}".toString()
+        def desc = (description ?: '').toString().replaceAll(/["'\\\r\n]/, ' ').trim()
+        if (desc.length() > 140) { desc = desc.substring(0, 140) }
+        def target = (env.BUILD_URL ?: '').toString().replaceAll(/["'\\\r\n]/, ' ')
+        def body = '{"state":"' + state + '","context":"' + ctx + '","description":"' + desc + '","target_url":"' + target + '"}'
+        try {
+            withCredentials([string(credentialsId: githubStatusCreds, variable: 'GH_STATUS_TOKEN')]) {
+                def code = sh(script: """
+                    set +x
+                    curl -sS -o /dev/null -w '%{http_code}' --max-time 10 \\
+                      -X POST "https://api.github.com/repos/${repoSlug}/statuses/${sha}" \\
+                      -H "Authorization: Bearer \${GH_STATUS_TOKEN}" \\
+                      -H "Accept: application/vnd.github+json" \\
+                      -d '${body}'
+                """, returnStdout: true).trim()
+                if (code != '201') {
+                    echo "WARNING: status GitHub gagal (HTTP ${code}) untuk ${ctx}"
+                } else {
+                    echo "GitHub status ${state} terkirim (${ctx}): ${desc}"
+                }
+            }
+        } catch (Throwable t) {
+            echo "INFO: status GitHub dilewati (${t})"
+        }
+    }
+
     pipeline {
         agent { label 'vps-runner-1' }
 
@@ -201,6 +241,7 @@ def call(Map config = [:]) {
                             record(status: 'running', reset: true, stages: ['checkout'],
                                    commit: env.FULL_GIT_COMMIT, author: env.AUDIT_AUTHOR,
                                    logs: ["[checkout] commit ${env.SHORT_SHA} ${env.AUDIT_MESSAGE}".toString()])
+                            githubStatus('pending', "Autore #${env.BUILD_NUMBER}: pipeline berjalan (${env.SHORT_SHA ?: '-'})")
                         }
                     }
                 }
@@ -386,6 +427,7 @@ print(next((a.get("versi", "") for a in d.get("applications", []) if a.get("name
                     script {
                         record(status: 'running', stages: ['build'],
                                logs: ["[build] image ${env.IMMUTABLE_IMAGE_TAG}".toString()])
+                        githubStatus('pending', "Autore #${env.BUILD_NUMBER}: gerbang lolos, build image & deploy")
                     }
                 }
             }
@@ -535,6 +577,8 @@ print(next((a.get("versi", "") for a in d.get("applications", []) if a.get("name
                 script {
                     if (buildCabang) {
                         echo "POST-ALWAYS: build cabang '${namaCabang}' selesai (${currentBuild.currentResult}) — tanpa push Nexus, tanpa deploy, tanpa status aplikasi."
+                        def stCabang = (currentBuild.currentResult == 'SUCCESS') ? 'success' : 'failure'
+                        githubStatus(stCabang, "Autore #${env.BUILD_NUMBER} cabang ${namaCabang}: ${currentBuild.currentResult}")
                     } else if (env.AUTORE_SCAFFOLD_ONLY == 'true') {
                         // Aplikasi baru tanpa kode: jangan tandai gagal dan jangan lapor
                         // apa pun ke dashboard. Panel aplikasi tetap "Menunggu kode
@@ -599,6 +643,11 @@ print(next((a.get("versi", "") for a in d.get("applications", []) if a.get("name
                             }
                         }
                         echo "POST-ALWAYS: record status akhir ditulis, exit=${kode}"
+                        def stAkhir = (currentBuild.currentResult == 'SUCCESS') ? 'success' : 'failure'
+                        def dsAkhir = (stAkhir == 'success')
+                            ? "Autore #${env.BUILD_NUMBER}: lolos (${env.VERSI_APP ?: 'tanpa versi'})"
+                            : "Autore #${env.BUILD_NUMBER}: gagal di ${env.FAILED_STAGE ?: 'tahap tak diketahui'}"
+                        githubStatus(stAkhir, dsAkhir)
                         withCredentials([string(credentialsId: telegramCreds, variable: 'TELEGRAM_BOT_TOKEN')]) {
                             sh """
                                 export TELEGRAM_CHAT_ID="${telegramChatId}"

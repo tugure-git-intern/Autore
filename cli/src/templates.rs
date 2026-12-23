@@ -168,8 +168,8 @@ fn render_dockerfile_versi(cfg: &InitConfig, versi_dotnet: &str) -> String {
 FROM python:3.12-slim AS test
 WORKDIR /app
 COPY . .
-RUN if [ -f requirements.txt ]; then pip install --no-cache-dir -r requirements.txt; \
-    elif [ -f pyproject.toml ]; then pip install --no-cache-dir .; fi
+RUN --mount=type=cache,target=/root/.cache/pip if [ -f requirements.txt ]; then pip install -r requirements.txt; \
+    elif [ -f pyproject.toml ]; then pip install .; fi
 RUN if find . -maxdepth 3 \( -name 'test_*.py' -o -name '*_test.py' \) | grep -q .; then \
         python -m unittest discover -v; \
     else \
@@ -210,7 +210,7 @@ CMD ["sh", "-c", "if [ -f app.py ]; then exec python app.py; elif [ -f main.py ]
 FROM node:20-alpine AS test
 WORKDIR /app
 COPY . .
-RUN if [ -f package-lock.json ]; then npm ci; elif [ -f package.json ]; then npm install; fi
+RUN --mount=type=cache,target=/root/.npm if [ -f package-lock.json ]; then npm ci; elif [ -f package.json ]; then npm install; fi
 RUN if [ -f package.json ]; then npm run build --if-present && npm test --if-present; fi
 
 FROM node:20-alpine
@@ -230,7 +230,7 @@ CMD ["sh", "-c", "if [ -f package.json ] && node -e \"const p=require('./package
 FROM maven:3.9-eclipse-temurin-21 AS build
 WORKDIR /app
 COPY . .
-RUN mkdir -p /out && \
+RUN --mount=type=cache,target=/root/.m2 --mount=type=cache,target=/root/.gradle mkdir -p /out && \
     if [ -f pom.xml ]; then \
         mvn -B test package && cp target/*.jar /out/app.jar; \
     elif [ -f gradlew ]; then \
@@ -269,7 +269,7 @@ CMD ["sh", "-c", "if [ -f app.jar ]; then exec java -jar app.jar; elif [ -f Main
 FROM golang:1.27-alpine AS build
 WORKDIR /src
 COPY . .
-RUN if [ -f go.mod ]; then \
+RUN --mount=type=cache,target=/root/.cache/go-build --mount=type=cache,target=/go/pkg/mod if [ -f go.mod ]; then \
         go test ./... && \
         if [ -d ./cmd/server ]; then CGO_ENABLED=0 go build -o /out/app ./cmd/server; \
         elif [ -d ./cmd/api ]; then CGO_ENABLED=0 go build -o /out/app ./cmd/api; \
@@ -297,7 +297,7 @@ FROM mcr.microsoft.com/dotnet/sdk:{versi} AS test
 WORKDIR /src
 ENV DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
 COPY . .
-RUN proyek="$(ls *.csproj *.fsproj 2>/dev/null | head -1)"; \
+RUN --mount=type=cache,target=/root/.nuget/packages proyek="$(ls *.csproj *.fsproj 2>/dev/null | head -1)"; \
     if [ -z "$proyek" ]; then \
         proyek="$(find . -name '*.csproj' -o -name '*.fsproj' | grep -v '/obj/' | head -1)"; \
     fi; \
@@ -337,7 +337,7 @@ FROM composer:2 AS vendor
 WORKDIR /src
 COPY . .
 # --no-scripts: repo aplikasi tidak menjalankan kodenya sendiri saat build image.
-RUN if [ -f composer.json ]; then \
+RUN --mount=type=cache,target=/root/.cache/composer if [ -f composer.json ]; then \
         composer install --no-dev --no-interaction --no-progress --prefer-dist --no-scripts; \
     fi
 
@@ -1705,6 +1705,42 @@ mod tests {
             .find("ARG AUTORE_APT_REFRESH=0")
             .expect("ARG cache-bust ada di template Java");
         assert!(arg_bust < tambalan, "ARG cache-bust harus sebelum RUN apt");
+    }
+
+    #[test]
+    fn dockerfile_semua_stack_punya_cache_mount_dependensi() {
+        for (stack, potongan) in [
+            (
+                TechStack::Python,
+                "--mount=type=cache,target=/root/.cache/pip",
+            ),
+            (TechStack::NodeJs, "--mount=type=cache,target=/root/.npm"),
+            (TechStack::Java, "--mount=type=cache,target=/root/.m2"),
+            (
+                TechStack::Go,
+                "--mount=type=cache,target=/root/.cache/go-build",
+            ),
+            (
+                TechStack::DotNet,
+                "--mount=type=cache,target=/root/.nuget/packages",
+            ),
+            (
+                TechStack::Php,
+                "--mount=type=cache,target=/root/.cache/composer",
+            ),
+        ] {
+            let cfg = InitConfig {
+                app_name: "uji-cache".into(),
+                stack,
+                app_port: 8080,
+                deploy_port: 8300,
+            };
+            let df = render_dockerfile(&cfg);
+            assert!(
+                df.contains(potongan),
+                "{stack:?} tidak punya {potongan}:\n{df}"
+            );
+        }
     }
 
     #[test]

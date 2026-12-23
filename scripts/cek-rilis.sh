@@ -34,7 +34,8 @@ import urllib.request
 
 repo = os.environ["REPO"]
 tag = os.environ["TAG"]
-PLATFORM_ASSETS = ["autore-linux-x86_64-musl", "autore-windows-x86_64.exe", "autore-macos-aarch64"]
+PLATFORM_ASSETS = ["autore-linux-x86_64-musl", "autore-windows-x86_64.exe"]
+OPSIONAL_ASSETS = ["autore-macos-aarch64"]
 SUMS = "SHA256SUMS"
 
 token = os.environ.get("GITHUB_TOKEN", "").strip()
@@ -94,7 +95,8 @@ for baris in teks.splitlines():
     if len(kolom) >= 2 and len(kolom[0]) == 64:
         harapan[kolom[1].lstrip("*")] = kolom[0]
 
-for nama in PLATFORM_ASSETS:
+dicek = PLATFORM_ASSETS + [n for n in OPSIONAL_ASSETS if n in aset]
+for nama in dicek:
     if nama not in harapan:
         print(f"   ✘ SHA256SUMS tidak memuat '{nama}'")
         sys.exit("GAGAL: SHA256SUMS tidak lengkap")
@@ -105,5 +107,9 @@ for nama in PLATFORM_ASSETS:
         sys.exit("GAGAL: hash tidak cocok")
     print(f"   ✔ {nama}: {nyata[:12]}… ({len(isi)} byte)")
 
-print(f"OK: rilis {tag} lengkap dan SUMS cocok untuk {len(PLATFORM_ASSETS)} platform.")
+for nama in OPSIONAL_ASSETS:
+    if nama not in aset:
+        print(f"   – {nama}: opsional, tidak disertakan di rilis ini")
+
+print(f"OK: rilis {tag} lengkap dan SUMS cocok untuk {len(dicek)} platform.")
 PY

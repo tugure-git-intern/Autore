@@ -36,7 +36,9 @@ repo = os.environ["REPO"]
 art_dir = os.environ["ARTIFACT_DIR"]
 
 # Semua platform yang boleh dipakai updater (lihat cli/src/updater.rs).
-PLATFORM_ASSETS = ["autore-linux-x86_64-musl", "autore-windows-x86_64.exe", "autore-macos-aarch64"]
+PLATFORM_ASSETS = ["autore-linux-x86_64-musl", "autore-windows-x86_64.exe"]
+OPSIONAL_ASSETS = ["autore-macos-aarch64"]
+SEMUA_ASSETS = PLATFORM_ASSETS + OPSIONAL_ASSETS
 SUMS = "SHA256SUMS"
 
 token = os.environ.get("GITHUB_TOKEN", "").strip()
@@ -85,7 +87,7 @@ except urllib.error.HTTPError:
     payload = json.dumps({
         "tag_name": tag,
         "name": f"Autore CLI {tag}",
-        "body": f"Rilis stabil {tag} Autore CLI (Linux x86_64 static musl, Windows x86_64 & macOS arm64 + SHA256SUMS).",
+        "body": f"Rilis stabil {tag} Autore CLI (Linux x86_64 static musl, Windows x86_64 + macOS arm64 bila tersedia + SHA256SUMS).",
         "draft": False,
         "prerelease": False,
     }).encode()
@@ -109,27 +111,29 @@ if SUMS in existing:
             old_sums[cols[1].lstrip("*")] = cols[0]
 
 local = {}
-for name in PLATFORM_ASSETS:
+for name in SEMUA_ASSETS:
     path = os.path.join(art_dir, name)
     if os.path.exists(path):
         local[name] = sha256_bytes(open(path, "rb").read())
     elif name in existing:
         local[name] = sha256_bytes(remote_bytes(existing[name]))
         print(f"==> {name} tidak ada di artefak; hash diambil dari aset rilis yang sudah ada.")
+    elif name in OPSIONAL_ASSETS:
+        print(f"==> {name} opsional dan tidak disiapkan; dilewati.")
     else:
         raise SystemExit(
             f"ERROR: {name} tidak ada di {art_dir} dan belum pernah dirilis. "
             f"SUMS tanpa aset ini akan memutus updater di platform tersebut."
         )
 
-sums_text = "".join(f"{local[name]}  {name}\n" for name in PLATFORM_ASSETS)
+sums_text = "".join(f"{local[name]}  {name}\n" for name in SEMUA_ASSETS if name in local)
 sums_bytes = sums_text.encode()
 
 # Upload dulu aset biner yang berubah, SUMS paling akhir supaya tidak pernah menunjuk
 # ke aset yang belum ada.
 to_upload = [
     (name, open(os.path.join(art_dir, name), "rb").read())
-    for name in PLATFORM_ASSETS
+    for name in SEMUA_ASSETS
     if name in local and os.path.exists(os.path.join(art_dir, name)) and old_sums.get(name) != local[name]
 ]
 if old_sums.get(SUMS, "").strip() != sums_text.strip():
@@ -183,14 +187,16 @@ for name, data in to_upload:
 final = api(f"{API}/repos/{repo}/releases/tags/{tag}")
 final_sums = {a["name"]: a for a in final.get("assets", [])}[SUMS]
 published = remote_bytes(final_sums).decode()
-missing = [n for n in PLATFORM_ASSETS if n not in published]
+wajib_muncul = PLATFORM_ASSETS + [n for n in OPSIONAL_ASSETS if n in local]
+missing = [n for n in wajib_muncul if n not in published]
 if missing:
     raise SystemExit(f"ERROR: SHA256SUMS rilis {tag} tidak memuat {missing}: {published!r}")
 
 # Aset bisa hilang setelah diunggah (pernah terjadi pada v0.6.32: SHA256SUMS
 # lenyap sehingga semua `autore update` gagal 404). Periksa kelengkapan, dan
 # unggah ulang sekali bila ada yang hilang, sebelum mengaku sukses.
-hilang = [n for n in PLATFORM_ASSETS + [SUMS] if n not in {a["name"] for a in final.get("assets", [])}]
+harus_ada = PLATFORM_ASSETS + [n for n in OPSIONAL_ASSETS if n in local] + [SUMS]
+hilang = [n for n in harus_ada if n not in {a["name"] for a in final.get("assets", [])}]
 if hilang:
     print(f"==> Aset hilang setelah unggahan ({hilang}); mengunggah ulang...")
     for name in hilang:
@@ -199,10 +205,10 @@ if hilang:
         else:
             unggah(name, open(os.path.join(art_dir, name), "rb").read())
     final = api(f"{API}/repos/{repo}/releases/tags/{tag}")
-    sisa = [n for n in PLATFORM_ASSETS + [SUMS] if n not in {a["name"] for a in final.get("assets", [])}]
+    sisa = [n for n in harus_ada if n not in {a["name"] for a in final.get("assets", [])}]
     if sisa:
         raise SystemExit(f"ERROR: aset rilis {tag} masih hilang setelah unggah ulang: {sisa}")
 
 uploaded = ", ".join(n for n, _ in to_upload) or "tidak ada perubahan"
-print(f"✔ Release {tag} diperbarui ({uploaded}); SHA256SUMS memuat {len(PLATFORM_ASSETS)} platform.")
+print(f"✔ Release {tag} diperbarui ({uploaded}); SHA256SUMS memuat {len(local)} platform.")
 PY

@@ -318,10 +318,11 @@ fn build(p: &dyn Penjalankan, akar: &Path, versi: &str) -> Result<PathBuf, Strin
         &[("DIST_DIR", dist.to_string_lossy().as_ref())],
         "build rilis linux + windows + macOS",
     )?;
+    // macOS tetap opsional: dibangun manual di Mac lewat build-macos-release.sh.
+    // Bila asetnya ada di DIST_DIR, build-musl-release.sh ikut memasukkannya ke SUMS.
     let kurang: Vec<&str> = [
         "autore-linux-x86_64-musl",
         "autore-windows-x86_64.exe",
-        "autore-macos-aarch64",
         "SHA256SUMS",
     ]
     .into_iter()

@@ -614,7 +614,23 @@ fn tui_hidup() -> bool {
 /// `interactive` menandai sesi menu, bukan ada-tidaknya TTY: subcommand selalu
 /// `interactive=false` walau di terminal.
 fn bisa_tanya() -> bool {
-    tui_hidup() || std::io::stdin().is_terminal()
+    tui_hidup()
+        || terminal_bisa_tanya(
+            std::io::stdin().is_terminal(),
+            std::io::stdout().is_terminal(),
+        )
+}
+
+/// Di Windows proses non-interaktif (layanan, CI, RunCommand) tetap punya handle
+/// console sehingga `stdin().is_terminal()` benar walau tak ada yang menjawab,
+/// lalu prompt menggantung. Prompt baru aman kalau stdin DAN stdout terminal.
+/// Unix mempertahankan perilaku lama: cukup stdin.
+fn terminal_bisa_tanya(stdin_tty: bool, stdout_tty: bool) -> bool {
+    if cfg!(windows) {
+        stdin_tty && stdout_tty
+    } else {
+        stdin_tty
+    }
 }
 
 /// Nama app bawaan dari folder, disamakan dengan `quickstart`.
@@ -2848,6 +2864,22 @@ fn execute_command(
 
 #[cfg(test)]
 mod tests {
+    use super::terminal_bisa_tanya;
+
+    #[test]
+    fn terminal_bisa_tanya_aturan_tty() {
+        assert!(terminal_bisa_tanya(true, true));
+        assert!(!terminal_bisa_tanya(false, false));
+        if cfg!(windows) {
+            assert!(
+                !terminal_bisa_tanya(true, false),
+                "di Windows stdout dipipe berarti non-interaktif"
+            );
+        } else {
+            assert!(terminal_bisa_tanya(true, false));
+        }
+    }
+
     use super::*;
     use tempfile::TempDir;
 

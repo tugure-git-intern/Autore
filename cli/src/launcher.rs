@@ -409,10 +409,8 @@ impl Sistem for SistemNyata {
     }
 
     fn dir_state(&self) -> PathBuf {
-        dir_state_dari(
-            std::env::var("XDG_STATE_HOME").ok(),
-            &std::env::var("HOME").unwrap_or_default(),
-        )
+        let home = crate::workspace::home_dir().to_string_lossy().to_string();
+        dir_state_dari(std::env::var("XDG_STATE_HOME").ok(), &home)
     }
 
     fn warisi(&self, program: &str, argumen: &[String]) -> Result<i32, String> {

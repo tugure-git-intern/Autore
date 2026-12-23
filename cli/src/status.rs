@@ -442,8 +442,7 @@ pub fn dir_dashboard() -> std::path::PathBuf {
             return p;
         }
     }
-    let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
-    std::path::PathBuf::from(home).join("Autore/web/apps/dashboard")
+    crate::workspace::home_dir().join("Autore/web/apps/dashboard")
 }
 
 /// Versi yang benar-benar tertanam di build dashboard, dibaca dari

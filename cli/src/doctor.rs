@@ -95,9 +95,7 @@ enum Aksi {
 }
 
 fn home_dir() -> PathBuf {
-    std::env::var("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|_| PathBuf::from("."))
+    crate::workspace::home_dir()
 }
 
 fn ukuran(path: &Path) -> String {

@@ -7,14 +7,34 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// Direktori kerja utama Autore: hormati `AUTORE_WORKSPACE`, atau jatuh ke `~/autore-workspace`.
+/// Pilih direktori home dari variabel lingkungan yang tersedia.
+/// Unix memakai `HOME`; Windows sering hanya punya `USERPROFILE`.
+fn pilih_home(home: Option<&str>, userprofile: Option<&str>) -> Option<PathBuf> {
+    let isi = |v: Option<&str>| {
+        v.map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(PathBuf::from)
+    };
+    isi(home).or_else(|| isi(userprofile))
+}
+
+/// Direktori home user lintas OS: `HOME` (Unix), lalu `USERPROFILE` (Windows).
+/// Di Windows `HOME` biasanya kosong; tanpa fallback ini state jatuh ke folder kerja.
+pub(crate) fn home_dir() -> PathBuf {
+    pilih_home(
+        std::env::var("HOME").ok().as_deref(),
+        std::env::var("USERPROFILE").ok().as_deref(),
+    )
+    .unwrap_or_else(|| PathBuf::from("."))
+}
+
 pub(crate) fn workspace_dir() -> PathBuf {
     if let Ok(p) = std::env::var("AUTORE_WORKSPACE") {
         if !p.trim().is_empty() {
             return PathBuf::from(p);
         }
     }
-    let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
-    PathBuf::from(home).join("autore-workspace")
+    home_dir().join("autore-workspace")
 }
 
 /// Satu project yang tercatat di `registry.tsv`.
@@ -578,6 +598,23 @@ mod tests {
     fn baca_registry_kosong_kalau_belum_ada_catatan() {
         let tmp = TempDir::new().unwrap();
         assert!(baca_registry(tmp.path()).is_empty());
+    }
+
+    #[test]
+    fn pilih_home_pakai_userprofile_saat_home_kosong() {
+        assert_eq!(
+            pilih_home(None, Some("C:\\Users\\Alif")),
+            Some(PathBuf::from("C:\\Users\\Alif"))
+        );
+        assert_eq!(
+            pilih_home(Some(""), Some("C:\\Users\\Alif")),
+            Some(PathBuf::from("C:\\Users\\Alif"))
+        );
+        assert_eq!(
+            pilih_home(Some("/home/alif"), Some("C:\\Users\\Alif")),
+            Some(PathBuf::from("/home/alif"))
+        );
+        assert_eq!(pilih_home(None, None), None);
     }
 
     #[test]

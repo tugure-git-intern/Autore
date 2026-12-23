@@ -238,54 +238,42 @@ function ReleaseRow({
         )}
       </p>
 
-      <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted">
-        <span data-testid="release-dibuat-oleh">
-          {tf("rilis.dibuatOleh", { nama: release.dibuat_oleh })}
-        </span>
-        <span aria-hidden="true">·</span>
-        {release.approved_by ? (
-          <span data-testid="release-approved-by">
-            {tf("rilis.disetujuiOleh", { nama: release.approved_by })}
+      <div className="flex flex-col gap-1">
+        <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted">
+          <span data-testid="release-dibuat-oleh">
+            {tf("rilis.dibuatOleh", { nama: release.dibuat_oleh })}
           </span>
-        ) : (
-          <span data-testid="release-approved-by">{t("rilis.belumDisetujui")}</span>
-        )}
-        <span aria-hidden="true">·</span>
-        <time data-testid="release-waktu" dateTime={release.dibuat_pada}>
-          {waktuBuild(release.dibuat_pada, bahasa)}
-        </time>
-        {pengganti ? (
-          <>
-            <span aria-hidden="true">·</span>
-            <span data-testid="release-digantikan">
-              {tf("rilis.digantikanBuild", { n: nomorBuild(pengganti) })}
+          <span aria-hidden="true">·</span>
+          {release.approved_by ? (
+            <span data-testid="release-approved-by">
+              {tf("rilis.disetujuiOleh", { nama: release.approved_by })}
             </span>
-          </>
-        ) : null}
+          ) : (
+            <span data-testid="release-approved-by">{t("rilis.belumDisetujui")}</span>
+          )}
+          <span aria-hidden="true">·</span>
+          <time data-testid="release-waktu" dateTime={release.dibuat_pada}>
+            {waktuBuild(release.dibuat_pada, bahasa)}
+          </time>
+          {pengganti ? (
+            <>
+              <span aria-hidden="true">·</span>
+              <span data-testid="release-digantikan">
+                {tf("rilis.digantikanBuild", { n: nomorBuild(pengganti) })}
+              </span>
+            </>
+          ) : null}
+        </p>
         {tampilkanTindakan && (kunciTindakan || tampilkanUmur) ? (
-          <>
-            {kunciTindakan ? (
-              <>
-                <span aria-hidden="true">·</span>
-                <span
-                  data-testid="release-tindakan"
-                  className="font-medium text-amber-700 dark:text-amber-300"
-                >
-                  {t(kunciTindakan)}
-                </span>
-              </>
-            ) : null}
+          <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs font-medium text-amber-700 dark:text-amber-300">
+            {kunciTindakan ? <span data-testid="release-tindakan">{t(kunciTindakan)}</span> : null}
+            {kunciTindakan && tampilkanUmur ? <span aria-hidden="true">·</span> : null}
             {tampilkanUmur ? (
-              <>
-                <span aria-hidden="true">·</span>
-                <span data-testid="release-umur" className="text-amber-700 dark:text-amber-300">
-                  {tf("rilis.menungguUmur", { umur })}
-                </span>
-              </>
+              <span data-testid="release-umur">{tf("rilis.menungguUmur", { umur })}</span>
             ) : null}
-          </>
+          </p>
         ) : null}
-      </p>
+      </div>
       {release.status === "ditolak" && release.alasan ? (
         <p data-testid="release-alasan" className="text-xs text-muted">
           {tf("rilis.alasanPenolakan", { alasan: release.alasan })}

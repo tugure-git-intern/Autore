@@ -114,7 +114,8 @@ export function AppDetail({
           <div className="min-w-0">
             <h1 className="text-xl font-semibold tracking-tight text-ink">{t("detail.judul")}</h1>
             <p className="mt-1 text-sm text-muted">
-              {app.name} · {app.id}
+              {app.name}
+              {app.id !== app.name ? ` · ${app.id}` : null}
             </p>
           </div>
         </div>

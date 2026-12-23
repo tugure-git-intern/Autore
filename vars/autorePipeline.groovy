@@ -144,6 +144,15 @@ def call(Map config = [:]) {
             stage('1. Checkout & Audit Metadata') {
                 steps {
                     script { env.FAILED_STAGE = '1. Checkout & Audit Metadata' }
+                    script {
+                        // Penanda [skip ci] (mirip Travis): lewati pipeline tanpa gagal.
+                        // Dibaca dari pesan commit (subjek + badan).
+                        def pesan = sh(script: 'git log -1 --pretty=%B 2>/dev/null || true', returnStdout: true).trim()
+                        if (pesan ==~ /(?is).*\[(skip[ -]?ci|ci[ -]?skip|skip[ -]?travis|travis[ -]?skip|no[ -]?ci)\].*/) {
+                            env.AUTORE_SKIP_CI = 'true'
+                            echo 'SKIP-CI: commit memuat penanda skip — pipeline dilewati.'
+                        }
+                    }
                     sh 'rm -rf .security-gate-reason .verified-image-digest dist'
                     // Artefak stage 5 bukan kode proyek: gitleaks terbukti menandai berkas
                     // manifes .next sebagai secret (7 temuan), dan vendor 705 MB tidak perlu
@@ -245,7 +254,7 @@ def call(Map config = [:]) {
                         }
                     }
                     script {
-                        if (env.AUTORE_SCAFFOLD_ONLY != 'true') {
+                        if (env.AUTORE_SKIP_CI != 'true' && env.AUTORE_SCAFFOLD_ONLY != 'true') {
                             record(status: 'running', reset: true, stages: ['checkout'],
                                    commit: env.FULL_GIT_COMMIT, author: env.AUDIT_AUTHOR,
                                    logs: ["[checkout] commit ${env.SHORT_SHA} ${env.AUDIT_MESSAGE}".toString()])
@@ -256,7 +265,7 @@ def call(Map config = [:]) {
             }
 
             stage('1b. Gerbang Versi Aplikasi') {
-                when { expression { env.AUTORE_SCAFFOLD_ONLY != 'true' } }
+                when { expression { env.AUTORE_SCAFFOLD_ONLY != 'true' && env.AUTORE_SKIP_CI != 'true' } }
                 steps {
                     script {
                         // Versi dibaca dari berkas versi aplikasi sendiri, lalu dibandingkan
@@ -300,7 +309,7 @@ print(next((a.get("versi", "") for a in d.get("applications", []) if a.get("name
             }
 
             stage('2. Autore Static Guard & Gitleaks') {
-                when { expression { env.AUTORE_SCAFFOLD_ONLY != 'true' } }
+                when { expression { env.AUTORE_SCAFFOLD_ONLY != 'true' && env.AUTORE_SKIP_CI != 'true' } }
                 steps {
                     script { env.FAILED_STAGE = '2. Autore Static Guard & Gitleaks' }
                     sh '/usr/local/bin/autore scan --path .'
@@ -312,7 +321,7 @@ print(next((a.get("versi", "") for a in d.get("applications", []) if a.get("name
             }
 
             stage('3. Trivy Source & Config Scan') {
-                when { expression { env.AUTORE_SCAFFOLD_ONLY != 'true' } }
+                when { expression { env.AUTORE_SCAFFOLD_ONLY != 'true' && env.AUTORE_SKIP_CI != 'true' } }
                 steps {
                     script { env.FAILED_STAGE = '3. Trivy Source & Config Scan' }
                     sh '/usr/local/bin/autore scan --severity HIGH,CRITICAL --path .'
@@ -320,7 +329,7 @@ print(next((a.get("versi", "") for a in d.get("applications", []) if a.get("name
             }
 
             stage('4. Clippy & SonarQube SAST Gate') {
-                when { expression { env.AUTORE_SCAFFOLD_ONLY != 'true' } }
+                when { expression { env.AUTORE_SCAFFOLD_ONLY != 'true' && env.AUTORE_SKIP_CI != 'true' } }
                 steps {
                     script {
                         // Gerbang Rust hanya untuk project Rust. Project non-Rust dilewati
@@ -341,7 +350,7 @@ print(next((a.get("versi", "") for a in d.get("applications", []) if a.get("name
                 // Kebalikan stage 4: repo aplikasi (Python/Node/Go/.NET) tidak punya
                 // cli/Cargo.toml. Penjaga scaffold sengaja tetap seragam dengan stage lain
                 // (dijaga tes kontrak), pemilihan Rust vs aplikasi dilakukan di dalam steps.
-                when { expression { env.AUTORE_SCAFFOLD_ONLY != 'true' } }
+                when { expression { env.AUTORE_SCAFFOLD_ONLY != 'true' && env.AUTORE_SKIP_CI != 'true' } }
                 steps {
                     script {
                         if (fileExists('cli/Cargo.toml')) {
@@ -368,7 +377,7 @@ print(next((a.get("versi", "") for a in d.get("applications", []) if a.get("name
             }
 
             stage('5. Web Quality Gate (vitest, tsc, build)') {
-                when { expression { env.AUTORE_SCAFFOLD_ONLY != 'true' } }
+                when { expression { env.AUTORE_SCAFFOLD_ONLY != 'true' && env.AUTORE_SKIP_CI != 'true' } }
                 steps {
                     script {
                         // Gerbang web hanya untuk repo yang punya web/package.json.
@@ -385,7 +394,7 @@ print(next((a.get("versi", "") for a in d.get("applications", []) if a.get("name
             }
 
             stage('5.5 E2E Regression Gate (Playwright)') {
-                when { expression { env.AUTORE_SCAFFOLD_ONLY != 'true' } }
+                when { expression { env.AUTORE_SCAFFOLD_ONLY != 'true' && env.AUTORE_SKIP_CI != 'true' } }
                 steps {
                     script {
                         // Suite E2E hanya dimiliki dashboard Autore. Repo web lain
@@ -409,7 +418,7 @@ print(next((a.get("versi", "") for a in d.get("applications", []) if a.get("name
             }
 
             stage('6. Build Image & Static musl Binary') {
-                when { expression { env.AUTORE_SCAFFOLD_ONLY != 'true' } }
+                when { expression { env.AUTORE_SCAFFOLD_ONLY != 'true' && env.AUTORE_SKIP_CI != 'true' } }
                 steps {
                     script { env.FAILED_STAGE = '6. Build Image & Static musl Binary' }
                     sh """
@@ -441,7 +450,7 @@ print(next((a.get("versi", "") for a in d.get("applications", []) if a.get("name
             }
 
             stage('7. Trivy Final Image Scan & SBOM') {
-                when { expression { env.AUTORE_SCAFFOLD_ONLY != 'true' } }
+                when { expression { env.AUTORE_SCAFFOLD_ONLY != 'true' && env.AUTORE_SKIP_CI != 'true' } }
                 steps {
                     script { env.FAILED_STAGE = '7. Trivy Final Image Scan & SBOM' }
                     sh """
@@ -485,7 +494,7 @@ print(next((a.get("versi", "") for a in d.get("applications", []) if a.get("name
             }
 
             stage('8. Verify Checksums') {
-                when { expression { env.AUTORE_SCAFFOLD_ONLY != 'true' } }
+                when { expression { env.AUTORE_SCAFFOLD_ONLY != 'true' && env.AUTORE_SKIP_CI != 'true' } }
                 steps {
                     script { env.FAILED_STAGE = '8. Verify Checksums' }
                     sh 'cd dist && sha256sum -c SHA256SUMS'
@@ -495,7 +504,7 @@ print(next((a.get("versi", "") for a in d.get("applications", []) if a.get("name
             stage('9. Push to Nexus & Verify Remote Digest') {
                 // Build cabang berhenti di tahap 8: tidak ada image yang dipush, tidak ada
                 // staging/production yang disentuh, dan ledger rilis tetap bersih.
-                when { expression { env.AUTORE_SCAFFOLD_ONLY != 'true' && !buildCabang } }
+                when { expression { env.AUTORE_SCAFFOLD_ONLY != 'true' && !buildCabang && env.AUTORE_SKIP_CI != 'true' } }
                 steps {
                     script { env.FAILED_STAGE = '9. Push to Nexus & Verify Remote Digest' }
                     withCredentials([usernamePassword(credentialsId: nexusCreds, usernameVariable: 'NEXUS_USER', passwordVariable: 'NEXUS_PASS')]) {
@@ -537,7 +546,7 @@ print(next((a.get("versi", "") for a in d.get("applications", []) if a.get("name
             stage('10. Deploy by Verified Digest') {
                 // Build cabang berhenti di tahap 8: tidak ada image yang dipush, tidak ada
                 // staging/production yang disentuh, dan ledger rilis tetap bersih.
-                when { expression { env.AUTORE_SCAFFOLD_ONLY != 'true' && !buildCabang } }
+                when { expression { env.AUTORE_SCAFFOLD_ONLY != 'true' && !buildCabang && env.AUTORE_SKIP_CI != 'true' } }
                 steps {
                     script { env.FAILED_STAGE = '10. Deploy by Verified Digest' }
                     sh '''
@@ -583,7 +592,10 @@ print(next((a.get("versi", "") for a in d.get("applications", []) if a.get("name
         post {
             always {
                 script {
-                    if (buildCabang) {
+                    if (env.AUTORE_SKIP_CI == 'true') {
+                        currentBuild.result = 'NOT_BUILT'
+                        echo "POST-ALWAYS: pipeline dilewati karena penanda [skip ci] di commit (${env.SHORT_SHA ?: '-'})."
+                    } else if (buildCabang) {
                         echo "POST-ALWAYS: build cabang '${namaCabang}' selesai (${currentBuild.currentResult}) — tanpa push Nexus, tanpa deploy, tanpa status aplikasi."
                         def stCabang = (currentBuild.currentResult == 'SUCCESS') ? 'success' : 'failure'
                         githubStatus(stCabang, "Autore #${env.BUILD_NUMBER} cabang ${namaCabang}: ${currentBuild.currentResult}")

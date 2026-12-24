@@ -14,6 +14,7 @@ fn init(ws: &Path, cwd: &Path, args: &[&str]) -> Output {
         .args(args)
         .current_dir(cwd)
         .env("AUTORE_WORKSPACE", ws)
+        .env("AUTORE_TANPA_CEK_VERSI", "1")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

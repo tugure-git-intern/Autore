@@ -223,6 +223,49 @@ fn tag_dari_url_rilis(url: &str) -> Result<String, String> {
     }
 }
 
+/// Tag rilis terbaru tanpa API, dibatasi cepat untuk pengingat `autore init`.
+/// Best-effort: gagal jaringan/timeout dikembalikan sebagai Err dan pemanggil diam.
+fn fetch_latest_tag_tanpa_api_cepat(repo: &str) -> Result<String, String> {
+    let url = format!("https://github.com/{repo}/releases/latest");
+    let out = Command::new("curl")
+        .args([
+            "-sSIL",
+            "--connect-timeout",
+            "2",
+            "--max-time",
+            "3",
+            "-o",
+            "/dev/null",
+            "-w",
+            "%{url_effective}",
+            &url,
+        ])
+        .output()
+        .map_err(|e| format!("Gagal menjalankan curl: {e}"))?;
+    if !out.status.success() {
+        return Err("cek rilis terbaru gagal".to_string());
+    }
+    let akhir = String::from_utf8_lossy(&out.stdout);
+    tag_dari_url_rilis(&akhir)
+}
+
+/// Pesan pengingat bila tag rilis lebih baru dari versi terpasang.
+pub fn pengingat_versi_baru(current: &str, latest_tag: &str) -> Option<String> {
+    is_newer_version(current, latest_tag)
+        .ok()?
+        .then(|| format!("Versi baru {latest_tag} tersedia. Jalankan: autore update"))
+}
+
+/// Cek versi terbaru untuk `autore init`. Senyap saat offline/gagal.
+pub fn cek_versi_baru() -> Option<String> {
+    if std::env::var_os("AUTORE_TANPA_CEK_VERSI").is_some() {
+        return None;
+    }
+    let repo = std::env::var("AUTORE_GITHUB_REPO").unwrap_or_else(|_| DEFAULT_REPO.to_string());
+    let tag = fetch_latest_tag_tanpa_api_cepat(&repo).ok()?;
+    pengingat_versi_baru(CURRENT_VERSION, &tag)
+}
+
 /// Petunjuk saat pengecekan rilis gagal karena kuota.
 fn petunjuk_cek_rilis_gagal(pesan_curl: &str) -> &'static str {
     let kena_kuota = pesan_curl.contains("403")
@@ -1183,6 +1226,16 @@ mod tests {
         assert!(old_backup_path(&target).exists());
         cleanup_stale_old_binary(&target);
         assert!(!old_backup_path(&target).exists());
+    }
+
+    #[test]
+    fn pengingat_versi_baru_hanya_saat_lebih_baru() {
+        assert_eq!(
+            pengingat_versi_baru("0.6.70", "v0.6.71").as_deref(),
+            Some("Versi baru v0.6.71 tersedia. Jalankan: autore update")
+        );
+        assert_eq!(pengingat_versi_baru("0.6.70", "v0.6.70"), None);
+        assert_eq!(pengingat_versi_baru("0.6.70", "ngawur"), None);
     }
 
     #[test]

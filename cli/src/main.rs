@@ -103,6 +103,12 @@ pub fn has_existing_pipeline_files(dir: &std::path::Path) -> bool {
 /// sudah ada dipakai apa adanya, stack apa yang terdeteksi, dan — kalau
 /// Jenkinsfile lama memakai port lain — angkanya disebut supaya pemilik
 /// aplikasi lama tahu sebelum menjalankan deploy.
+fn cetak_pengingat_versi() {
+    if let Some(pesan) = updater::cek_versi_baru() {
+        println!("\n  {pesan}");
+    }
+}
+
 fn cetak_pindai(dir: &std::path::Path, deploy_port: u16) {
     let hasil = pindai::pindai(dir);
     println!("\n{} Pindai {}", "·".cyan().bold(), dir.display());
@@ -1862,6 +1868,7 @@ fn execute_command(
                                 "  • Production   : http://localhost:{production_port} (setelah promotion disetujui)"
                             );
                         }
+                        cetak_pengingat_versi();
                         0
                     }
                     Err(e) => {
@@ -1937,6 +1944,7 @@ fn execute_command(
                             }
                         }
                         peringatkan_folder_kosong(&output_dir);
+                        cetak_pengingat_versi();
                         0
                     }
                     Err(e) => {

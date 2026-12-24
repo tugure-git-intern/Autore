@@ -59,19 +59,26 @@ otomatis, dan ledger, container, serta volume tidak pernah disentuh.
 ## Membuat & menyambungkan project
 
 ```bash
-autore init      --app-name NAME --stack STACK --app-port PORT [--force] [--kode contoh|kosong]
+autore init      [--app-name NAME] [--stack STACK] [--app-port PORT] [--deploy-port PORT] [--manual] [--force] [--kode contoh|kosong]
 autore dev       [--app-name NAME] [--stack STACK] [--app-port PORT] [--port PORT] [--no-watch] [--health-path PATH]
 autore quick-start --app-name NAME --stack STACK [--kode contoh|kosong] [--org ORG] [--health-path PATH]
 autore connect   --repo OWNER/REPO [--branch BR] [--resume]
 ```
 
-`init` hanya menulis `Dockerfile`, `Jenkinsfile`, `.dockerignore`, dan `VERSION`: tanpa
-repository git, tanpa repo GitHub, tanpa job Jenkins. `VERSION` berisi versi awal
-(`0.1.0`) yang dibaca gerbang versi aplikasi; berkas yang sudah ada tidak pernah
-ditimpa, jadi repo yang sudah punya versi sendiri tetap memakainya. Kalau folder belum berisi kode
-aplikasi, ia bertanya sekali apakah sekalian dibuatkan kode contoh yang route
-`/health`-nya sudah menjawab (bawaan: ya); `--kode contoh` dan `--kode kosong`
-menjawab pertanyaan itu tanpa prompt. Berkas yang sudah ada tidak pernah ditimpa.
+`init` menulis `Dockerfile`, `Jenkinsfile`, `.dockerignore`, dan `VERSION`: tanpa
+repo GitHub dan tanpa job Jenkins. `VERSION` berisi versi awal (`0.1.0`) yang dibaca
+gerbang versi aplikasi. Mode bawaan tidak bertanya: nama aplikasi diambil dari nama
+folder, stack dideteksi dari isi project, port app dibaca dari `Jenkinsfile`/
+`Dockerfile` lama lalu jatuh ke port bawaan stack, dan port deploy dipesan dari
+ledger lokal. Folder kosong perlu `--stack` di mode otomatis. `--manual` menanyakan
+nama, stack, port app, port deploy, dan konfirmasi timpa. Berkas pipeline yang sudah
+ada ditolak tanpa `--force` di mode otomatis; mode manual bertanya dulu sebelum
+menimpa `Dockerfile`/`Jenkinsfile`. Saat dijalankan dari menu interaktif, `init` juga
+menjalankan `git init -b main` dan memasang hook pre-commit. `--kode contoh` menulis
+aplikasi contoh yang route `/health`-nya sudah menjawab; `--kode kosong` melewatinya.
+Mode manual bertanya soal kode contoh hanya kalau folder belum berisi kode aplikasi;
+mode otomatis melewatinya kecuali diberi `--kode contoh`. `init` juga mencetak satu
+baris bila ada rilis Autore lebih baru; saat offline pemeriksaan diam.
 
 Kode contoh juga menulis `test_app.py`. Tes itu menjalankan `python app.py` lalu
 mengetuk `/health` lewat HTTP, bukan mengimpor isi kode aplikasi — jadi tetap hijau
@@ -98,13 +105,13 @@ berarti hal yang sama dengan gate hijau di Jenkins. Pemeriksaan ini tidak pernah
 menggagalkan `dev` dan tidak menghentikan container.
 
 Semua perintah di atas menerima `--deploy-port`, `--kunci ringan|penuh`, dan
-`--wajib-review N`. `init` menambah `--output-dir` dan `--force`; `init`, `dev`, dan
-`quick-start` menambah `--health-path` (default: dideteksi dari kode, fallback
-`/health`).
+`--wajib-review N`. `init` menambah `--output-dir`, `--force`, dan `--manual`;
+`init`, `dev`, dan `quick-start` menambah `--health-path` (default: dideteksi dari
+kode, fallback `/health`).
 
 | Perintah | Menyentuh apa |
 |---|---|
-| `init` | hanya file lokal: `Dockerfile`, `Jenkinsfile`, `.dockerignore`, `VERSION` |
+| `init` | file lokal (`Dockerfile`, `Jenkinsfile`, `.dockerignore`, `VERSION`), ledger port lokal; dari menu interaktif juga `git init` + hook pre-commit |
 | `dev` | lokal + container di laptop; GitHub & Jenkins tetap manual |
 | `quick-start` | file, repo GitHub, push, job Jenkins (belum build sampai Anda push) |
 | `connect` | clone repo yang sudah ada, lalu sama seperti `quick-start` |

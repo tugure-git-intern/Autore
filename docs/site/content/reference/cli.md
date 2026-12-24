@@ -60,19 +60,27 @@ and volumes are never touched.
 ## Creating & connecting projects
 
 ```bash
-autore init      --app-name NAME --stack STACK --app-port PORT [--force] [--kode contoh|kosong]
+autore init      [--app-name NAME] [--stack STACK] [--app-port PORT] [--deploy-port PORT] [--manual] [--force] [--kode contoh|kosong]
 autore dev       [--app-name NAME] [--stack STACK] [--app-port PORT] [--port PORT] [--no-watch] [--health-path PATH]
 autore quick-start --app-name NAME --stack STACK [--kode contoh|kosong] [--org ORG] [--health-path PATH]
 autore connect   --repo OWNER/REPO [--branch BR] [--resume]
 ```
 
-`init` writes only `Dockerfile`, `Jenkinsfile`, `.dockerignore`, and `VERSION`: no git
-repository, no GitHub repo, no Jenkins job. `VERSION` holds the starting version
-(`0.1.0`) read by the application version gate; existing files are never overwritten,
-so a repository that already declares its own version keeps it. When the folder has no application code
-yet, it asks once whether to also write a sample app whose `/health` route already
-answers (default yes); `--kode contoh` and `--kode kosong` answer that question
-without a prompt. Existing files are never overwritten.
+`init` writes `Dockerfile`, `Jenkinsfile`, `.dockerignore`, and `VERSION`: no
+GitHub repo and no Jenkins job. `VERSION` holds the starting version (`0.1.0`) read
+by the application version gate. Default mode does not ask: the app name comes from
+the folder name, the stack is detected from project files, the app port is read from
+an existing `Jenkinsfile`/`Dockerfile` then falls back to the stack port, and the
+deploy port is reserved from the local ledger. An empty folder needs `--stack` in
+automatic mode. `--manual` asks for name, stack, app port, deploy port, and overwrite
+confirmation instead. Existing pipeline files are refused without `--force` in
+automatic mode; manual mode asks before replacing `Dockerfile`/`Jenkinsfile`. When
+launched from the interactive menu, `init` also runs `git init -b main` and installs
+the pre-commit hook. `--kode contoh` writes a sample app whose `/health` route
+already answers; `--kode kosong` skips it. Manual mode asks about sample code only
+when the folder has no application code; automatic mode skips it unless `--kode
+contoh` is given. `init` also prints one line when a newer Autore release is
+available; offline checks stay silent.
 
 The sample also writes `test_app.py`. It starts `python app.py` and taps `/health`
 over HTTP instead of importing the app's internals, so it keeps passing after you
@@ -98,13 +106,13 @@ means the same thing as a green gate in Jenkins. The probe never fails the run a
 never stops the container.
 
 All of the above accept `--deploy-port`, `--kunci ringan|penuh`, and
-`--wajib-review N`. `init` adds `--output-dir` and `--force`; `init`, `dev`, and
-`quick-start` add `--health-path` (default: detected from code, fallback
+`--wajib-review N`. `init` adds `--output-dir`, `--force`, and `--manual`; `init`,
+`dev`, and `quick-start` add `--health-path` (default: detected from code, fallback
 `/health`).
 
 | Command | What it touches |
 |---|---|
-| `init` | local files only: `Dockerfile`, `Jenkinsfile`, `.dockerignore`, `VERSION` |
+| `init` | local files (`Dockerfile`, `Jenkinsfile`, `.dockerignore`, `VERSION`), local port ledger; from the interactive menu also `git init` + pre-commit hook |
 | `dev` | local + container on your laptop; GitHub & Jenkins stay manual |
 | `quick-start` | files, GitHub repo, push, Jenkins job (no build until you push) |
 | `connect` | clones an existing repo, then the same as `quick-start` |

@@ -1,7 +1,10 @@
 # Project files and what to edit
 
-`autore init` writes six files into your project. **Two are yours. Four belong to the
-pipeline** — they are what makes the app deployable, and Jenkins reads them on every build.
+`autore init` writes the four pipeline files into your project. With `--kode contoh`
+(or when manual mode fills an empty folder) it also adds the sample app, its test,
+and `.gitignore` — seven files for the Python sample. **Two are yours** (the app and
+its test); **five belong to the pipeline** — they are what makes the app deployable,
+and Jenkins reads them on every build.
 
 ## The map
 
@@ -24,10 +27,10 @@ pipeline** — they are what makes the app deployable, and Jenkins reads them on
 `init` reads your folder first and prints what it found: which pipeline files
 already exist and the ports inside them (`Dockerfile` -> `EXPOSE`, `Jenkinsfile`
 -> `deployPort`), the stack it detected, and the version file the version gate
-will read. Existing files are **never overwritten** — without `--force`, `init`
-stops and names the file, and when that `Jenkinsfile` carries a `deployPort`
-different from the one this server reserved, the report says so instead of
-changing it.
+will read. Existing pipeline files are not silently overwritten: without `--force`,
+automatic mode stops and names the file, while `--manual` asks before replacing
+`Dockerfile`/`Jenkinsfile`. When that `Jenkinsfile` carries a `deployPort` different
+from the one this server reserved, the report says so instead of changing it.
 
 A repository that already has its own `Dockerfile`/`Jenkinsfile` is better
 **connected** than re-initialised: `autore connect --repo <owner>/<repo>` keeps

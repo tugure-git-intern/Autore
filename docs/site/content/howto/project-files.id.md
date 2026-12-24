@@ -1,7 +1,10 @@
 # Berkas proyek dan mana yang boleh diubah
 
-`autore init` menulis enam berkas ke dalam proyekmu. **Dua milikmu. Empat milik pipeline** —
-itulah yang membuat aplikasinya bisa dipasang, dan Jenkins membacanya di setiap build.
+`autore init` menulis empat berkas pipeline ke dalam proyekmu. Dengan `--kode contoh`
+(atau saat mode manual mengisi folder kosong) ia juga menambahkan aplikasi contoh,
+tesnya, dan `.gitignore` — tujuh berkas untuk contoh Python. **Dua milikmu** (aplikasi
+dan tesnya); **lima milik pipeline** — itulah yang membuat aplikasinya bisa dipasang,
+dan Jenkins membacanya di setiap build.
 
 ## Petanya
 
@@ -24,8 +27,9 @@ itulah yang membuat aplikasinya bisa dipasang, dan Jenkins membacanya di setiap 
 `init` membaca folder Anda lebih dulu lalu mencetak temuannya: berkas pipeline apa
 yang sudah ada beserta port di dalamnya (`Dockerfile` -> `EXPOSE`, `Jenkinsfile`
 -> `deployPort`), stack yang terdeteksi, dan berkas versi yang akan dibaca gerbang
-versi. Berkas yang sudah ada **tidak pernah ditimpa** — tanpa `--force`, `init`
-berhenti dan menyebut berkasnya, dan kalau `Jenkinsfile` itu memakai `deployPort`
+versi. Berkas pipeline yang sudah ada tidak ditimpa diam-diam: tanpa `--force`, mode
+otomatis berhenti dan menyebut berkasnya, sedangkan `--manual` bertanya dulu sebelum
+mengganti `Dockerfile`/`Jenkinsfile`. Kalau `Jenkinsfile` itu memakai `deployPort`
 berbeda dari yang dipesan server, laporannya menyebutkan hal itu alih-alih
 mengubahnya.
 

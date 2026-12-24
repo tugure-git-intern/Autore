@@ -227,6 +227,19 @@ fn preflight(k: &Keadaan) -> Result<(), String> {
         env_terisi(&["GITHUB_TOKEN", "GH_TOKEN"]),
         kredensial_git_ada(&k.akar),
     )?;
+    if !k.rilis_utuh {
+        let mac = dirs_home()
+            .join("autore-aset")
+            .join(format!("v{}", k.versi_rilis))
+            .join("autore-macos-aarch64");
+        if !mac.is_file() {
+            return Err(format!(
+                "Aset macOS belum ada: {}. Bangun di Mac dengan scripts/build-macos-release.sh, \
+                 salin hasilnya ke folder itu, lalu jalankan `autore rilis` lagi.",
+                mac.display()
+            ));
+        }
+    }
     println!("✔ Preflight lolos.");
     Ok(())
 }
@@ -298,7 +311,7 @@ fn commit_dan_push(p: &dyn Penjalankan, akar: &Path, versi: &str) -> Result<(), 
     Ok(())
 }
 
-/// Build dua platform lewat skrip lama; binary macOS harus sudah disiapkan di
+/// Build linux + windows lewat skrip lama; binary macOS wajib sudah disiapkan di
 /// `~/autore-aset/v<versi>/autore-macos-aarch64` (dibangun di Mac lewat
 /// `scripts/build-macos-release.sh`) supaya SHA256SUMS memuat ketiga platform.
 ///
@@ -308,7 +321,7 @@ fn commit_dan_push(p: &dyn Penjalankan, akar: &Path, versi: &str) -> Result<(), 
 fn build(p: &dyn Penjalankan, akar: &Path, versi: &str) -> Result<PathBuf, String> {
     let dist = dirs_home().join("autore-aset").join(format!("v{versi}"));
     println!(
-        "==> Build linux-musl + windows-gnu (+ macOS yang sudah disiapkan) → {}...",
+        "==> Build linux-musl + windows-gnu (macOS sudah disiapkan) → {}...",
         dist.display()
     );
     jalankan_atau_gagal(
@@ -318,11 +331,12 @@ fn build(p: &dyn Penjalankan, akar: &Path, versi: &str) -> Result<PathBuf, Strin
         &[("DIST_DIR", dist.to_string_lossy().as_ref())],
         "build rilis linux + windows + macOS",
     )?;
-    // macOS tetap opsional: dibangun manual di Mac lewat build-macos-release.sh.
-    // Bila asetnya ada di DIST_DIR, build-musl-release.sh ikut memasukkannya ke SUMS.
+    // macOS wajib: dibangun manual di Mac lewat build-macos-release.sh. Tanpa
+    // aset ini, updater Mac akan gagal; jangan terbitkan rilis yang setengah.
     let kurang: Vec<&str> = [
         "autore-linux-x86_64-musl",
         "autore-windows-x86_64.exe",
+        "autore-macos-aarch64",
         "SHA256SUMS",
     ]
     .into_iter()
@@ -393,9 +407,31 @@ fn verifikasi(p: &dyn Penjalankan, akar: &Path, versi: &str) -> Result<(), Strin
     Ok(())
 }
 
+/// Rentang commit untuk catatan rilis: sejak tag rilis sebelumnya, bukan 20 commit
+/// terakhir. Tanpa ini catatan tiap versi menumpuk commit versi lama.
+fn rentang_catatan(akar: &Path, tag: &str) -> String {
+    let sebelum = format!("{tag}^");
+    match git(
+        akar,
+        &[
+            "describe",
+            "--tags",
+            "--match",
+            "v*",
+            "--abbrev=0",
+            &sebelum,
+        ],
+    ) {
+        Ok(t) if !t.trim().is_empty() => format!("{}..{tag}", t.trim()),
+        _ => tag.to_string(),
+    }
+}
+
 fn catatan_rilis(p: &dyn Penjalankan, akar: &Path, versi: &str) -> Result<(), String> {
     println!("==> Menulis catatan rilis v{versi} dari git log...");
-    let log = git(akar, &["log", "--oneline", "-20"])?;
+    let tag = tag_dari_versi(versi);
+    let rentang = rentang_catatan(akar, &tag);
+    let log = git(akar, &["log", "--oneline", "--no-merges", &rentang])?;
     let catatan = ringkas_catatan(&log);
     let token = token_github(
         env_terisi(&["GITHUB_TOKEN", "GH_TOKEN"]).then(|| {
@@ -412,7 +448,7 @@ fn catatan_rilis(p: &dyn Penjalankan, akar: &Path, versi: &str) -> Result<(), St
     let api =
         std::env::var("AUTORE_GITHUB_API").unwrap_or_else(|_| "https://api.github.com".to_string());
     let badan = format!(
-        "Rilis stabil v{versi} Autore CLI (Linux x86_64 static musl & Windows x86_64 + SHA256SUMS).\n\n### Perubahan\n{catatan}\n"
+        "Rilis stabil v{versi} Autore CLI (Linux x86_64 static musl, Windows x86_64 & macOS arm64 + SHA256SUMS).\n\n### Perubahan\n{catatan}\n"
     );
     jalankan_atau_gagal(
         p,
@@ -817,16 +853,41 @@ pub fn versi_untuk(
 /// Ringkasan `git log --oneline` untuk badan rilis. Dibatasi 20 baris supaya catatan tetap
 /// terbaca di halaman rilis.
 pub fn ringkas_catatan(log: &str) -> String {
-    let baris: Vec<&str> = log
-        .lines()
-        .filter(|b| !b.trim().is_empty())
-        .take(20)
-        .collect();
-    baris
+    const JUDUL: [&str; 5] = ["Fitur", "Perbaikan", "Performa", "Dokumentasi", "Lainnya"];
+    let mut kelompok: [Vec<String>; 5] = Default::default();
+    let mut sisa = 20;
+    for baris in log.lines().map(str::trim).filter(|b| !b.is_empty()) {
+        let pesan = baris
+            .split_once(' ')
+            .map(|(_, s)| s.trim())
+            .unwrap_or(baris);
+        if pesan.is_empty()
+            || pesan.starts_with("chore(rilis)")
+            || pesan.starts_with("chore(release)")
+        {
+            continue;
+        }
+        if sisa == 0 {
+            break;
+        }
+        sisa -= 1;
+        let jenis = pesan.split(|c| c == ':' || c == '(').next().unwrap_or("");
+        let idx = match jenis {
+            "feat" => 0,
+            "fix" => 1,
+            "perf" => 2,
+            "docs" => 3,
+            _ => 4,
+        };
+        kelompok[idx].push(format!("- {pesan}"));
+    }
+    JUDUL
         .iter()
-        .map(|b| format!("- {}", b.trim()))
+        .zip(kelompok.iter())
+        .filter(|(_, isi)| !isi.is_empty())
+        .map(|(judul, isi)| format!("#### {judul}\n{}", isi.join("\n")))
         .collect::<Vec<_>>()
-        .join("\n")
+        .join("\n\n")
 }
 
 /// Perubahan di dalam rilis ini menyentuh `web/`? Hanya itu yang memaksa build ulang
@@ -1230,15 +1291,28 @@ mod tests {
 
     #[test]
     fn catatan_rilis_dibatasi_dua_puluh_baris() {
-        let log: String = (1..=30).map(|i| format!("abc{i} pesan\n")).collect();
+        let log: String = (1..=30)
+            .map(|i| format!("abc{i} feat: fitur {i}\n"))
+            .collect();
         let catatan = ringkas_catatan(&log);
-        assert_eq!(catatan.lines().count(), 20);
-        assert!(catatan.starts_with("- abc1 pesan"));
+        assert_eq!(catatan.matches("- ").count(), 20);
+        assert!(catatan.contains("- feat: fitur 1"));
+        assert!(!catatan.contains("fitur 21"));
     }
 
     #[test]
     fn catatan_rilis_melewati_baris_kosong() {
-        assert_eq!(ringkas_catatan("a\n\n  \nb\n"), "- a\n- b");
+        assert_eq!(ringkas_catatan("a\n\n  \nb\n"), "#### Lainnya\n- a\n- b");
+    }
+
+    #[test]
+    fn catatan_rilis_membuang_commit_rilis_dan_berkelompok() {
+        let log =
+            "aaa feat(init): tambah deteksi\nbbb chore(rilis) v0.6.72\nccc fix: perbaiki port\n";
+        assert_eq!(
+            ringkas_catatan(log),
+            "#### Fitur\n- feat(init): tambah deteksi\n\n#### Perbaikan\n- fix: perbaiki port"
+        );
     }
 
     #[test]

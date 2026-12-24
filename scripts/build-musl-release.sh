@@ -2,8 +2,8 @@
 # scripts/build-musl-release.sh — Build binary release Linux musl + Windows x86_64 & SHA256SUMS.
 # Linux dan Windows dibangun dari commit yang sama supaya SHA256SUMS selalu lengkap;
 # updater di satu platform tidak boleh menerima SUMS yang tidak menyebut platformnya.
-# Bila binary macOS sudah ada di DIST_DIR (dibangun lewat build-macos-release.sh di Mac),
-# sertakan juga di SHA256SUMS supaya rilis tetap memuat semua platform.
+# Binary macOS wajib sudah ada di DIST_DIR (dibangun lewat build-macos-release.sh di Mac)
+# dan selalu ikut di SHA256SUMS: tanpa itu updater Mac gagal.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}" )" && pwd)"
@@ -21,6 +21,12 @@ VERSION="$(grep -E '^version\s*=\s*"' "${REPO_ROOT}/cli/Cargo.toml" | head -n1 |
 RELEASE_TAG="v${VERSION}"
 
 mkdir -p "${DIST_DIR}"
+
+if [[ ! -f "${DIST_DIR}/autore-macos-aarch64" ]]; then
+  echo "ERROR: Aset macOS belum ada: ${DIST_DIR}/autore-macos-aarch64" >&2
+  echo "       Bangun di Mac dengan scripts/build-macos-release.sh lalu salin ke ${DIST_DIR}." >&2
+  exit 1
+fi
 
 log() { printf '\n==> [Build Release] %s\n' "$*"; }
 
@@ -104,10 +110,7 @@ fi
 log "Menghasilkan checksum SHA256SUMS..."
 (
   cd "${DIST_DIR}"
-  assets=(autore-linux-x86_64-musl autore-windows-x86_64.exe)
-  if [[ -f autore-macos-aarch64 ]]; then
-    assets+=(autore-macos-aarch64)
-  fi
+  assets=(autore-linux-x86_64-musl autore-windows-x86_64.exe autore-macos-aarch64)
   sha256sum "${assets[@]}" > SHA256SUMS
   sha256sum -c SHA256SUMS
 )

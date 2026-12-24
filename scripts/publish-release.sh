@@ -36,9 +36,8 @@ repo = os.environ["REPO"]
 art_dir = os.environ["ARTIFACT_DIR"]
 
 # Semua platform yang boleh dipakai updater (lihat cli/src/updater.rs).
-PLATFORM_ASSETS = ["autore-linux-x86_64-musl", "autore-windows-x86_64.exe"]
-OPSIONAL_ASSETS = ["autore-macos-aarch64"]
-SEMUA_ASSETS = PLATFORM_ASSETS + OPSIONAL_ASSETS
+PLATFORM_ASSETS = ["autore-linux-x86_64-musl", "autore-windows-x86_64.exe", "autore-macos-aarch64"]
+SEMUA_ASSETS = PLATFORM_ASSETS
 SUMS = "SHA256SUMS"
 
 token = os.environ.get("GITHUB_TOKEN", "").strip()
@@ -87,7 +86,7 @@ except urllib.error.HTTPError:
     payload = json.dumps({
         "tag_name": tag,
         "name": f"Autore CLI {tag}",
-        "body": f"Rilis stabil {tag} Autore CLI (Linux x86_64 static musl, Windows x86_64 + macOS arm64 bila tersedia + SHA256SUMS).",
+        "body": f"Rilis stabil {tag} Autore CLI (Linux x86_64 static musl, Windows x86_64 & macOS arm64 + SHA256SUMS).",
         "draft": False,
         "prerelease": False,
     }).encode()
@@ -118,8 +117,6 @@ for name in SEMUA_ASSETS:
     elif name in existing:
         local[name] = sha256_bytes(remote_bytes(existing[name]))
         print(f"==> {name} tidak ada di artefak; hash diambil dari aset rilis yang sudah ada.")
-    elif name in OPSIONAL_ASSETS:
-        print(f"==> {name} opsional dan tidak disiapkan; dilewati.")
     else:
         raise SystemExit(
             f"ERROR: {name} tidak ada di {art_dir} dan belum pernah dirilis. "
@@ -187,7 +184,7 @@ for name, data in to_upload:
 final = api(f"{API}/repos/{repo}/releases/tags/{tag}")
 final_sums = {a["name"]: a for a in final.get("assets", [])}[SUMS]
 published = remote_bytes(final_sums).decode()
-wajib_muncul = PLATFORM_ASSETS + [n for n in OPSIONAL_ASSETS if n in local]
+wajib_muncul = PLATFORM_ASSETS
 missing = [n for n in wajib_muncul if n not in published]
 if missing:
     raise SystemExit(f"ERROR: SHA256SUMS rilis {tag} tidak memuat {missing}: {published!r}")
@@ -195,7 +192,7 @@ if missing:
 # Aset bisa hilang setelah diunggah (pernah terjadi pada v0.6.32: SHA256SUMS
 # lenyap sehingga semua `autore update` gagal 404). Periksa kelengkapan, dan
 # unggah ulang sekali bila ada yang hilang, sebelum mengaku sukses.
-harus_ada = PLATFORM_ASSETS + [n for n in OPSIONAL_ASSETS if n in local] + [SUMS]
+harus_ada = PLATFORM_ASSETS + [SUMS]
 hilang = [n for n in harus_ada if n not in {a["name"] for a in final.get("assets", [])}]
 if hilang:
     print(f"==> Aset hilang setelah unggahan ({hilang}); mengunggah ulang...")

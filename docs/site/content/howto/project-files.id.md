@@ -92,7 +92,7 @@ if __name__ == "__main__":  # zona 1 — biarkan
 Apa pun isinya, pertahankan dua hal ini:
 
 1. **Mendengarkan di port yang dipilih `init`** — 8000 untuk Python, 3000 untuk Node,
-   8080 untuk Java, Go, dan ASP.NET.
+   8080 untuk Java, Go, ASP.NET, dan PHP.
 2. **Menjawab path health** dengan JSON yang `status`-nya `ok` (atau `UP` milik Spring).
 
 Sisanya — alamat, HTML, library, susunan folder — milikmu. Mengganti nama path health juga
@@ -103,9 +103,10 @@ boleh, tapi beri tahu Autore: `autore init --health-path /sehat`, atau set `heal
 
 - `requirements.txt` — dependensi Python tambahan; Dockerfile hasil generate memasangnya
   otomatis begitu berkasnya ada.
-- `package.json`, `pom.xml`, `go.mod`, `*.csproj` — cara yang sama untuk stack
-  lain. Untuk .NET, Dockerfile hasil generate membangun `.csproj` dan gerbang
-  versi membaca `<Version>` di berkas itu.
+- `package.json`, `pom.xml`, `go.mod`, `*.csproj`, `composer.json` — cara yang sama untuk
+  stack lain. Untuk .NET, Dockerfile hasil generate membangun `.csproj` dan gerbang
+  versi membaca `<Version>` di berkas itu. Untuk PHP, Dockerfile menjalankan `composer install`
+  bila `composer.json` ada.
 - Modul, template, dan folder statis baru — bebas. Dockerfile menyalin seluruh folder proyek
   (`COPY . .`), jadi berkas baru ikut terbawa ke image.
 

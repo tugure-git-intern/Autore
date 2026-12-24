@@ -91,7 +91,7 @@ if __name__ == "__main__":  # zone 1 — keep
 
 Whatever you write, keep these:
 
-1. **Listen on the port `init` chose** — 8000 for Python, 3000 for Node, 8080 for Java, Go and ASP.NET.
+1. **Listen on the port `init` chose** — 8000 for Python, 3000 for Node, 8080 for Java, Go, ASP.NET and PHP.
 2. **Answer the health path** with JSON whose `status` is `ok` (or Spring's `UP`).
 
 Everything else — routes, HTML, libraries, file layout — is yours. A rename of the health
@@ -103,9 +103,9 @@ and the deploy stops.
 
 - `requirements.txt` — extra Python dependencies; the generated Dockerfile installs it
   automatically when the file exists.
-- `package.json`, `pom.xml`, `go.mod`, `*.csproj` — the same idea for the other
-  stacks. For .NET the generated Dockerfile builds the `.csproj` and the version
-  gate reads `<Version>` from it.
+- `package.json`, `pom.xml`, `go.mod`, `*.csproj`, `composer.json` — the same idea for
+  the other stacks. For .NET the generated Dockerfile builds the `.csproj` and the version
+  gate reads `<Version>` from it. For PHP it runs `composer install` when `composer.json` exists.
 - New modules, templates and static folders — free. The Dockerfile copies the whole project
   directory (`COPY . .`), so new files travel with the image.
 

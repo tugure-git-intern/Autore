@@ -132,7 +132,7 @@ Before a production rollback:
 
 Pick the snippet for your stack and put it in the file that starts your HTTP
 server. Default internal ports: Python `8000`, Node.js `3000`, Java `8080`, Go
-`8080`, .NET `8080`. If your app listens elsewhere, pass the same value with `--app-port` to
+`8080`, .NET `8080`, PHP `8080`. If your app listens elsewhere, pass the same value with `--app-port` to
 `init`, `connect`, or `quick-start`.
 
 === "Python — FastAPI"

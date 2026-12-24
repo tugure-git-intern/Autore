@@ -43,7 +43,7 @@ pipeline means something different by "passing". Autore removes that:
 
 | Part | Status |
 |---|---|
-| Tech stacks | Python, Node.js, Java, Go, .NET |
+| Tech stacks | Python, Node.js, Java, Go, .NET, PHP |
 | Registry | Nexus (`:8081`, UI on `:8082`) |
 | Deploy target | Staging + production Docker hosts on the office VPS |
 | Dashboard | Next.js, port 9120 |

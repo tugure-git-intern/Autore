@@ -1,0 +1,46 @@
+# .github/workflows/macos.yml — Bangun aset rilis macOS Apple Silicon.
+# Dipisah dari rilis utama karena binary macOS harus dibangun di Mac asli.
+# Jalankan manual sebelum `autore rilis`, lalu salin artefak ke ~/autore-aset/v<versi>/.
+name: macOS Release Asset
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Versi rilis, contoh v0.6.72"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build-macos:
+    name: Build macOS arm64
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cargo cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "cli -> target"
+
+      - name: Build macOS arm64 asset
+        env:
+          AUTORE_RELEASE_VERSION: ${{ inputs.version }}
+        run: bash scripts/build-macos-release.sh
+
+      - name: Smoke test the built executable
+        run: ./dist/autore-macos-aarch64 --version
+
+      - name: Upload macOS asset
+        uses: actions/upload-artifact@v4
+        with:
+          name: autore-macos-aarch64
+          path: dist/autore-macos-aarch64
+          if-no-files-found: error

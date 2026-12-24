@@ -871,7 +871,7 @@ pub fn ringkas_catatan(log: &str) -> String {
             break;
         }
         sisa -= 1;
-        let jenis = pesan.split(|c| c == ':' || c == '(').next().unwrap_or("");
+        let jenis = pesan.split([':', '(']).next().unwrap_or("");
         let idx = match jenis {
             "feat" => 0,
             "fix" => 1,

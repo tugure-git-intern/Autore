@@ -77,6 +77,7 @@ esac
 # 5. Jenkinsfile.promote wajib meminta dan meneruskan token.
 PROMOTE="${ROOT_DIR}/Jenkinsfile.promote"
 grep -q "PROMOTE_APPROVAL_TOKEN" "${PROMOTE}" || gagal "Jenkinsfile.promote tidak punya parameter PROMOTE_APPROVAL_TOKEN"
+grep -q "autore-verify-approval" "${PROMOTE}" || gagal "Jenkinsfile.promote harus verifikasi lewat helper root, bukan baca kunci sendiri"
 grep -q 'PR_TOKEN' "${PROMOTE}" || gagal "Jenkinsfile.promote tidak membaca token"
 grep -q -- '--token "\$PR_TOKEN"' "${PROMOTE}" || gagal "Jenkinsfile.promote tidak meneruskan token ke verify-approval"
 grep -q -- '--digest "\$PR_DIGEST"' "${PROMOTE}" || gagal "token tidak terikat digest"

@@ -99,7 +99,9 @@ pipeline {
                       echo "ERROR: $AUTORE_BIN tidak ada atau tidak executable (milik admin runner)" >&2
                       exit 1
                     fi
-                    "$AUTORE_BIN" release verify-approval \
+                    # Kunci HMAC milik root; agen Jenkins memverifikasi lewat helper
+                    # setuid-sudo sempit yang hanya menjalankan verify-approval.
+                    sudo -n /usr/local/lib/autore-ci/autore-verify-approval \
                       --release-id "$PR_RELEASE_ID" \
                       --actor "$PR_ACTOR" \
                       --token "$PR_TOKEN" \

@@ -696,7 +696,8 @@ pub fn register_jenkins(
     let xml_file = tmp_dir.join("config.xml");
 
     let xml = render_pipeline_job_xml(git_url, branch);
-    fs::write(&xml_file, xml).map_err(|e| format!("Gagal menulis XML konfigurasi Jenkins: {e}"))?;
+    crate::rahasia::tulis_rahasia(&xml_file, &xml)
+        .map_err(|e| format!("Gagal menulis XML konfigurasi Jenkins: {e}"))?;
 
     let result = (|| -> Result<String, String> {
         let user_cfg = format!("user = \"{}:{}\"\n", cfg.user, cfg.token);
@@ -854,7 +855,8 @@ fn daftarkan_job(
     let tmp_dir = buat_dir_sementara(&format!("autore-jk-{label}-xml"))?;
     let cookie_jar = tmp_dir.join("cookies.txt");
     let xml_file = tmp_dir.join("config.xml");
-    fs::write(&xml_file, xml).map_err(|e| format!("Gagal menulis XML konfigurasi Jenkins: {e}"))?;
+    crate::rahasia::tulis_rahasia(&xml_file, xml)
+        .map_err(|e| format!("Gagal menulis XML konfigurasi Jenkins: {e}"))?;
 
     let result = (|| -> Result<u16, String> {
         let user_cfg = format!("user = \"{}:{}\"\n", cfg.user, cfg.token);

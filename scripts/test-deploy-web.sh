@@ -95,7 +95,20 @@ mkdir -p "${TMP}/bin"
 printf '#!/usr/bin/env bash\nexit 0\n' >"${TMP}/bin/systemctl"
 chmod +x "${TMP}/bin/systemctl"
 PORT_UJI=$(python3 -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print(s.getsockname()[1]);s.close()')
-python3 -m http.server "${PORT_UJI}" --bind 127.0.0.1 >/dev/null 2>&1 &
+python3 - "${PORT_UJI}" >/dev/null 2>&1 <<'HEALTH' &
+import http.server, sys
+
+class Tangan(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(b"ok")
+
+    def log_message(self, *a):
+        pass
+
+http.server.HTTPServer(("127.0.0.1", int(sys.argv[1])), Tangan).serve_forever()
+HEALTH
 HTTP=$!
 trap 'kill ${HTTP} 2>/dev/null; rm -rf "${TMP}"' EXIT
 sleep 1
@@ -103,6 +116,8 @@ deploy() { env PATH="${TMP}/bin:${PATH}" AUTORE_REPO="${REPO}" AUTORE_WEB_LOCK="
   AUTORE_WEB_PORT="${PORT_UJI}" bash "${SKRIP}" "$@"; }
 
 printf '{"name":"@autore/web","private":true,"scripts":{"build:dashboard":"bash ./build-palsu.sh"}}\n' >"${REPO}/web/package.json"
+printf 'export default { async rewrites() { return [ { source: "/api/version", destination: "http://127.0.0.1:9121/api/version" } ]; } };\n' \
+  >"${REPO}/web/apps/dashboard/next.config.ts"
 printf '{"name":"@autore/dashboard","scripts":{}}\n' \
   >"${REPO}/web/apps/dashboard/package.json"
 cat >"${REPO}/web/build-palsu.sh" <<'PALSU'

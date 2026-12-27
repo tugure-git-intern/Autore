@@ -17,9 +17,11 @@ describe("StatusInfra", () => {
     status.state = null;
   });
 
-  it("menampilkan Jenkins, Nexus, dan SonarQube dengan label aktif/mati", () => {
+  it("menampilkan Jenkins, Nexus, SonarQube, dan Agent dengan label aktif/mati", () => {
     status.state = {
-      data: { infra: { jenkins: "active", nexus: "inactive", sonarqube: "active" } },
+      data: {
+        infra: { jenkins: "active", nexus: "inactive", sonarqube: "active", agent: "active" },
+      },
       stale: false,
     };
     render(<StatusInfra />);
@@ -27,7 +29,23 @@ describe("StatusInfra", () => {
     expect(screen.getByText("Jenkins")).toBeVisible();
     expect(screen.getByText("Nexus")).toBeVisible();
     expect(screen.getByText("SonarQube")).toBeVisible();
-    expect(screen.getAllByText("Aktif")).toHaveLength(2);
+    expect(screen.getByText("Agent")).toBeVisible();
+    expect(screen.getAllByText("Aktif")).toHaveLength(3);
+    expect(screen.getByText("Mati")).toBeVisible();
+  });
+
+  it("agen Jenkins yang mati tampil merah walau controller hidup", () => {
+    // Controller `numExecutors=0`: build hanya jalan di agen, jadi agen mati
+    // harus terlihat, bukan tertutup oleh badge Jenkins yang hijau.
+    status.state = {
+      data: {
+        infra: { jenkins: "active", nexus: "active", sonarqube: "active", agent: "inactive" },
+      },
+      stale: false,
+    };
+    render(<StatusInfra />);
+
+    expect(screen.getAllByText("Aktif")).toHaveLength(3);
     expect(screen.getByText("Mati")).toBeVisible();
   });
 
@@ -38,14 +56,14 @@ describe("StatusInfra", () => {
     };
     render(<StatusInfra />);
 
-    // jenkins=unknown, nexus=active, sonarqube tidak dikirim -> dua "Tidak diketahui".
-    expect(screen.getAllByText("Tidak diketahui")).toHaveLength(2);
+    // jenkins=unknown, nexus=active, sonarqube+agent tidak dikirim -> tiga "Tidak diketahui".
+    expect(screen.getAllByText("Tidak diketahui")).toHaveLength(3);
     expect(screen.queryByText("Mati")).toBeNull();
   });
 
   it("sebelum data ada semua layanan tampil tidak diketahui", () => {
     render(<StatusInfra />);
 
-    expect(screen.getAllByText("Tidak diketahui")).toHaveLength(3);
+    expect(screen.getAllByText("Tidak diketahui")).toHaveLength(4);
   });
 });

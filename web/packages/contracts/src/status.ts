@@ -54,7 +54,12 @@ export type ApplicationRecord = {
 /** Mirrors `autore status --json`. Text that is unavailable is "" — never null. */
 export interface DashboardStatus {
   system_status: StatusValue;
-  infra: { jenkins: InfraStatus; nexus: InfraStatus; sonarqube?: InfraStatus };
+  infra: {
+    jenkins: InfraStatus;
+    nexus: InfraStatus;
+    sonarqube?: InfraStatus;
+    agent?: InfraStatus;
+  };
   stats: { total_apps: number; running_containers: number };
   repository_health: RepositoryHealth;
   applications: ApplicationRecord[];
@@ -139,10 +144,11 @@ export function isRepositoryHealth(value: unknown): value is RepositoryHealth {
 
 export function isInfra(value: unknown): value is DashboardStatus["infra"] {
   return (
-    hasKeys(value, ["jenkins", "nexus"], ["sonarqube"]) &&
+    hasKeys(value, ["jenkins", "nexus"], ["sonarqube", "agent"]) &&
     isInfraStatus(value.jenkins) &&
     isInfraStatus(value.nexus) &&
-    isAbsentOr<InfraStatus>(value.sonarqube, isInfraStatus)
+    isAbsentOr<InfraStatus>(value.sonarqube, isInfraStatus) &&
+    isAbsentOr<InfraStatus>(value.agent, isInfraStatus)
   );
 }
 

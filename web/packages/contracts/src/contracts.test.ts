@@ -79,6 +79,10 @@ describe("kontrak status", () => {
     const rusak = snapshot();
     (rusak.infra as Record<string, unknown>).sonarqube = "menyala";
     expect(isDashboardStatus(rusak)).toBe(false);
+
+    const agent = snapshot();
+    (agent.infra as Record<string, unknown>).agent = "inactive";
+    expect(isDashboardStatus(agent)).toBe(true);
   });
 
   it("menolak kunci asing di dalam aplikasi", () => {

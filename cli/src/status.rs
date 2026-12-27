@@ -35,6 +35,11 @@ pub struct Infra {
     /// Ditambahkan belakangan: simpanan lama tidak punya kunci ini.
     #[serde(default = "infra_unknown")]
     pub sonarqube: String,
+    /// Agen Jenkins (`jenkins-agent.service`). Controller berjalan dengan
+    /// `numExecutors=0`, jadi tanpa agen build hanya menumpuk di antrean
+    /// sementara Jenkins sendiri tetap kelihatan hidup.
+    #[serde(default = "infra_unknown")]
+    pub agent: String,
 }
 
 fn infra_unknown() -> String {
@@ -215,6 +220,7 @@ impl Default for Snapshot {
                 jenkins: UNKNOWN.to_string(),
                 nexus: UNKNOWN.to_string(),
                 sonarqube: UNKNOWN.to_string(),
+                agent: UNKNOWN.to_string(),
             },
             stats: Stats {
                 total_apps: 0,
@@ -394,6 +400,7 @@ pub fn build(workspace: &Path) -> Snapshot {
         jenkins: infra_status(&hidup, "autore-jenkins"),
         nexus: infra_status(&hidup, "autore-nexus"),
         sonarqube: infra_status(&hidup, "autore-sonarqube"),
+        agent: unit_status("jenkins-agent.service"),
     };
     if let Some(nama) = hidup {
         snap.stats.running_containers = nama.len();
@@ -437,6 +444,38 @@ fn infra_status(hidup: &Option<Vec<String>>, container: &str) -> String {
         Some(nama) if nama.iter().any(|n| n == container) => "active".to_string(),
         Some(_) => "inactive".to_string(),
         None => UNKNOWN.to_string(),
+    }
+}
+
+/// Status satu unit systemd host. `inactive` juga dipakai saat unitnya tidak
+/// terpasang: itu jawaban yang pasti, bukan pertanyaan yang gagal. `systemctl`
+/// yang tidak bisa dijalankan (mis. mesin tanpa systemd) tetap `unknown`.
+fn unit_status(unit: &str) -> String {
+    let keluaran = std::process::Command::new("systemctl")
+        .args(["show", "-p", "LoadState", "-p", "ActiveState", unit])
+        .output();
+    match keluaran {
+        Ok(k) if k.status.success() => baca_unit(&String::from_utf8_lossy(&k.stdout)),
+        _ => UNKNOWN.to_string(),
+    }
+}
+
+/// Terjemahkan keluaran `systemctl show` jadi status infra. Unit yang tidak
+/// terpasang (`not-found`) dianggap mati, bukan `unknown`: itu jawaban pasti.
+fn baca_unit(teks: &str) -> String {
+    let nilai = |kunci: &str| {
+        teks.lines()
+            .find_map(|b| b.strip_prefix(kunci))
+            .map(|v| v.trim().to_string())
+            .unwrap_or_default()
+    };
+    if nilai("LoadState=") == "not-found" {
+        return "inactive".to_string();
+    }
+    if nilai("ActiveState=") == "active" {
+        "active".to_string()
+    } else {
+        "inactive".to_string()
     }
 }
 
@@ -777,17 +816,54 @@ mod tests {
     }
 
     #[test]
-    fn simpanan_lama_tanpa_sonarqube_tetap_terbaca() {
-        // Snapshot yang ditulis CLI sebelum field `sonarqube` ada: kunci itu
-        // dihapus dari JSON yang sah, sisanya dibiarkan utuh.
+    fn simpanan_lama_tanpa_kunci_infra_baru_tetap_terbaca() {
+        // Snapshot yang ditulis CLI sebelum `sonarqube`/`agent` ada: kedua kunci
+        // itu dihapus dari JSON yang sah, sisanya dibiarkan utuh.
         let mut nilai: serde_json::Value =
             serde_json::from_str(&canonical(&Snapshot::default())).unwrap();
         nilai["infra"]["jenkins"] = serde_json::json!("active");
-        nilai["infra"].as_object_mut().unwrap().remove("sonarqube");
+        for kunci in ["sonarqube", "agent"] {
+            assert!(nilai["infra"]
+                .as_object_mut()
+                .unwrap()
+                .remove(kunci)
+                .is_some());
+        }
         let snap: Snapshot =
             serde_json::from_value(nilai).expect("snapshot lama harus tetap terbaca");
         assert_eq!(snap.infra.sonarqube, UNKNOWN);
+        assert_eq!(snap.infra.agent, UNKNOWN);
         assert_eq!(snap.infra.jenkins, "active");
+    }
+
+    #[test]
+    fn unit_tidak_terpasang_dibaca_inactive_bukan_unknown() {
+        // Nama unit yang pasti tidak ada: `systemctl` menjawab `not-found`, dan
+        // itu jawaban pasti (mati), bukan pertanyaan yang gagal.
+        assert_eq!(unit_status("autore-uji-tidak-ada-xyz.service"), "inactive");
+        assert_eq!(
+            baca_unit("LoadState=not-found\nActiveState=inactive\n"),
+            "inactive"
+        );
+    }
+
+    #[test]
+    fn baca_unit_memetakan_keadaan_systemd() {
+        assert_eq!(
+            baca_unit("LoadState=loaded\nActiveState=active\n"),
+            "active"
+        );
+        // Unit terpasang tapi berhenti (mis. agen Jenkins dimatikan manual).
+        assert_eq!(
+            baca_unit("LoadState=loaded\nActiveState=inactive\n"),
+            "inactive"
+        );
+        assert_eq!(
+            baca_unit("LoadState=loaded\nActiveState=failed\n"),
+            "inactive"
+        );
+        // Keluaran tak dikenal jangan sampai terbaca "hidup".
+        assert_eq!(baca_unit(""), "inactive");
     }
 
     #[test]

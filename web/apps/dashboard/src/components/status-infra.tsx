@@ -16,6 +16,8 @@ const LAYANAN = [
   { kunci: "jenkins", nama: "Jenkins" },
   { kunci: "nexus", nama: "Nexus" },
   { kunci: "sonarqube", nama: "SonarQube" },
+  // Controller Jenkins `numExecutors=0`: build hanya jalan kalau agen ini hidup.
+  { kunci: "agent", nama: "Agent" },
 ] as const;
 
 function tone(nilai: InfraStatus | undefined): BadgeTone {

@@ -838,9 +838,10 @@ mod tests {
 
     #[test]
     fn unit_tidak_terpasang_dibaca_inactive_bukan_unknown() {
-        // Nama unit yang pasti tidak ada: `systemctl` menjawab `not-found`, dan
-        // itu jawaban pasti (mati), bukan pertanyaan yang gagal.
-        assert_eq!(unit_status("autore-uji-tidak-ada-xyz.service"), "inactive");
+        // `systemctl` menjawab `not-found`: itu jawaban pasti (mati), bukan
+        // pertanyaan yang gagal. Hanya parsing murni yang diuji — memanggil
+        // `systemctl` di tes membuat hasilnya bergantung host (container CI
+        // tidak punya systemd).
         assert_eq!(
             baca_unit("LoadState=not-found\nActiveState=inactive\n"),
             "inactive"

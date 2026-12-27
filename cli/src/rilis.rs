@@ -328,7 +328,10 @@ fn build(p: &dyn Penjalankan, akar: &Path, versi: &str) -> Result<PathBuf, Strin
         p,
         akar,
         &["bash", "scripts/build-musl-release.sh"],
-        &[("DIST_DIR", dist.to_string_lossy().as_ref())],
+        &[
+            ("DIST_DIR", dist.to_string_lossy().as_ref()),
+            ("WAJIB_ASSET_MACOS", "1"),
+        ],
         "build rilis linux + windows + macOS",
     )?;
     // macOS wajib: dibangun manual di Mac lewat build-macos-release.sh. Tanpa
@@ -1139,6 +1142,7 @@ mod tests {
     /// Penjalankan palsu: mencatat urutan dan bisa dibuat gagal di langkah tertentu.
     struct Palsu {
         catatan: RefCell<Vec<String>>,
+        envs: RefCell<Vec<Vec<(String, String)>>>,
         gagal_di: usize,
     }
 
@@ -1146,12 +1150,17 @@ mod tests {
         fn baru(gagal_di: usize) -> Self {
             Self {
                 catatan: RefCell::new(Vec::new()),
+                envs: RefCell::new(Vec::new()),
                 gagal_di,
             }
         }
 
         fn perintah(&self) -> Vec<String> {
             self.catatan.borrow().clone()
+        }
+
+        fn env_perintah(&self, urutan: usize) -> Vec<(String, String)> {
+            self.envs.borrow()[urutan].clone()
         }
     }
 
@@ -1162,6 +1171,11 @@ mod tests {
             _dir: &Path,
             _env: &[(&str, &str)],
         ) -> Result<(i32, String), String> {
+            self.envs.borrow_mut().push(
+                _env.iter()
+                    .map(|(k, v)| (k.to_string(), v.to_string()))
+                    .collect(),
+            );
             let mut catatan = self.catatan.borrow_mut();
             catatan.push(argv.join(" "));
             let urutan = catatan.len() - 1;
@@ -1199,6 +1213,19 @@ mod tests {
             "hanya satu baris berubah: {baru}"
         );
         assert!(baru.ends_with('\n'), "newline akhir dipertahankan");
+    }
+
+    /// Rilis resmi wajib menyertakan aset macOS, sedangkan pipeline CI repo biasa tidak.
+    #[test]
+    fn build_rilis_mewajibkan_aset_macos() {
+        let p = Palsu::baru(usize::MAX);
+        let err = build(&p, Path::new("/tmp"), "99.99.99").unwrap_err();
+        assert!(err.contains("autore-macos-aarch64"), "{err}");
+        let env = p.env_perintah(0);
+        assert!(
+            env.contains(&("WAJIB_ASSET_MACOS".to_string(), "1".to_string())),
+            "{env:?}"
+        );
     }
 
     #[test]

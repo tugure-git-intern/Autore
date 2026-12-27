@@ -29,6 +29,7 @@ flowchart TD
 
     subgraph CI ["Enterprise CI/CD Infrastructure"]
         JENKINS["Jenkins Controller (:8080)"]
+        AGENT["Jenkins Agent (jenkins-agent.service)"]
         SONAR["SonarQube (:9000)"]
         NEXUS["Nexus Registry (:8082 / :5000)"]
         DOCKER["Docker Engine"]
@@ -42,6 +43,7 @@ flowchart TD
     CLI -->|"API / CLI Trigger"| JENKINS
     CLI -->|"Image Build / Scan"| DOCKER
     WATCH -->|"Trigger rollback by digest"| CLI
+    JENKINS -->|"Schedules every build (0 executors)"| AGENT
     JENKINS -->|"Quality Gate"| SONAR
     JENKINS -->|"Artifact Push"| NEXUS
 ```

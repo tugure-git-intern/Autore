@@ -194,6 +194,16 @@ describe("AntreanPage", () => {
     expect(tandai).toHaveBeenCalledWith(`cek-cek:${COMMIT}:140`);
   });
 
+  it("saat gagal memuat, hanya alert yang tampil tanpa kartu antrean kosong", async () => {
+    vi.spyOn(klien, "fetchAntrean").mockRejectedValue(new klien.GalatAntrean("Server sibuk", 500));
+
+    render(<AntreanPage />);
+
+    await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
+    expect(screen.getByRole("alert").textContent).toContain("Antrean gagal dimuat.");
+    expect(screen.queryByText("Tidak ada yang menunggu persetujuan")).toBeNull();
+  });
+
   it("menolak halaman untuk role di bawah QA alih-alih menampilkan daftar kosong", async () => {
     const muat = vi.spyOn(klien, "fetchAntrean");
     muat.mockRejectedValue(new klien.GalatAntrean("Aksi ini butuh role qa; role Anda dev.", 403));

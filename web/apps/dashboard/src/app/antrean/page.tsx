@@ -224,12 +224,16 @@ export default function AntreanPage() {
       {loading ? (
         <p className="text-sm text-gray-500 dark:text-[var(--color-muted)]">{t("antrean.memuat")}</p>
       ) : items.length === 0 ? (
-        <div className="rounded-2xl border border-gray-200 bg-white p-6 dark:border-[var(--color-line)] dark:bg-[var(--bg-canvas)]">
-          <h2 className="text-base font-semibold text-ink">{t("antrean.kosongJudul")}</h2>
-          <p className="mt-1 text-sm text-gray-500 dark:text-[var(--color-muted)]">
-            {t("antrean.kosongIsi")}
-          </p>
-        </div>
+        // Gagal memuat bukan berarti antreannya kosong: kalau error sudah tampil
+        // di atas, jangan tambah kartu "tidak ada yang menunggu" yang membohongi QA.
+        error ? null : (
+          <div className="rounded-2xl border border-gray-200 bg-white p-6 dark:border-[var(--color-line)] dark:bg-[var(--bg-canvas)]">
+            <h2 className="text-base font-semibold text-ink">{t("antrean.kosongJudul")}</h2>
+            <p className="mt-1 text-sm text-gray-500 dark:text-[var(--color-muted)]">
+              {t("antrean.kosongIsi")}
+            </p>
+          </div>
+        )
       ) : tampil.length === 0 ? (
         <p className="text-sm text-gray-500 dark:text-[var(--color-muted)]">
           {t("antrean.kosongSaring")}

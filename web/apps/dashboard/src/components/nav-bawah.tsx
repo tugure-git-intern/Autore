@@ -15,7 +15,8 @@ import type { KunciTerjemah } from "@/lib/i18n";
 /**
  * Tujuan yang sengaja TIDAK masuk bar bawah mobile: konsol log dibaca sambil
  * menggulir baris panjang, dan Notifikasi punya pintu sendiri di topbar
- * (lonceng). Sidebar desktop tetap menampilkan keduanya.
+ * (lonceng, lihat `LoncengNotifikasi`) yang hanya tampil di bawah `lg`. Sidebar
+ * desktop tetap menampilkan keduanya.
  * Antrean QA ikut bar bawah untuk qa ke atas — qa 7 kolom, admin 8. Bar dengan
  * 7 kolom atau lebih merapatkan label ke 10px + tracking-tighter: di 360px tiap
  * kolom cuma 51px (qa) atau 45px (admin), 12px memotong "Keamanan"/"Dashboard".

@@ -14,6 +14,7 @@ import type { ApiStatusResponse } from "@/lib/contracts";
 import type { SessionUser } from "@/lib/current-user";
 import { fetchDashboardStatus } from "@/lib/status-client";
 import { Navbar } from "./navbar";
+import { useBelumDibaca } from "./belum-dibaca";
 import { NavBawah } from "./nav-bawah";
 import { Sidebar } from "./sidebar";
 import { Toast, ToastSink, type JenisToast } from "./toast";
@@ -249,12 +250,15 @@ function Shell({ children, user }: { children: ReactNode; user: SessionUser }) {
   // konten bergeser dari satu sumber. Navigasi antar rute tidak mereset (Shell
   // hidup di layout), tapi reload kembali ke terbuka.
   const [sidebarTerbuka, setSidebarTerbuka] = useState(true);
+  // Satu polling untuk dua permukaan: lencana menu di sidebar (desktop) dan
+  // lonceng topbar (mobile). Hanya satu yang terlihat di tiap ukuran layar.
+  const belumDibaca = useBelumDibaca(60_000, pathname);
 
   if (TANPA_KERANGKA.has(pathname)) return <>{children}</>;
 
   return (
     <div className="flex min-h-screen bg-[#F0F5FE] dark:bg-[#282c32] lg:h-screen lg:overflow-hidden">
-      <Sidebar terbuka={sidebarTerbuka} />
+      <Sidebar terbuka={sidebarTerbuka} belumDibaca={belumDibaca} />
       <div className="flex min-w-0 flex-1 flex-col bg-[#F0F5FE] dark:bg-[#282c32] lg:overflow-hidden">
         <Navbar
           onSync={status.sync}
@@ -262,6 +266,7 @@ function Shell({ children, user }: { children: ReactNode; user: SessionUser }) {
           user={user}
           sidebarTerbuka={sidebarTerbuka}
           onToggleSidebar={() => setSidebarTerbuka((buka) => !buka)}
+          belumDibaca={belumDibaca}
         />
         {/* pb-24 = tinggi bar bawah + jeda; tanpa ini baris terakhir konten
             (dan tombol aksinya) tersembunyi di balik bar di layar sempit.

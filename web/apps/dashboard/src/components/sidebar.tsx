@@ -9,7 +9,6 @@ import { useCurrentUser, useStatus } from "./app-shell";
 import type { KunciTerjemah } from "@/lib/i18n";
 import { useBahasa } from "./bahasa-provider";
 import { isActiveHref, navItemsUntuk } from "./nav-items";
-import { useBelumDibaca } from "./belum-dibaca";
 import { useJumlahAntrean } from "./jumlah-antrean";
 
 /**
@@ -88,7 +87,7 @@ const KELAS_TITIK: Record<ToneServer, string> = {
   neutral: "bg-gray-400",
 };
 
-export function Sidebar({ terbuka }: { terbuka: boolean }) {
+export function Sidebar({ terbuka, belumDibaca = 0 }: { terbuka: boolean; belumDibaca?: number }) {
   const pathname = usePathname() ?? "/";
   const { state, failed, loading } = useStatus();
   // Role datang dari context (diisi `layout.tsx`), bukan dari prop: Sidebar
@@ -97,9 +96,8 @@ export function Sidebar({ terbuka }: { terbuka: boolean }) {
   const { t, tf } = useBahasa();
   const { versi, sumber } = useVersiCli();
   const menu = navItemsUntuk(role);
-  // Angka notifikasi tinggal di sini, bukan di lonceng topbar: satu penanda untuk
-  // satu angka, dan ia menempel pada menu yang membukanya.
-  const belumDibaca = useBelumDibaca(60_000, pathname);
+  // Angka notifikasi dipegang Shell: satu polling untuk dua permukaan (lencana
+  // menu ini di desktop, lonceng topbar di mobile). Sidebar hanya menampilkannya.
   // Berapa rilis menunggu persetujuan: hanya dipanggil untuk qa ke atas, sama
   // seperti menu yang dibadaninya. Ditaruh di menu (bukan topbar) supaya satu
   // angka hanya punya satu penanda. Tanpa pemicu pindah halaman — angkanya cuma

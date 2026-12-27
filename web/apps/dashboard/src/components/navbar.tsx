@@ -3,6 +3,7 @@
 import { Menu, RefreshCw } from "lucide-react";
 import type { SessionUser } from "@/lib/current-user";
 import { AppearanceMenu } from "./appearance-menu";
+import { LoncengNotifikasi } from "./lonceng-notifikasi";
 import { useBahasa } from "./bahasa-provider";
 import { UserMenu } from "./user-menu";
 
@@ -12,10 +13,13 @@ export function Navbar({
   user,
   sidebarTerbuka,
   onToggleSidebar,
+  belumDibaca = 0,
 }: {
   onSync: () => void;
   refreshing?: boolean;
   user: SessionUser;
+  /** Jumlah notifikasi belum dibaca; hanya tampil sebagai lonceng di mobile. */
+  belumDibaca?: number;
   /** Sidebar sedang terlihat; tombol kiri topbar membalik nilainya. */
   sidebarTerbuka: boolean;
   onToggleSidebar: () => void;
@@ -65,6 +69,7 @@ export function Navbar({
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-0">
+          <LoncengNotifikasi belum={belumDibaca} />
           <button
             type="button"
             onClick={onSync}

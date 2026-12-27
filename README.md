@@ -122,7 +122,7 @@ The authoritative CI/CD pipeline definition is maintained in the administrative 
 
 Stage 10 starts the new container and probes the app's health endpoint before switching traffic to it. The endpoint must answer HTTP 200 with the JSON body `{"status":"ok"}`; a 200 with any other body is rejected. The port is the stack default (Python 8000, Node.js 3000, Java 8080, Go 8080, .NET 8080, PHP 8080).
 
-**The path is configurable per app.** `init`, `quick-start`, and `connect` detect it from the code — `/actuator/health`, `/healthz`, `/health`, `/ping`, in that priority — and write `healthPath` into the generated `Jenkinsfile`; `--health-path` overrides the detection. Default is `/health`. A Spring Boot app that already exposes `/actuator/health` therefore needs no extra code, and the deploy gate checks the same path the CLI found (no more "warning passed, deploy failed").
+**The path is configurable per app.** `init`, `quick-start`, `connect`, and `dev` detect it from the code — `/actuator/health`, `/healthz`, `/health`, `/ping`, in that priority — and write `healthPath` into the generated `Jenkinsfile`; `--health-path` overrides the detection on `init`, `quick-start`, and `dev` (`connect` always uses the detected path). Default is `/health`. A Spring Boot app that already exposes `/actuator/health` therefore needs no extra code, and the deploy gate checks the same path the CLI found (no more "warning passed, deploy failed").
 
 If the app has no health route yet, add one — three lines in most frameworks:
 
@@ -268,7 +268,7 @@ Access the dashboard at `http://localhost:9120` (or through your assigned host/T
 | `autore hapus-app` | — | Removes an application from the server: its container, Jenkins jobs (`<app>`, `<app>-rollback`, `<app>-promote`), `registry.tsv` row, `environments.json` entry, and app folder. Requires `--konfirmasi <nama>` typed exactly like the app name. The GitHub repository is **not** touched, but the Jenkins build history is lost together with the job. |
 | `autore init` | `in` | Generates standardized `Dockerfile`, `Jenkinsfile`, `.dockerignore`, and `VERSION` for python, nodejs, java, go, dotnet, or php. Default mode is fully automatic and asks nothing: app name defaults to the folder name, stack is detected from project files, app port is read from an existing `Jenkinsfile`/`Dockerfile` then falls back to the stack port, and deploy port is reserved from the local ledger. `--manual` asks for name, stack, ports, and overwrite confirmation instead. Existing pipeline files are refused without `--force` in automatic mode (manual mode asks first). When launched from the interactive menu it also runs `git init -b main` and installs the pre-commit hook. An empty folder needs `--stack` in automatic mode. Prints a one-line update notice when a newer release exists; offline checks stay silent. `--health-path` overrides the auto-detected health route (default `/health`). |
 | `autore dev` | — | Runs the current folder locally without GitHub or Jenkins: watches project changes with Docker Compose 2.23.0+. Python/Node ordinary edits sync and restart without rebuilding; dependency/Dockerfile changes rebuild; Java/Go changes rebuild the project. The first image build may take minutes. `Ctrl+C` stops this run and removes its Compose resources. Leftover `autore-dev-<app>-<pid>` projects from this folder whose PID is already dead (terminal closed by force) are removed before starting; projects of live runs are left alone. Writes `Dockerfile`/`.dockerignore` only when missing. On a non-zero Compose exit, prints the exit code and the local test command to check; it does not run `docker compose down`, so check `docker ps` before assuming the app stopped. Flags: `--app-name` (default: folder name), `--project-name` (default: `autore-dev-<app-name>-<pid>`; shown in startup output), `--stack` (default: detected from folder contents), `--app-port` (default: stack port), `--port` (default: first free port in 8300-8400), `--no-watch` (skip Compose Watch and its 2.23.0 version check; plain build + `up`, no hot reload). |
-| `autore doctor` | `doc` | Diagnoses health of Runner, Docker daemon, Java runtime, and Jenkins connection. |
+| `autore doctor` | `doc` | Diagnoses health of Runner, Docker daemon, Java runtime, and Jenkins connection. `--bersihkan` also removes only safe garbage: stale binary backups, release asset directories for other versions, old web cache, leftover `/tmp` test folders, and dangling Docker images. |
 | `autore scan` | — | Pre-build security scan: Static Byte Guard + Gitleaks + Trivy. Supports `--no-docker` fast mode. |
 | `autore scan-image` | — | Post-build container scan: verifies non-root execution, scans CVEs, and exports CycloneDX SBOM. |
 | `autore hook install` | — | Installs the local Git pre-commit gate: static guard + native Gitleaks on staged files (no Docker). An existing user hook is backed up and chained. |
@@ -285,6 +285,7 @@ Access the dashboard at `http://localhost:9120` (or through your assigned host/T
 | `autore release trigger-rollback` | — | Triggers the `<app>-rollback` Jenkins job by digest (called by the Hono API; Jenkins credentials stay in the CLI). Registers the job from `Jenkinsfile.rollback` first when it does not exist yet. |
 | `autore release trigger-promote` | — | Triggers the `<app>-promote` Jenkins job by digest (called by the Hono API) after the API has enforced the role, status and four-eyes rules. |
 | `autore release rollback-id` / `promote-id` | — | Prints the next ledger event id for a build so the caller can record the outcome. |
+| `autore release sign-approval` | — | Mints a standalone HMAC approval token (`v1:<expiry>:<mac>`) with the same helper `trigger-promote` uses internally; in normal promotion the API-invoked `trigger-promote` does the signing. Key comes from `--secret-file`, else `AUTORE_APPROVAL_SECRET_FILE`, else `/etc/autore/approval.key`. Used by `scripts/test-promote-four-eyes.sh` and manual verification — the pipeline itself never calls it. |
 | `autore release verify-approval` | — | Gerbang empat mata promosi production (called by `Jenkinsfile.promote`, not by humans): menolak bila release belum disetujui, keputusan terakhirnya `rejected`, atau pelaku = penyetuju. Batasnya: `PROMOTE_ACTOR` di Jenkins adalah parameter, bukan identitas terautentikasi — siapa pun yang bisa memicu job bisa mengisi nama siapa pun. |
 | `autore ledger <periksa\|ekspor\|migrasi\|riwayat\|cari\|bersihkan>` | — | Release ledger maintenance: health report (events, segments, corrupt lines, date range), JSON export, copying events from the old single-file ledger into monthly segments (`migrasi`, a dry run unless `--terapkan` is given), per-app history, search by actor login, and the only deletion path — it archives the affected events to `<workspace>/arsip/` first and refuses to run unless you type `hapus`. Nothing trims the ledger automatically. |
 | `autore kemampuan` | — | Prints this host's capabilities as machine-readable data (consumed by the dashboard to decide which stacks are available). |
@@ -368,13 +369,13 @@ curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitlea
 Both the core binary and the web monorepo maintain rigorous test suites:
 
 ```bash
-# Core Rust CLI (from cli/) - 739 tests total (658 unit/binary + 81 integration)
-cargo test                       # 739 passed; 2 ignored
-cargo test --bin autore          # 658 passed
+# Core Rust CLI (from cli/) - 778 tests total (693 unit/binary + 83 integration, 2 ignored)
+cargo test                       # 776 passed; 2 ignored
+cargo test --bin autore          # 693 passed
 cargo test --test admin_cli      # 7 passed
 cargo test --test launcher_cli   # 5 passed
 
-# Web unit and contract tests (from web/) - 1538 tests across 158 files
+# Web unit and contract tests (from web/) - 1567 tests across 160 files
 npx vitest run                   # contracts + api + dashboard
 
 # Web typechecks and production build (from web/)
@@ -383,7 +384,7 @@ npx vitest run                   # contracts + api + dashboard
 ( cd apps/dashboard && npx tsc --noEmit )
 npm run build:dashboard
 
-# Browser E2E, mobile contract, and accessibility (from web/) - 105 tests across 13 spec files
+# Browser E2E, mobile contract, and accessibility (from web/) - 84 tests across 13 spec files
 npm run test:e2e                 # Playwright: a11y, audit, beranda-tampilan, dashboard, fase2a, hapus-app, layout-wide, mobile, quick-start-e2e, role-ui, sbom-e2e, settings, sidebar-toggle
 npm run test:e2e -- e2e/a11y.spec.ts   # axe-core, WCAG 2.1 AA on 6 routes + dark-mode toast
 ```
@@ -408,9 +409,12 @@ Autore/
 │   ├── src/                      # main.rs, admin.rs, active.rs, launcher.rs, templates.rs, scanner.rs,
 │   │                             # external.rs, hooks.rs, github.rs, jenkins.rs, workspace.rs, status.rs,
 │   │                             # runs.rs, pipeline_record.rs, progress.rs, sbom.rs, doctor.rs, tui.rs, updater.rs,
-│   │                             # release.rs
-│   ├── tests/                    # Integration suite: active, admin, deploy, launcher, pipeline_record,
-│   │                             # repository_health, runs, sbom, scan
+│   │                             # release.rs, rilis.rs, ledger.rs, tandatangan.rs, kunci_kerja.rs, kebijakan.rs,
+│   │                             # lingkungan.rs, cabang.rs, connect.rs, dev.rs, console.rs, hapus.rs, pindai.rs,
+│   │                             # pipeline_identity.rs, port.rs, rahasia.rs
+│   ├── tests/                    # Integration suite: active, admin, cabang, connect, deploy, dev, init, launcher,
+│   │                             # lingkungan, pipeline_record, pipeline_scaffold, repository_health, runs, sbom,
+│   │                             # scan, versi_dashboard
 │   └── Cargo.toml
 ├── web/                          # Interface: npm monorepo workspaces
 │   ├── packages/contracts/       # @autore/contracts: shared payload types + fail-closed validators

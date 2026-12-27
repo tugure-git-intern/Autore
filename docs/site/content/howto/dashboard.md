@@ -32,7 +32,7 @@ account's next request — no restart needed.
 | Work recap | builds per commit author, plus open pull requests per app: what is being worked on and where |
 | Notifications | events needing attention: failed or running builds, version changes, promotions; routine activity grouped per app and type |
 | SBOM | dependencies of a built image |
-| Settings → Users & Roles | allowlist and roles, admin only |
+| Settings → Users & Roles | allowlist and roles, admin only; the same page carries a read-only infrastructure status row (Jenkins, Nexus, SonarQube, Jenkins agent) fed by the status polling already running, so no extra request is made |
 
 ## Open pull requests on the Work recap page
 

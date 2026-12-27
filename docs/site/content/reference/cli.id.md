@@ -213,7 +213,7 @@ pemeriksaan — dan selalu mengumumkannya di log.
 
 | Perintah | Keluaran |
 |---|---|
-| `autore status [--json]` | status sistem & pipeline terakhir |
+| `autore status [--json]` | status sistem, kesehatan infrastruktur (controller Jenkins, agen Jenkins, Nexus, SonarQube), & pipeline terakhir |
 | `autore active [--json]` | pipeline yang sedang jalan/menunggu |
 | `autore runs [--json] [--hari N] [--limit N]` | histori build 7 hari terakhir |
 | `autore sbom --app ID [--json]` | dependensi app |

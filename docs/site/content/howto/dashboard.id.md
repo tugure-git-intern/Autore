@@ -31,7 +31,7 @@ setelah layanan di-restart, jadi pasangkan pencabutan dengan `autore restart`.
 | Rekap kerja | build per penulis commit, plus pull request terbuka per app: sedang dikerjakan apa dan di mana |
 | Notifikasi | kejadian yang perlu perhatian: build gagal atau berjalan, perubahan versi, promosi; aktivitas rutin dikelompokkan per aplikasi dan jenis |
 | SBOM | dependensi image hasil build |
-| Pengaturan → Pengguna & Role | daftar izin dan peran, hanya admin |
+| Pengaturan → Pengguna & Role | daftar izin dan peran, hanya admin; halaman yang sama juga memuat baris status infrastruktur (Jenkins, Nexus, SonarQube, agen Jenkins) yang hanya bisa dibaca, diambil dari polling status yang sudah berjalan sehingga tidak ada permintaan tambahan |
 
 ## Pull request terbuka di halaman Rekap kerja
 

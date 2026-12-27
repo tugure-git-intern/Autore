@@ -215,7 +215,7 @@ the check — and always announces it in the log.
 
 | Command | Output |
 |---|---|
-| `autore status [--json]` | system status & last pipeline |
+| `autore status [--json]` | system status, infrastructure health (Jenkins controller, Jenkins agent, Nexus, SonarQube), & last pipeline |
 | `autore active [--json]` | pipelines currently running or queued |
 | `autore runs [--json] [--hari N] [--limit N]` | build history, last 7 days |
 | `autore sbom --app ID [--json]` | app dependencies |

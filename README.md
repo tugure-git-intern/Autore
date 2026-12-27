@@ -258,7 +258,7 @@ Access the dashboard at `http://localhost:9120` (or through your assigned host/T
 | Command | Alias | Description |
 |---|---|---|
 | `autore` | — | Interactive launcher menu (Web Dashboard / TUI / Admin). In non-TTY environments, prints quick help. |
-| `autore status` | `st` | Prints live system status, infrastructure health, and latest pipeline record. Infrastructure health covers the four things a build actually depends on: the Jenkins controller, its build agent (`jenkins-agent.service`, separate because the controller runs with zero executors), Nexus, and SonarQube. `unknown` means Docker could not be asked — it never means "dead". |
+| `autore status` | `st` | Prints live system status, infrastructure health, and latest pipeline record. Infrastructure health covers the four things a build actually depends on: the Jenkins controller, its build agent (`jenkins-agent.service`, separate because the controller runs with zero executors), Nexus, and SonarQube. `unknown` means the check itself could not run (Docker for the containers, `systemctl` for the agent) — it never means "dead". |
 | `autore runs` | — | Retrieves 7-day Jenkins pipeline run history. |
 | `autore active` | — | Lists actively running or queued pipeline jobs. |
 | `autore deploy` | `dep` | Registers application project to Jenkins CI/CD and triggers automated build. |

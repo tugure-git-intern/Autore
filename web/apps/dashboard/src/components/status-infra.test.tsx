@@ -29,7 +29,7 @@ describe("StatusInfra", () => {
     expect(screen.getByText("Jenkins")).toBeVisible();
     expect(screen.getByText("Nexus")).toBeVisible();
     expect(screen.getByText("SonarQube")).toBeVisible();
-    expect(screen.getByText("Agent")).toBeVisible();
+    expect(screen.getByText("Jenkins Agent")).toBeVisible();
     expect(screen.getAllByText("Aktif")).toHaveLength(3);
     expect(screen.getByText("Mati")).toBeVisible();
   });

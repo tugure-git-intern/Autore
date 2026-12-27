@@ -14,6 +14,14 @@ vi.mock("@/components/app-shell", () => ({
   useSinkronHalaman: (fn: () => Promise<boolean>) => {
     penarik.fn = fn;
   },
+  useStatus: () => ({
+    state: {
+      data: { infra: { jenkins: "active", nexus: "inactive", sonarqube: "active" } },
+      stale: false,
+    },
+    loading: false,
+    failed: false,
+  }),
 }));
 
 /**

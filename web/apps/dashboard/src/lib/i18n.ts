@@ -508,6 +508,9 @@ const ID = {
   "audit.aksiRollback": "Rollback",
   "audit.labelPengaturan": "Pengaturan",
 
+  "setelan.infraJudul": "Status Infrastruktur",
+  "setelan.infraAktif": "Aktif",
+  "setelan.infraMati": "Mati",
   "setelan.judul": "Pengaturan — Pengguna & Role",
   "setelan.deskripsi": "Siapa yang boleh masuk dashboard dan perannya. Minimal satu admin harus tersisa.",
   "setelan.ditolakJudul": "Akses ditolak",
@@ -1243,6 +1246,9 @@ const EN: Record<KunciTerjemah, string> = {
   "audit.aksiRollback": "Rollback",
   "audit.labelPengaturan": "Settings",
 
+  "setelan.infraJudul": "Infrastructure Status",
+  "setelan.infraAktif": "Active",
+  "setelan.infraMati": "Down",
   "setelan.judul": "Settings — Users & Roles",
   "setelan.deskripsi": "Who may sign in to the dashboard and their role. At least one admin must remain.",
   "setelan.ditolakJudul": "Access denied",

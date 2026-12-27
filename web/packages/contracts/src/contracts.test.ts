@@ -68,6 +68,19 @@ describe("kontrak status", () => {
     expect(isDashboardStatus(data)).toBe(false);
   });
 
+  it("menerima sonarqube opsional di infra dan menolak nilai rusak", () => {
+    const kosong = snapshot();
+    expect(isDashboardStatus(kosong)).toBe(true);
+
+    const sah = snapshot();
+    (sah.infra as Record<string, unknown>).sonarqube = "active";
+    expect(isDashboardStatus(sah)).toBe(true);
+
+    const rusak = snapshot();
+    (rusak.infra as Record<string, unknown>).sonarqube = "menyala";
+    expect(isDashboardStatus(rusak)).toBe(false);
+  });
+
   it("menolak kunci asing di dalam aplikasi", () => {
     const data = snapshot();
     (data.applications as Array<Record<string, unknown>>)[0].extra = 1;

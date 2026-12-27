@@ -5,6 +5,7 @@ import { Settings, ShieldCheck } from "lucide-react";
 import { PERAN_UI, parseRole, type Role, type UsersPayload } from "@autore/contracts";
 import { useBahasa } from "@/components/bahasa-provider";
 import { PengaturanTabs } from "@/components/pengaturan-tabs";
+import { StatusInfra } from "@/components/status-infra";
 import { PageTabHeader } from "@/components/ui/page-tab-header";
 import { useSinkronHalaman } from "@/components/app-shell";
 import { useKirimToast } from "@/components/toast";
@@ -144,6 +145,8 @@ export default function SettingsPage() {
       <PengaturanTabs />
 
       <div className="space-y-4 rounded-b-xl bg-white p-5 pt-4 sm:rounded-b-2xl sm:p-6 dark:bg-[var(--bg-canvas)]">
+        <StatusInfra />
+
         {sumber === "env" ? (
           <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200">
             {t("setelan.envIsi")} <code>AUTORE_ALLOWED_USERS</code> {t("setelan.envEkor")}

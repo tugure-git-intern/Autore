@@ -2401,8 +2401,8 @@ fn execute_command(
                 snap.system_status
             );
             println!(
-                "  • Infrastruktur : jenkins={} nexus={}",
-                snap.infra.jenkins, snap.infra.nexus
+                "  • Infrastruktur : jenkins={} nexus={} sonarqube={}",
+                snap.infra.jenkins, snap.infra.nexus, snap.infra.sonarqube
             );
             println!(
                 "  • Aplikasi      : {} terdaftar, {} container jalan",

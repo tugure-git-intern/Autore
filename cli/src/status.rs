@@ -32,6 +32,13 @@ pub const TAHAP_DEPLOY: &str = "periksa";
 pub struct Infra {
     pub jenkins: String,
     pub nexus: String,
+    /// Ditambahkan belakangan: simpanan lama tidak punya kunci ini.
+    #[serde(default = "infra_unknown")]
+    pub sonarqube: String,
+}
+
+fn infra_unknown() -> String {
+    UNKNOWN.to_string()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -207,6 +214,7 @@ impl Default for Snapshot {
             infra: Infra {
                 jenkins: UNKNOWN.to_string(),
                 nexus: UNKNOWN.to_string(),
+                sonarqube: UNKNOWN.to_string(),
             },
             stats: Stats {
                 total_apps: 0,
@@ -385,6 +393,7 @@ pub fn build(workspace: &Path) -> Snapshot {
     snap.infra = Infra {
         jenkins: infra_status(&hidup, "autore-jenkins"),
         nexus: infra_status(&hidup, "autore-nexus"),
+        sonarqube: infra_status(&hidup, "autore-sonarqube"),
     };
     if let Some(nama) = hidup {
         snap.stats.running_containers = nama.len();
@@ -758,6 +767,27 @@ mod tests {
             "active"
         );
         assert_eq!(infra_status(&Some(vec![]), "autore-nexus"), "inactive");
+        assert_eq!(
+            infra_status(
+                &Some(vec!["autore-sonarqube".to_string()]),
+                "autore-sonarqube"
+            ),
+            "active"
+        );
+    }
+
+    #[test]
+    fn simpanan_lama_tanpa_sonarqube_tetap_terbaca() {
+        // Snapshot yang ditulis CLI sebelum field `sonarqube` ada: kunci itu
+        // dihapus dari JSON yang sah, sisanya dibiarkan utuh.
+        let mut nilai: serde_json::Value =
+            serde_json::from_str(&canonical(&Snapshot::default())).unwrap();
+        nilai["infra"]["jenkins"] = serde_json::json!("active");
+        nilai["infra"].as_object_mut().unwrap().remove("sonarqube");
+        let snap: Snapshot =
+            serde_json::from_value(nilai).expect("snapshot lama harus tetap terbaca");
+        assert_eq!(snap.infra.sonarqube, UNKNOWN);
+        assert_eq!(snap.infra.jenkins, "active");
     }
 
     #[test]

@@ -1,6 +1,7 @@
-import { appendFile, open, readFile, rename, rm } from "node:fs/promises";
+import { appendFile, readFile } from "node:fs/promises";
 import { createConnection } from "node:net";
 import { join } from "node:path";
+import { denganKunci, tulisAtomik } from "./tulis-berkas";
 
 /**
  * `registry.tsv` adalah satu-satunya daftar aplikasi yang dibaca dashboard
@@ -100,22 +101,9 @@ async function portDeployBebas(
  * Catatan: penambahan satu baris (`catatAplikasi`) memakai `appendFile`; satu tulis
  * O_APPEND kecil tidak menyingkap berkas, jadi jalur itu sengaja dibiarkan.
  */
-export async function tulisRegistryAtomik(workspace: string, isi: string): Promise<void> {
+export function tulisRegistryAtomik(workspace: string, isi: string): Promise<void> {
   const jalur = join(workspace, "registry.tsv");
-  const sementara = join(workspace, `.${process.pid}-${Date.now()}.registry.tmp`);
-  const berkas = await open(sementara, "w", 0o644);
-  try {
-    await berkas.writeFile(isi, "utf8");
-    await berkas.sync();
-  } finally {
-    await berkas.close();
-  }
-  try {
-    await rename(sementara, jalur);
-  } catch (error) {
-    await rm(sementara, { force: true });
-    throw error;
-  }
+  return denganKunci(jalur, () => tulisAtomik(jalur, isi));
 }
 
 /**
@@ -124,22 +112,26 @@ export async function tulisRegistryAtomik(workspace: string, isi: string): Promi
  * menunjuk aplikasi hantu. `opsi.dir` = folder aplikasi, tempat Jenkinsfile hasil
  * scaffold dibaca kalau ada.
  */
-export async function catatAplikasi(
+export function catatAplikasi(
   workspace: string,
   nama: string,
   opsi: { dir?: string; bebas?: (port: number) => boolean | Promise<boolean> } = {},
 ): Promise<number> {
   const path = join(workspace, "registry.tsv");
-  const isi = await readFile(path, "utf8").catch(() => "");
-  const baris = bacaRegistry(isi);
-  const terdaftar = baris.find((item) => item.nama === nama);
-  if (terdaftar) return terdaftar.deploy;
+  // Alokasi port + append harus satu giliran: dua quick-start bersamaan tidak
+  // boleh membaca registry yang sama lalu memilih port deploy yang sama.
+  return denganKunci(path, async () => {
+    const isi = await readFile(path, "utf8").catch(() => "");
+    const baris = bacaRegistry(isi);
+    const terdaftar = baris.find((item) => item.nama === nama);
+    if (terdaftar) return terdaftar.deploy;
 
-  const deploy =
-    (opsi.dir ? portDariJenkinsfile(await bacaJenkinsfile(opsi.dir)) : null) ??
-    (await portDeployBebas(baris, opsi.bebas));
+    const deploy =
+      (opsi.dir ? portDariJenkinsfile(await bacaJenkinsfile(opsi.dir)) : null) ??
+      (await portDeployBebas(baris, opsi.bebas));
 
-  const penutup = isi === "" || isi.endsWith("\n") ? "" : "\n";
-  await appendFile(path, `${penutup}${nama}\t${APP_PORT}\t${deploy}\n`, "utf8");
-  return deploy;
+    const penutup = isi === "" || isi.endsWith("\n") ? "" : "\n";
+    await appendFile(path, `${penutup}${nama}\t${APP_PORT}\t${deploy}\n`, "utf8");
+    return deploy;
+  });
 }

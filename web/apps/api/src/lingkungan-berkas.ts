@@ -1,12 +1,12 @@
 import { createHash } from "node:crypto";
-import { copyFile, open, readFile, rename, rm } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { copyFile, readFile } from "node:fs/promises";
 import {
   isEntriLingkungan,
   NAMA_APP_SAH,
   type EntriLingkungan,
   type LingkunganAppKirim,
 } from "@autore/contracts";
+import { denganKunci, tulisAtomik } from "./tulis-berkas";
 
 /**
  * Sisi tulis `environments.json`: satu berkas untuk semua app, letaknya sebelah
@@ -126,54 +126,43 @@ const KUNCI_KELOLA = ["deploy_port", "target"];
  * Tulis atomik + backup, kunci diurutkan supaya diff berkas tetap kecil saat
  * disunting tangan. Mengembalikan jalur backup agar UI bisa menyebutnya.
  */
-export async function tulisPeta(
+export function tulisPeta(
   peta: ReadonlyMap<string, { staging: EntriLingkungan | null; production: EntriLingkungan | null }>,
   jalur: string,
   mentahLama: Record<string, unknown> = {},
 ): Promise<string> {
-  const dokumen: Record<string, unknown> = {};
-  for (const nama of [...peta.keys()].sort((a, b) => a.localeCompare(b))) {
-    const app = peta.get(nama)!;
-    const lama = record(record(mentahLama)[nama]);
-    const entri: Record<string, unknown> = {};
-    for (const lingkungan of ["production", "staging"] as const) {
-      const baru = app[lingkungan];
-      if (baru === null) continue;
-      const isi: Record<string, unknown> = {};
-      for (const [kunci, nilai] of Object.entries(record(lama[lingkungan]))) {
-        if (!KUNCI_KELOLA.includes(kunci)) isi[kunci] = nilai;
+  return denganKunci(jalur, async () => {
+    const dokumen: Record<string, unknown> = {};
+    for (const nama of [...peta.keys()].sort((a, b) => a.localeCompare(b))) {
+      const app = peta.get(nama)!;
+      const lama = record(record(mentahLama)[nama]);
+      const entri: Record<string, unknown> = {};
+      for (const lingkungan of ["production", "staging"] as const) {
+        const baru = app[lingkungan];
+        if (baru === null) continue;
+        const isi: Record<string, unknown> = {};
+        for (const [kunci, nilai] of Object.entries(record(lama[lingkungan]))) {
+          if (!KUNCI_KELOLA.includes(kunci)) isi[kunci] = nilai;
+        }
+        isi.deploy_port = baru.deploy_port;
+        isi.target = baru.target;
+        entri[lingkungan] = Object.fromEntries(
+          Object.entries(isi).sort(([a], [b]) => a.localeCompare(b)),
+        );
       }
-      isi.deploy_port = baru.deploy_port;
-      isi.target = baru.target;
-      entri[lingkungan] = Object.fromEntries(
-        Object.entries(isi).sort(([a], [b]) => a.localeCompare(b)),
-      );
+      if (Object.keys(entri).length > 0) dokumen[nama] = entri;
     }
-    if (Object.keys(entri).length > 0) dokumen[nama] = entri;
-  }
 
-  const isi = `${JSON.stringify(dokumen, null, 2)}\n`;
-  const backup = `${jalur}.bak-${new Date().toISOString().replace(/[:.]/g, "-")}`;
+    const isi = `${JSON.stringify(dokumen, null, 2)}\n`;
+    const backup = `${jalur}.bak-${new Date().toISOString().replace(/[:.]/g, "-")}`;
 
-  try {
-    await copyFile(jalur, backup);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-  }
+    try {
+      await copyFile(jalur, backup);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
 
-  const sementara = join(dirname(jalur), `.${Date.now()}.environments.tmp`);
-  const berkas = await open(sementara, "w", 0o644);
-  try {
-    await berkas.writeFile(isi, "utf8");
-    await berkas.sync();
-  } finally {
-    await berkas.close();
-  }
-  try {
-    await rename(sementara, jalur);
-  } catch (error) {
-    await rm(sementara, { force: true });
-    throw error;
-  }
-  return backup;
+    await tulisAtomik(jalur, isi);
+    return backup;
+  });
 }

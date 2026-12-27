@@ -352,6 +352,9 @@ export function createApp(
   // jadi satu instance bersama berarti satu kuota untuk semua endpoint.
   const pembatasBaca = rateLimit({ limit: BATAS_BACA, windowMs: 60_000, now: clock });
   const pembatasScan = rateLimit({ limit: BATAS_SCAN, windowMs: 60_000, now: clock });
+  // Halaman setelan dibaca berulang oleh admin; dulu ikut ember aksi tulis
+  // sehingga membuka/menyegarkan setelan menghabiskan kuota deploy.
+  const pembatasSetelan = rateLimit({ limit: BATAS_BACA, windowMs: 60_000, now: clock });
 
 
   app.get("/healthz", (c) => c.json({ ok: true }));
@@ -377,13 +380,13 @@ export function createApp(
   // Gerbang paling ketat didahulukan atas rate limiter: penolakan izin tidak boleh
   // memakan kuota, kalau tidak sesi berperan rendah malah dapat 429 bukan 403.
   app.use("/api/actions/remove", requireSession(auth, "admin"));
-  // "Jalankan ulang" (deploy) menulis commit, push, dan memicu build: kerja
-  // developer. QA menilai bukti lalu menyetujui/menolak/rollback staging, jadi
-  // QA tidak boleh memicu build baru — tombol di UI juga disembunyikan untuk QA.
-  app.use("/api/actions/deploy", async (c, next) => {
+  // Semua aksi (deploy, scan, quick-start, connect) kerja developer. QA
+  // menilai bukti lalu menyetujui/menolak/rollback staging, jadi QA tidak
+  // boleh memicu aksi apa pun — gate di sini, bukan hanya di deploy.
+  app.use("/api/actions/*", async (c, next) => {
     if (c.get("peran") === "qa") {
       return c.json(
-        { ok: false, status: 403 as const, error: "Aksi deploy hanya untuk role dev atau admin; role Anda qa." },
+        { ok: false, status: 403 as const, error: "Aksi hanya untuk role dev atau admin; role Anda qa." },
         403,
       );
     }
@@ -442,13 +445,13 @@ export function createApp(
   app.get("/api/releases/:id/bukti", async (c) => {
     const app = c.req.query("app")?.trim();
     if (!app) return c.json({ error: "app wajib diisi" }, 400);
-    // Membaca bukti = membuka bukti. Penanda ini yang membuat gerbang "harus
-    // dibuka dulu" bisa dipercaya: siapa pun yang mengambil buktinya tercatat,
-    // dari halaman mana pun. Gagal menandai tidak boleh menggagalkan pembacaan.
-    await tandaiDibuka(c.get("sesi").login, c.req.param("id")).catch(() => {});
+    // Membaca bukti = membuka bukti, tapi hanya kalau buktinya benar-benar
+    // ada: penanda yang ditulis sebelum validasi bisa dibuat lewat id/app
+    // sembarang dan meloloskan gerbang "harus dibuka dulu" tanpa melihat isi.
     try {
       const data = await bukti(app, c.req.param("id"), c.get("sesi").login);
       if (!data) return c.json({ error: "rilis tidak ditemukan" }, 404);
+      await tandaiDibuka(c.get("sesi").login, c.req.param("id")).catch(() => {});
       return c.json({ data, stale: false });
     } catch {
       return c.json({ error: "gagal menyusun bukti rilis" }, 502);
@@ -524,7 +527,13 @@ export function createApp(
     const sha = (c.req.query("sha") ?? "").trim();
     // Nama aplikasi dipakai menyusun jalur salinan repo, jadi ia wajib polos:
     // satu `/` atau `..` cukup untuk membaca direktori lain di mesin ini.
-    if (!/^[0-9a-zA-Z._-]+$/.test(aplikasi)) return c.json({ error: "app tidak sah" }, 400);
+    if (
+      aplikasi === "." ||
+      aplikasi === ".." ||
+      !/^[0-9a-zA-Z._-]+$/.test(aplikasi)
+    ) {
+      return c.json({ error: "app tidak sah" }, 400);
+    }
     if (!/^[0-9a-fA-F]{7,40}$/.test(sha)) return c.json({ error: "sha tidak sah" }, 400);
     const berkas = (c.req.query("path") ?? "").trim();
     if (berkas && (berkas.length > 1024 || /[\0\r\n]/.test(berkas))) {
@@ -532,16 +541,16 @@ export function createApp(
     }
 
     // Lapis kedua: aplikasi yang tidak ada di daftar hidup tidak punya salinan
-    // repo yang boleh dibaca. Kalau daftar itu sendiri tak terbaca (CLI mati),
-    // saringan bentuk di atas yang berlaku.
-    let terdaftar: ReadonlySet<string> | undefined;
+    // repo yang boleh dibaca. Kalau daftar itu sendiri tak terbaca, permintaan
+    // ditolak (fail-closed) — bentuk nama yang polos saja tidak cukup.
+    let terdaftar: ReadonlySet<string>;
     try {
       const { data } = await loadDashboardStatus(run, clock);
       terdaftar = new Set(data.applications.map((aplikasiHidup) => aplikasiHidup.name));
     } catch {
-      terdaftar = undefined;
+      return c.json({ error: "gagal memeriksa daftar aplikasi" }, 502);
     }
-    if (terdaftar && !terdaftar.has(aplikasi)) {
+    if (!terdaftar.has(aplikasi)) {
       return c.json({ error: "aplikasi tidak dikenal" }, 404);
     }
 
@@ -674,7 +683,7 @@ export function createApp(
   // sekalipun butuh admin (daftar login + email = PII, dan halaman ini tidak
   // berguna bagi yang tidak bisa menyimpannya).
   app.use("/api/settings/users", requireSession(auth, "admin"));
-  app.use("/api/settings/users", rateLimiter);
+  app.use("/api/settings/users", pembatasSetelan);
 
   app.get("/api/settings/users", async (c) => {
     c.header("Cache-Control", "no-store");
@@ -707,7 +716,7 @@ export function createApp(
   // deploy. Sama seperti Pengguna & Role: isinya berkas di server, jadi admin
   // saja untuk baca maupun tulis.
   app.use("/api/settings/environments", requireSession(auth, "admin"));
-  app.use("/api/settings/environments", rateLimiter);
+  app.use("/api/settings/environments", pembatasSetelan);
 
   app.get("/api/settings/environments", async (c) => {
     c.header("Cache-Control", "no-store");

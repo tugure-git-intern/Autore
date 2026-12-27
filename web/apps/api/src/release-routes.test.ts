@@ -104,7 +104,11 @@ const tanpaLimit = (async (_c: Context, next: () => Promise<void>) => {
   await next();
 }) as unknown as MiddlewareHandler;
 
-function api(berkas: string, panggilanPromote: string[][] = []) {
+function api(
+  berkas: string,
+  panggilanPromote: string[][] = [],
+  muatBukti?: (app: string, id: string, oleh: string) => Promise<unknown>,
+) {
   const run = async (kind: "deploy" | "scan" | "quick-start" | "connect" | "remove"): Promise<ActionResult> => ({
     ok: true,
     status: 200,
@@ -161,6 +165,11 @@ function api(berkas: string, panggilanPromote: string[][] = []) {
         return { code: 0, stderr: "" };
       },
     }),
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    muatBukti as never,
   );
 }
 
@@ -733,5 +742,36 @@ describe("gerbang jejak audit approve", () => {
 
     const penanda = await bacaPenanda(jalurPenanda(dirname(berkas)));
     expect(penanda[`budi:${idRelease(1)}`]).toMatchObject({ login: "budi" });
+  });
+
+  it("tidak menandai kartu dibuka kalau bukti tidak ditemukan (404)", async () => {
+    const berkas = ledgerTemp(menungguPersetujuan(1));
+    vi.stubEnv("AUTORE_ALLOWED_USERS", "budi:qa");
+    vi.stubEnv("AUTORE_WORKSPACE", dirname(berkas));
+
+    const res = await api(berkas, [], async () => null).request(
+      `http://localhost/api/releases/${idRelease(1)}/bukti?app=${APP}`,
+      { headers: { cookie: `authjs.session-token=${await cookie("budi")}` } },
+    );
+
+    expect(res.status).toBe(404);
+    const penanda = await bacaPenanda(jalurPenanda(dirname(berkas)));
+    expect(penanda[`budi:${idRelease(1)}`]).toBeUndefined();
+  });
+
+  it("tidak menandai kartu dibuka kalau bukti gagal disusun (502)", async () => {
+    const berkas = ledgerTemp(menungguPersetujuan(1));
+    vi.stubEnv("AUTORE_ALLOWED_USERS", "budi:qa");
+    vi.stubEnv("AUTORE_WORKSPACE", dirname(berkas));
+
+    const res = await api(berkas, [], async () => {
+      throw new Error("CLI gagal");
+    }).request(`http://localhost/api/releases/${idRelease(1)}/bukti?app=${APP}`, {
+      headers: { cookie: `authjs.session-token=${await cookie("budi")}` },
+    });
+
+    expect(res.status).toBe(502);
+    const penanda = await bacaPenanda(jalurPenanda(dirname(berkas)));
+    expect(penanda[`budi:${idRelease(1)}`]).toBeUndefined();
   });
 });

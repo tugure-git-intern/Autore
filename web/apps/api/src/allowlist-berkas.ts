@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
-import { copyFile, open, readFile, rename, rm } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { copyFile, readFile } from "node:fs/promises";
 import {
   normalizeLogin,
   parseAllowlist,
@@ -8,6 +7,7 @@ import {
   type EntriPengguna,
   type Role,
 } from "@autore/contracts";
+import { denganKunci, tulisAtomik } from "./tulis-berkas";
 
 /**
  * Sisi tulis `allowed-users.json`. Pembacaan tetap milik `session.ts`
@@ -86,30 +86,19 @@ export function jumlahAdmin(peta: ReadonlyMap<string, Role>): number {
  * Tulis atomik + backup. Mengembalikan jalur backup supaya UI bisa menyebutnya
  * (transparan: admin tahu ada jalan pulang).
  */
-export async function tulisBerkas(peta: ReadonlyMap<string, Role>, jalur: string): Promise<string> {
-  const urut = [...peta.entries()].sort(([a], [b]) => a.localeCompare(b));
-  const isi = `${JSON.stringify(Object.fromEntries(urut), null, 2)}\n`;
-  const backup = `${jalur}.bak-${new Date().toISOString().replace(/[:.]/g, "-")}`;
+export function tulisBerkas(peta: ReadonlyMap<string, Role>, jalur: string): Promise<string> {
+  return denganKunci(jalur, async () => {
+    const urut = [...peta.entries()].sort(([a], [b]) => a.localeCompare(b));
+    const isi = `${JSON.stringify(Object.fromEntries(urut), null, 2)}\n`;
+    const backup = `${jalur}.bak-${new Date().toISOString().replace(/[:.]/g, "-")}`;
 
-  try {
-    await copyFile(jalur, backup);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-  }
+    try {
+      await copyFile(jalur, backup);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
 
-  const sementara = join(dirname(jalur), `.${Date.now()}.allowed-users.tmp`);
-  const berkas = await open(sementara, "w", 0o644);
-  try {
-    await berkas.writeFile(isi, "utf8");
-    await berkas.sync();
-  } finally {
-    await berkas.close();
-  }
-  try {
-    await rename(sementara, jalur);
-  } catch (error) {
-    await rm(sementara, { force: true });
-    throw error;
-  }
-  return backup;
+    await tulisAtomik(jalur, isi);
+    return backup;
+  });
 }

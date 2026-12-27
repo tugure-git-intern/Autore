@@ -1,4 +1,4 @@
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import {
   foldReleaseEvents,
@@ -10,6 +10,7 @@ import {
 } from "@autore/contracts";
 import { bacaLingkungan, type KonfigLingkungan } from "./lingkungan";
 import { runReleaseStatus } from "./releases";
+import { denganKunci, tulisAtomik } from "./tulis-berkas";
 import { jalurWorkspace } from "./workspace";
 
 export type AntreanLoader = (
@@ -62,8 +63,9 @@ export async function bacaPenanda(jalur: string = jalurPenanda()): Promise<Penan
 
 /**
  * Menulis seluruh peta lalu menukarnya (rename) supaya pembaca tidak pernah
- * melihat berkas setengah jadi. Balapan dua QA yang menekan bersamaan berakhir
- * "tulisan terakhir menang" — cukup untuk petunjuk, bukan catatan resmi.
+ * melihat berkas setengah jadi. Dua QA yang menekan bersamaan diantrekan per
+ * berkas, jadi keduanya tercatat (dulu: nama temp sama -> ENOENT, atau tulisan
+ * terakhir menang dan yang lain hilang).
  */
 export async function tandaiDibuka(
   login: string,
@@ -73,12 +75,12 @@ export async function tandaiDibuka(
 ): Promise<{ dibuka_pada: string }> {
   const pada = sekarang.toISOString();
   if (login.trim() === "" || id.trim() === "") return { dibuka_pada: pada };
-  const penanda = await bacaPenanda(jalur);
-  penanda[kunciPenanda(login, id)] = { login, pada };
-  await mkdir(dirname(jalur), { recursive: true });
-  const sementara = `${jalur}.tmp-${process.pid}`;
-  await writeFile(sementara, `${JSON.stringify(penanda, null, 2)}\n`, "utf8");
-  await rename(sementara, jalur);
+  await denganKunci(jalur, async () => {
+    const penanda = await bacaPenanda(jalur);
+    penanda[kunciPenanda(login, id)] = { login, pada };
+    await mkdir(dirname(jalur), { recursive: true });
+    await tulisAtomik(jalur, `${JSON.stringify(penanda, null, 2)}\n`);
+  });
   return { dibuka_pada: pada };
 }
 

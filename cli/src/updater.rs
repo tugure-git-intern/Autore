@@ -1,7 +1,7 @@
 use colored::Colorize;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 pub(crate) const DEFAULT_REPO: &str = "tugure-git-intern/Autore";
 const CURRENT_VERSION: &str = env!("AUTORE_VERSION");
@@ -285,15 +285,35 @@ pub(crate) fn fetch_latest_tag(repo: &str, api_base: &str) -> Result<String, Str
         "-H".to_string(),
         "Accept: application/vnd.github+json".to_string(),
     ];
+    // Token lewat `--config -` (stdin), bukan argv: argv terlihat pengguna lain
+    // di mesin yang sama lewat `ps`.
+    let mut rahasia = None;
     if let Some(token) = token_github() {
-        args.push("-H".to_string());
-        args.push(format!("Authorization: Bearer {token}"));
+        args.push("--config".to_string());
+        args.push("-".to_string());
+        rahasia = Some(format!("header = \"Authorization: Bearer {token}\"\n"));
     }
     args.push(url.clone());
 
-    let out = Command::new("curl")
+    let mut perintah = Command::new("curl");
+    perintah
         .args(&args)
-        .output()
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    if rahasia.is_some() {
+        perintah.stdin(Stdio::piped());
+    }
+    let mut anak = perintah
+        .spawn()
+        .map_err(|e| format!("Gagal menjalankan curl untuk cek rilis terbaru: {e}"))?;
+    if let Some(isi) = rahasia {
+        if let Some(mut pipa) = anak.stdin.take() {
+            use std::io::Write;
+            let _ = pipa.write_all(isi.as_bytes());
+        }
+    }
+    let out = anak
+        .wait_with_output()
         .map_err(|e| format!("Gagal menjalankan curl untuk cek rilis terbaru: {e}"))?;
 
     if !out.status.success() {

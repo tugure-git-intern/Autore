@@ -282,9 +282,7 @@ pub fn trigger_parameterized(
         return Err("Nama job tidak sah".to_string());
     }
     let base = normalize_jenkins_url(&cfg.url)?;
-    let tmp_dir = dir_sementara("autore-jk-rollback");
-    fs::create_dir_all(&tmp_dir)
-        .map_err(|e| format!("Gagal menyiapkan direktori sementara: {e}"))?;
+    let tmp_dir = buat_dir_sementara("autore-jk-rollback")?;
     let cookie_jar = tmp_dir.join("cookies.txt");
 
     let result = (|| -> Result<String, String> {
@@ -353,11 +351,32 @@ pub fn trigger_parameterized(
 fn dir_sementara(awalan: &str) -> PathBuf {
     use std::sync::atomic::{AtomicU64, Ordering};
     static URUT: AtomicU64 = AtomicU64::new(0);
+    let cap = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
     std::env::temp_dir().join(format!(
-        "{awalan}-{}-{}",
+        "{awalan}-{}-{}-{cap}",
         std::process::id(),
         URUT.fetch_add(1, Ordering::Relaxed)
     ))
+}
+
+/// Folder sementara baru dengan izin 0700 sejak dibuat (isinya cookie jar dan
+/// XML kredensial). `create_dir` gagal bila nama sudah ada, jadi folder milik
+/// pengguna lain tidak pernah dipakai ulang.
+fn buat_dir_sementara(awalan: &str) -> Result<PathBuf, String> {
+    let dir = dir_sementara(awalan);
+    let mut builder = fs::DirBuilder::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        builder.mode(0o700);
+    }
+    builder
+        .create(&dir)
+        .map_err(|e| format!("Gagal menyiapkan direktori sementara: {e}"))?;
+    Ok(dir)
 }
 
 pub fn infer_project_job_name(project_dir: &Path) -> String {
@@ -667,10 +686,12 @@ pub fn register_jenkins(
     branch: &str,
     picu: bool,
 ) -> Result<String, String> {
+    // Nama job ikut masuk URL Jenkins; `?`, `#`, dan `../` bisa membelokkan sasaran.
+    if !crate::connect::nama_sah(job_name) {
+        return Err("Nama job tidak sah".to_string());
+    }
     let base = normalize_jenkins_url(&cfg.url)?;
-    let tmp_dir = dir_sementara("autore-jk");
-    fs::create_dir_all(&tmp_dir)
-        .map_err(|e| format!("Gagal menyiapkan direktori sementara: {e}"))?;
+    let tmp_dir = buat_dir_sementara("autore-jk")?;
     let cookie_jar = tmp_dir.join("cookies.txt");
     let xml_file = tmp_dir.join("config.xml");
 
@@ -830,10 +851,7 @@ fn daftarkan_job(
         return Err("Nama job tidak sah".to_string());
     }
     let base = normalize_jenkins_url(&cfg.url)?;
-    let tmp_dir = dir_sementara(&format!("autore-jk-{label}-xml"));
-
-    fs::create_dir_all(&tmp_dir)
-        .map_err(|e| format!("Gagal menyiapkan direktori sementara: {e}"))?;
+    let tmp_dir = buat_dir_sementara(&format!("autore-jk-{label}-xml"))?;
     let cookie_jar = tmp_dir.join("cookies.txt");
     let xml_file = tmp_dir.join("config.xml");
     fs::write(&xml_file, xml).map_err(|e| format!("Gagal menulis XML konfigurasi Jenkins: {e}"))?;
@@ -965,9 +983,7 @@ pub fn hapus_job(cfg: &JenkinsConfig, job_name: &str) -> Result<bool, String> {
         return Err("Nama job tidak sah".to_string());
     }
     let base = normalize_jenkins_url(&cfg.url)?;
-    let tmp_dir = dir_sementara("autore-jk-hapus");
-    fs::create_dir_all(&tmp_dir)
-        .map_err(|e| format!("Gagal menyiapkan direktori sementara: {e}"))?;
+    let tmp_dir = buat_dir_sementara("autore-jk-hapus")?;
     let cookie_jar = tmp_dir.join("cookies.txt");
 
     let result = (|| -> Result<bool, String> {
@@ -1308,12 +1324,10 @@ fn pastikan_kredensial_github(cfg: &JenkinsConfig) -> Result<String, String> {
         token = xml_escape(&token),
     );
 
-    let tmp_dir = dir_sementara("autore-jk-kredensial");
-    fs::create_dir_all(&tmp_dir)
-        .map_err(|e| format!("Gagal menyiapkan direktori sementara: {e}"))?;
+    let tmp_dir = buat_dir_sementara("autore-jk-kredensial")?;
     let cookie_jar = tmp_dir.join("cookies.txt");
     let xml_file = tmp_dir.join("credentials.xml");
-    fs::write(&xml_file, &xml).map_err(|e| format!("Gagal menulis XML kredensial: {e}"))?;
+    crate::rahasia::tulis_rahasia(&xml_file, &xml)?;
 
     let hasil = (|| -> Result<u16, String> {
         let jar_str = cookie_jar.to_string_lossy().to_string();
@@ -1389,6 +1403,26 @@ fn pastikan_kredensial_github(cfg: &JenkinsConfig) -> Result<String, String> {
 mod tests {
     use super::*;
     use tempfile::TempDir;
+
+    /// XML kredensial memuat token GitHub; folder sementara harus 0700 dan
+    /// tidak pernah bertabrakan antar-panggilan.
+    #[test]
+    fn dir_sementara_unik_dan_0700() {
+        let a = buat_dir_sementara("autore-uji").unwrap();
+        let b = buat_dir_sementara("autore-uji").unwrap();
+        assert_ne!(a, b);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = fs::metadata(&a).unwrap().permissions().mode() & 0o777;
+            assert_eq!(
+                mode, 0o700,
+                "mode folder sementara harus 0700, bukan {mode:o}"
+            );
+        }
+        let _ = fs::remove_dir_all(&a);
+        let _ = fs::remove_dir_all(&b);
+    }
 
     /// Jenkins membuang parameter yang tidak dideklarasikan di XML job. Tanpa
     /// PROMOTE_APPROVAL_TOKEN di daftar ini, promosi sah ditolak "token kosong".

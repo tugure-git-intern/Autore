@@ -1,6 +1,7 @@
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
+import { denganKunci, tulisAtomik } from "./tulis-berkas";
 import { jalurWorkspace } from "./workspace";
 
 /**
@@ -46,8 +47,8 @@ export async function bacaPenandaDibaca(
  * telat tidak boleh membuka kembali notifikasi yang sudah dibaca akun itu.
  *
  * Menulis seluruh peta lalu menukarnya (rename) supaya pembaca tidak pernah
- * melihat berkas setengah jadi; dua perangkat yang membuka bersamaan berakhir
- * "tulisan terakhir menang" — cukup, karena yang disimpan hanya cap waktu.
+ * melihat berkas setengah jadi; penulisan untuk berkas ini diantrekan, jadi dua
+ * perangkat yang membuka bersamaan tidak saling menghapus cap waktu.
  */
 export async function tandaiDibaca(
   login: string,
@@ -55,13 +56,13 @@ export async function tandaiDibaca(
   jalur: string = jalurPenandaDibaca(),
 ): Promise<{ terakhir_dibaca: string }> {
   if (login.trim() === "") return { terakhir_dibaca: "" };
-  const penanda = await bacaPenandaDibaca(jalur);
-  const lama = penanda[login] ?? "";
-  if (pada <= lama) return { terakhir_dibaca: lama };
-  penanda[login] = pada;
-  await mkdir(dirname(jalur), { recursive: true });
-  const sementara = `${jalur}.tmp-${process.pid}`;
-  await writeFile(sementara, `${JSON.stringify(penanda, null, 2)}\n`, "utf8");
-  await rename(sementara, jalur);
-  return { terakhir_dibaca: pada };
+  return denganKunci(jalur, async () => {
+    const penanda = await bacaPenandaDibaca(jalur);
+    const lama = penanda[login] ?? "";
+    if (pada <= lama) return { terakhir_dibaca: lama };
+    penanda[login] = pada;
+    await mkdir(dirname(jalur), { recursive: true });
+    await tulisAtomik(jalur, `${JSON.stringify(penanda, null, 2)}\n`);
+    return { terakhir_dibaca: pada };
+  });
 }

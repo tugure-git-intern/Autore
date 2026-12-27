@@ -1089,4 +1089,99 @@ describe("POST /api/actions/deploy — QA tidak boleh memicu build ulang", () =>
     expect(res.status).toBe(200);
     expect(spawn).toHaveBeenCalled();
   });
+
+  it("menolak QA di quick-start dan connect juga, bukan cuma deploy", async () => {
+    const { app, spawn } = await appDeploy("qa");
+
+    for (const aksi of ["quick-start", "connect"]) {
+      const res = await post(app, `/api/actions/${aksi}`, {
+        app: "tes-web",
+        repo: "https://github.com/contoh/tes-web",
+      });
+      expect(res.status, aksi).toBe(403);
+      expect(await res.json()).toMatchObject({ ok: false, status: 403 });
+    }
+    expect(spawn).not.toHaveBeenCalled();
+  });
+});
+
+describe("GET /api/kerja/isi — nama aplikasi dipakai menyusun jalur", () => {
+  it("menolak app=. dan app=.. dengan 400", async () => {
+    const app = await testApp();
+
+    for (const nama of [".", ".."]) {
+      const res = await baca(app, `/api/kerja/isi?app=${encodeURIComponent(nama)}&sha=abcdef1`);
+      expect(res.status, nama).toBe(400);
+    }
+  });
+
+  it("menolak aplikasi yang tidak ada di daftar status (404)", async () => {
+    const app = await testApp();
+
+    const res = await baca(app, "/api/kerja/isi?app=app-asing&sha=abcdef1");
+
+    expect(res.status).toBe(404);
+  });
+
+  it("menolak 502 kalau daftar aplikasi tidak terbaca (fail-closed)", async () => {
+    const { createApp } = await freshApp();
+    const { hatchActions } = await import("./actions");
+    const dir = await workspace();
+    const app = createApp(
+      async () => {
+        throw new Error("CLI mati");
+      },
+      hatchActions({
+        workspace: dir,
+        run: async () => STATUS,
+        spawn: vi.fn(async () => ok()),
+        bin: "autore",
+        audit: vi.fn(),
+      }),
+      undefined,
+      { secret: TEST_SECRET, allowed: ["alif"] },
+    );
+
+    const res = await baca(app, "/api/kerja/isi?app=tes-web&sha=abcdef1");
+
+    expect(res.status).toBe(502);
+  });
+});
+
+describe("GET /api/settings/users — kuota sendiri, bukan kuota aksi", () => {
+  it("membaca setelan berulang tidak menghabiskan jatah aksi tulis", async () => {
+    const { createApp } = await freshApp();
+    const { hatchActions } = await import("./actions");
+    const { rateLimit } = await import("./rate-limit");
+    const dir = await workspace();
+    const app = createApp(
+      async () => STATUS,
+      hatchActions({
+        workspace: dir,
+        run: async () => STATUS,
+        spawn: vi.fn(async () => ok()),
+        bin: "autore",
+        audit: vi.fn(),
+      }),
+      undefined,
+      { secret: TEST_SECRET, allowlist: () => new Map([["alif", "admin"]]) },
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      // Jatah aksi cuma 1: kalau setelan ikut ember ini, GET kedua pasti 429.
+      rateLimit({ limit: 1, windowMs: 60_000 }),
+      undefined,
+      undefined,
+      undefined,
+      { baca: async () => ({ data: { users: [] }, stale: false }) } as never,
+    );
+
+    const pertama = await baca(app, "/api/settings/users");
+    const kedua = await baca(app, "/api/settings/users");
+
+    expect(pertama.status).toBe(200);
+    expect(kedua.status).toBe(200);
+  });
 });

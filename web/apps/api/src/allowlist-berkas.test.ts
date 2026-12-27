@@ -113,7 +113,7 @@ describe("tulisBerkas", () => {
     await mkdir(tujuan);
 
     await expect(tulisBerkas(new Map([["alif", "admin"]]), tujuan)).rejects.toThrow();
-    expect((await readdir(dir)).filter((n) => n.includes(".allowed-users.tmp"))).toEqual([]);
+    expect((await readdir(dir)).filter((n) => n.includes(".tmp"))).toEqual([]);
   });
 
   it("round-trip: hasil tulis terbaca parseAllowlist sebagai peta yang sama", async () => {

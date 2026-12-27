@@ -218,7 +218,11 @@ export default function ConsolePage() {
           </div>
         ) : null}
 
-        {adaSumber ? (
+        {/* Gagal di muat pertama meninggalkan `baris` kosong: alert di atas sudah
+            menjelaskan sebabnya, dan kotak "Belum ada keluaran." akan terbaca
+            seolah log-nya memang kosong. Kalau baris lama sudah ada, tetap
+            ditampilkan — itu data nyata dari sebelum kegagalan. */}
+        {adaSumber && (galat === null || baris.length > 0) ? (
           <>
             <ConsoleLog baris={baris} kosong={t("konsol.kosong")} />
 
@@ -228,7 +232,9 @@ export default function ConsolePage() {
               {tf("konsol.batas", { n: BARIS_KONSOL })}
             </p>
           </>
-        ) : (
+        ) : null}
+
+        {adaSumber ? null : (
           <p className="text-sm text-gray-600 dark:text-[var(--color-muted)]">
             {t("konsol.tidakAdaSumber")}
           </p>

@@ -172,10 +172,36 @@ describe("halaman Console Log", () => {
 
     expect(screen.getByText(/Gagal memuat konsol/i)).toBeTruthy();
     expect(screen.getByText("boom")).toBeTruthy();
+    // Kotak log tidak dirender sama sekali: "Belum ada keluaran." di bawah alert
+    // merah akan terbaca seolah log-nya memang kosong, padahal gagal dimuat.
+    expect(screen.queryByText("Belum ada keluaran.")).toBeNull();
+    expect(screen.queryByTestId("konsol-keluaran")).toBeNull();
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(6_000);
     });
     expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  test("gagal setelah ada baris lama tetap menampilkan baris itu", async () => {
+    vi.useFakeTimers();
+    const fetch = serverPalsu();
+    vi.stubGlobal("fetch", fetch);
+
+    render(<ConsolePage />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(screen.getByText("baris-sistem")).toBeTruthy();
+
+    // Putaran berikutnya gagal: log yang sudah terbaca adalah data nyata dan
+    // tidak boleh ikut hilang hanya karena server sedang bermasalah.
+    fetch.mockRejectedValue(new Error("putus"));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6_000);
+    });
+
+    expect(screen.getByText(/Gagal memuat konsol/i)).toBeTruthy();
+    expect(screen.getByText("baris-sistem")).toBeTruthy();
   });
 });

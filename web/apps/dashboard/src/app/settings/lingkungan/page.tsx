@@ -140,10 +140,12 @@ export default function LingkunganPage() {
       );
       await muat();
     } catch (err) {
-      // 400/409 dijelaskan server (port kembar, berkas berubah); tampilkan apa
-      // adanya lalu muat ulang keadaan sebenarnya.
+      // 400 = isian salah (port kembar, pasangan target-port kurang): suntingan
+      // dipertahankan supaya admin bisa membetulkan tanpa mengetik ulang.
+      // 409 = berkas berubah di server; suntingan memang tak bisa dipakai, jadi
+      // muat ulang keadaan sebenarnya. Galat lain juga dimuat ulang.
       kirimToast(err instanceof Error ? err.message : t("lingkungan.simpanGagal"), "gagal");
-      await muat();
+      if (!(err instanceof GalatPengaturan) || err.status !== 400) await muat();
     } finally {
       setMenyimpan(false);
     }

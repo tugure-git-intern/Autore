@@ -140,6 +140,29 @@ describe("SettingsPage", () => {
     expect(screen.getAllByLabelText(/Role untuk/)).toHaveLength(3);
   });
 
+  it("400 dari server tidak menghapus suntingan yang belum tersimpan", async () => {
+    const fetch = vi.spyOn(client, "fetchUsers").mockResolvedValue(BERKAS);
+    vi.spyOn(client, "simpanUsers").mockRejectedValueOnce(
+      new client.GalatPengaturan("Login \"Budi Baru\" tidak sah.", 400),
+    );
+    const { ToastSink } = await import("@/components/toast");
+    const kirim = vi.fn();
+    render(
+      <ToastSink.Provider value={kirim}>
+        <SettingsPage />
+      </ToastSink.Provider>,
+    );
+
+    await waitFor(() => expect(screen.getByLabelText("Role untuk budi")).toBeTruthy());
+    fireEvent.change(screen.getByLabelText("Role untuk budi"), { target: { value: "qa" } });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+    await waitFor(() => expect(kirim).toHaveBeenCalledWith("Login \"Budi Baru\" tidak sah.", "gagal"));
+    // Inti bug: penolakan 400 tidak boleh memuat ulang lalu membuang suntingan.
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(screen.getByLabelText("Role untuk budi")).toHaveProperty("value", "qa");
+  });
+
   it("409 dari server ditampilkan apa adanya lewat toast lalu daftar dimuat ulang", async () => {
     vi.spyOn(client, "fetchUsers").mockResolvedValue(BERKAS);
     vi.spyOn(client, "simpanUsers").mockRejectedValueOnce(

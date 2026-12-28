@@ -6,6 +6,7 @@ import { useBahasa } from "./bahasa-provider";
 import { RunDistribution } from "./charts/run-distribution";
 import { RunTrends } from "./charts/run-trends";
 import { RecentRuns } from "./recent-runs";
+import { Card } from "./ui/card";
 import { ChartCard } from "./ui/chart-card";
 import { Skeleton } from "./ui/skeleton";
 import { BlokBeranda, TAMPILAN_DIAM, type TampilanBeranda } from "./tampilan-beranda";
@@ -30,6 +31,9 @@ export function OverviewAnalytics({
   const data = hasilRuns.hasil?.data;
   const daily = data?.daily ?? [];
   const totals = data?.totals ?? TOTALS_KOSONG;
+  // `/api/runs` gagal bukan berarti nol build: tanpa cabang ini grafik dan
+  // riwayat jatuh ke keadaan kosong dan beranda berbohong "Belum ada build".
+  const gagal = hasilRuns.gagal;
 
   return (
     <>
@@ -43,12 +47,24 @@ export function OverviewAnalytics({
       <div className="mt-4 grid gap-4 md:grid-cols-3">
         <div className="md:col-span-2">
           <ChartCard title={t("grafik.tren")} subtitle={t("grafik.trenSub")}>
-            {hasilRuns.memuat ? <Skeleton className="h-[220px]" /> : <RunTrends daily={daily} />}
+            {gagal ? (
+              <GagalRuns />
+            ) : hasilRuns.memuat ? (
+              <Skeleton className="h-[220px]" />
+            ) : (
+              <RunTrends daily={daily} />
+            )}
           </ChartCard>
         </div>
         <div className="md:col-span-1">
           <ChartCard title={t("grafik.distribusi")} subtitle={t("grafik.distribusiSub")}>
-            {hasilRuns.memuat ? <Skeleton className="h-[180px]" /> : <RunDistribution totals={totals} />}
+            {gagal ? (
+              <GagalRuns />
+            ) : hasilRuns.memuat ? (
+              <Skeleton className="h-[180px]" />
+            ) : (
+              <RunDistribution totals={totals} />
+            )}
           </ChartCard>
         </div>
       </div>
@@ -56,9 +72,29 @@ export function OverviewAnalytics({
 
       <BlokBeranda id="kegiatan" judul={t("beranda.blokKegiatan")} tampilan={tp}>
         <div className="mt-4">
-          <RecentRuns runs={data?.runs ?? []} stale={hasilRuns.stale} />
+          {gagal ? (
+            <Card>
+              <GagalRuns />
+            </Card>
+          ) : (
+            <RecentRuns runs={data?.runs ?? []} stale={hasilRuns.stale} />
+          )}
         </div>
       </BlokBeranda>
     </>
+  );
+}
+
+/**
+ * Pesan pengganti saat `/api/runs` gagal. Kartu pipeline tetap dirender dari
+ * `/api/active` (sumber lain), jadi yang diganti hanya blok yang datanya hilang.
+ */
+function GagalRuns() {
+  const { t } = useBahasa();
+  return (
+    <div role="alert" className="py-8 text-center">
+      <p className="text-sm font-medium text-red-700 dark:text-red-300">{t("beranda.gagal")}</p>
+      <p className="mt-1 text-xs text-gray-500 dark:text-[#c9d1d9]">{t("beranda.gagalSub")}</p>
+    </div>
   );
 }

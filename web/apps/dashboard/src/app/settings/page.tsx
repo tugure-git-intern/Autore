@@ -110,10 +110,13 @@ export default function SettingsPage() {
       );
       await muat();
     } catch (err) {
-      // 409 (revisi basi / env menimpa) dan 400 (tanpa admin) dijelaskan oleh
-      // server: tampilkan kalimatnya dan muat ulang keadaan sebenarnya.
+      // Server menjelaskan penolakannya; kalimatnya ditampilkan apa adanya.
       kirimToast(err instanceof Error ? err.message : t("setelan.simpanGagal"), "gagal");
-      await muat();
+      // 409 = revisi basi / env menimpa: suntingan sudah tidak bisa dipakai,
+      // jadi muat ulang keadaan sebenarnya. 400 = isian ditolak (mis. login
+      // tidak sah) dan suntingannya masih berguna — membuangnya hanya memaksa
+      // admin mengetik ulang seluruh daftar.
+      if (!(err instanceof GalatPengaturan) || err.status !== 400) await muat();
     } finally {
       setMenyimpan(false);
     }

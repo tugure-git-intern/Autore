@@ -139,8 +139,11 @@ test("Overview tetap tampil saat /api/runs gagal", async () => {
     </StatusProvider>,
   );
 
-  expect(await screen.findByText("Belum ada build dalam 7 hari terakhir")).toBeInTheDocument();
-  expect(screen.getByText("Belum ada build")).toBeInTheDocument();
+  // Keadaan kosong tidak boleh menyamar jadi "tidak ada build": tiga blok yang
+  // datanya hilang (tren, distribusi, riwayat) harus mengaku gagal.
+  expect(await screen.findAllByText("Status Autore belum tersedia.")).toHaveLength(3);
+  expect(screen.queryByText("Belum ada build")).toBeNull();
+  expect(screen.queryByText("Belum ada build dalam 7 hari terakhir")).toBeNull();
   expect(screen.getByText("Aplikasi")).toBeInTheDocument();
   expect(screen.getByRole("heading", { name: "Dashboard" })).toBeInTheDocument();
 });

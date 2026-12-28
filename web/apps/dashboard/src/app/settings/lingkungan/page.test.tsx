@@ -136,6 +136,25 @@ describe("LingkunganPage", () => {
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 
+  it("400 dari server tidak menghapus suntingan yang belum tersimpan", async () => {
+    const fetch = vi.spyOn(client, "fetchLingkungan").mockResolvedValue(PETA);
+    vi.spyOn(client, "simpanLingkungan").mockRejectedValueOnce(
+      new GalatPengaturan("Port 8301 dipakai lebih dari satu app.", 400),
+    );
+    const kirim = renderHalaman();
+
+    await waitFor(() => expect(screen.getByLabelText("Port staging untuk cek")).toBeTruthy());
+    fireEvent.change(screen.getByLabelText("Port staging untuk cek"), { target: { value: "8305" } });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+    await waitFor(() =>
+      expect(kirim).toHaveBeenCalledWith("Port 8301 dipakai lebih dari satu app.", "gagal"),
+    );
+    // Isian salah: admin harus bisa membetulkan, jadi peta tidak dimuat ulang.
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(screen.getByLabelText("Port staging untuk cek")).toHaveProperty("value", "8305");
+  });
+
   it("403 dirender sebagai kartu akses ditolak, bukan tabel kosong", async () => {
     vi.spyOn(client, "fetchLingkungan").mockRejectedValueOnce(
       new GalatPengaturan("Halaman ini hanya untuk admin.", 403),

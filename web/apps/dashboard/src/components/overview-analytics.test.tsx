@@ -128,6 +128,20 @@ describe("OverviewAnalytics", () => {
     expect(screen.getByText("1 berjalan atau menunggu")).toBeInTheDocument();
   });
 
+  it("menampilkan pesan galat, bukan 'Belum ada build', saat /api/runs gagal", async () => {
+    stub(async () => {
+      throw new Error("runs mati");
+    });
+
+    renderAnalytics();
+
+    // Tiga blok yang datanya hilang: tren, distribusi, dan riwayat build.
+    expect(await screen.findAllByText("Status Autore belum tersedia.")).toHaveLength(3);
+    // Inti bug: keadaan kosong tidak boleh menyamar jadi "tidak ada build".
+    expect(screen.queryByText("Belum ada build")).toBeNull();
+    expect(screen.queryByText("Belum ada build dalam 7 hari terakhir")).toBeNull();
+  });
+
   it("Sync menukar isi Riwayat Build ke payload baru, tanpa reload", async () => {
     let tarikan = 0;
     stub(async () => {

@@ -33,7 +33,7 @@ mod tui;
 mod updater;
 mod workspace;
 
-use clap::{Parser, Subcommand};
+use clap::{FromArgMatches, Parser, Subcommand};
 use colored::Colorize;
 use inquire::ui::{Color, RenderConfig, StyleSheet, Styled};
 use inquire::{Confirm, CustomType, Password, PasswordDisplayMode, Select, Text};
@@ -49,7 +49,11 @@ use templates::{
 #[command(
     name = "autore",
     version = env!("AUTORE_VERSION"),
-    about = "Autore CLI — DevSecOps & CI/CD Platform Tooling for Tugu Re IT Team"
+    about = "Autore — alat DevSecOps & CI/CD untuk tim",
+    // clap menulis teks bawaan ini dalam bahasa Inggris; seluruh bantuan lain
+    // berbahasa Indonesia, jadi tiga baris ini ikut diterjemahkan.
+    help_template = "{about-with-newline}\nPemakaian: {usage}\n\n{subcommands}\nOpsi:\n{options}{after-help}",
+    after_help = "Alias: in=init, doc=doctor, dep=deploy, qs=quick-start, st=status.\nContoh: autore doctor --bersihkan"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -1130,9 +1134,8 @@ enum Commands {
         manual: bool,
     },
 
-    /// Jalankan project di laptop ini: buat Dockerfile kalau belum ada, build, lalu
-    /// jalankan container. Repo GitHub & Jenkins tetap manual.
-    /// Compose Watch aktif kecuali gunakan --no-watch.
+    /// Jalankan project ini di laptop: buat Dockerfile kalau belum ada, build, lalu
+    /// jalankan container.
     Dev {
         /// Nama aplikasi (default: nama folder)
         #[arg(long)]
@@ -1269,7 +1272,7 @@ enum Commands {
         #[arg(long, default_value_t = 200)]
         lines: usize,
 
-        /// Keluarkan satu potongan JSON (dipakai dashboard)
+        /// Keluarkan satu potongan JSON
         #[arg(long)]
         json: bool,
     },
@@ -1447,7 +1450,7 @@ enum Commands {
     #[command(hide = true)]
     DeleteProject,
 
-    /// Tampilkan kemampuan mesin ini sebagai data (dipakai dashboard web)
+    /// Tampilkan kemampuan mesin ini sebagai data
     Kemampuan,
 
     /// Histori build dari Jenkins (7 hari terakhir) untuk grafik dashboard
@@ -1465,7 +1468,7 @@ enum Commands {
         limit: usize,
     },
 
-    /// Status sistem & pipeline terakhir dari simpanan pipeline (dipakai dashboard web)
+    /// Status sistem & pipeline terakhir
     #[command(visible_alias = "st")]
     Status {
         /// Cetak satu objek JSON kanonik sesuai kontrak dashboard
@@ -1473,14 +1476,14 @@ enum Commands {
         json: bool,
     },
 
-    /// Pipeline yang sedang berjalan atau menunggu di Jenkins (dipakai dashboard web)
+    /// Pipeline yang sedang berjalan atau menunggu di Jenkins
     Active {
         /// Cetak satu objek JSON sesuai kontrak `/api/active`
         #[arg(long)]
         json: bool,
     },
 
-    /// Daftar dependensi dari SBOM CycloneDX hasil build (dipakai dashboard web)
+    /// Daftar dependensi dari SBOM CycloneDX hasil build
     Sbom {
         /// Id aplikasi di registry Autore (contoh: tes-web)
         #[arg(long)]
@@ -1503,13 +1506,13 @@ enum Commands {
         action: lingkungan::EnvAction,
     },
 
-    /// Catat kemajuan pipeline ke simpanan status (dipakai pipeline Jenkins)
+    /// Catat kemajuan pipeline ke simpanan status
     Pipeline {
         #[command(subcommand)]
         aksi: PipelineAksi,
     },
 
-    /// Penjaga port: pastikan port deploy memang milik app ini (dipakai pipeline)
+    /// Penjaga port: pastikan port deploy memang milik app ini
     Port {
         #[command(subcommand)]
         aksi: port::Aksi,
@@ -1533,7 +1536,7 @@ enum PipelineAksi {
     /// Rekam satu peristiwa (tahap/status/log) ke dashboard-status.json
     Record(pipeline_record::Rekaman),
 
-    /// Identitas aplikasi dari nama job Jenkins + ledger (dipakai shared library)
+    /// Identitas aplikasi dari nama job Jenkins + ledger
     Identity(pipeline_identity::Tanya),
 }
 
@@ -1575,12 +1578,69 @@ enum HookAction {
     },
 }
 
+/// Judul baku tiap bantuan. clap menulis "Usage"/"Options" dalam bahasa
+/// Inggris, dan `help_template` berlaku per Command, bukan diwarisi anak.
+const TEMPLATE_BANTUAN: &str =
+    "{about-with-newline}\nPemakaian: {usage}\n\n{subcommands}\nOpsi:\n{options}{after-help}";
+
+/// Command daun tidak punya daftar subcommand; memakai template di atas
+/// menyisakan satu baris kosong dobel sebelum "Opsi:".
+const TEMPLATE_DAUN: &str =
+    "{about-with-newline}\nPemakaian: {usage}\n\nOpsi:\n{options}{after-help}";
+
+/// Terjemahkan teks bawaan clap pada satu command dan seluruh anak-cucunya.
+fn indonesiakan(mut cmd: clap::Command) -> clap::Command {
+    // `help` dan `version` baru dibuat clap saat command di-build, jadi
+    // argumennya cuma bisa ditimpa sesudah build().
+    cmd.build();
+    let nama: Vec<String> = cmd
+        .get_subcommands()
+        .map(|c| c.get_name().to_string())
+        .collect();
+    let bercabang = nama.iter().any(|n| n != "help");
+    for n in nama {
+        cmd = cmd.mut_subcommand(&n, indonesiakan);
+    }
+    let punya = |id: &str| cmd.get_arguments().any(|a| a.get_id() == id);
+    let (help, versi) = (punya("help"), punya("version"));
+    cmd = cmd.help_template(if bercabang {
+        TEMPLATE_BANTUAN
+    } else {
+        TEMPLATE_DAUN
+    });
+    // Command tanpa anak tidak punya subcommand `help`; memanggil
+    // mut_subcommand untuknya panic.
+    if cmd.get_subcommands().any(|c| c.get_name() == "help") {
+        cmd = cmd.mut_subcommand("help", |c| {
+            c.about("Tampilkan bantuan untuk perintah tertentu")
+        });
+    }
+    if help {
+        cmd = cmd.mut_arg("help", |a| a.help("Tampilkan bantuan"));
+    }
+    if versi {
+        cmd = cmd.mut_arg("version", |a| a.help("Tampilkan versi"));
+    }
+    cmd
+}
+
+/// Command clap dengan teks bawaan berbahasa Indonesia.
+fn bantuan_indonesia() -> clap::Command {
+    use clap::CommandFactory;
+    indonesiakan(Cli::command())
+}
+
 fn main() {
     if let Ok(exe) = std::env::current_exe() {
         updater::cleanup_stale_old_binary(&exe);
     }
     inquire::set_global_render_config(claude_render_config());
-    let cli = Cli::parse();
+    // Tiga teks bantuan terakhir ("Print help" dan sejenisnya) datang dari clap
+    // sendiri, bukan dari atribut kita, jadi hanya bisa ditimpa lewat builder.
+    let cli = match bantuan_indonesia().try_get_matches() {
+        Ok(m) => Cli::from_arg_matches(&m).unwrap_or_else(|e| e.exit()),
+        Err(e) => e.exit(),
+    };
     if let Some(command) = cli.command {
         let code = execute_command(command, false, &mut None);
         if code != 0 {
@@ -3472,6 +3532,27 @@ mod tests {
             .clone();
         let bantuan = status.render_long_help().to_string();
         assert!(bantuan.contains("--json"), "{bantuan}");
+    }
+
+    #[test]
+    fn bantuan_tidak_menyisakan_teks_inggris_bawaan_clap() {
+        // clap menulis "Usage:", "Options:", "Print help" dalam bahasa Inggris
+        // dan tidak bisa diterjemahkan lewat atribut; bantuan kita berbahasa
+        // Indonesia, jadi sisa kata itu berarti terjemahannya bocor.
+        fn periksa(cmd: &clap::Command, jalur: &str, temuan: &mut Vec<String>) {
+            let teks = cmd.clone().render_help().to_string();
+            for inggris in ["Usage:", "Options:", "Print help", "Print version"] {
+                if teks.contains(inggris) {
+                    temuan.push(format!("{jalur}: {inggris}"));
+                }
+            }
+            for anak in cmd.get_subcommands() {
+                periksa(anak, &format!("{jalur} {}", anak.get_name()), temuan);
+            }
+        }
+        let mut temuan = Vec::new();
+        periksa(&super::bantuan_indonesia(), "autore", &mut temuan);
+        assert!(temuan.is_empty(), "teks Inggris tersisa: {temuan:#?}");
     }
 
     #[test]

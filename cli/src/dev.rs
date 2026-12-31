@@ -817,6 +817,31 @@ pub(crate) fn tunggu_health(port: u16, path: &str, batas: Duration, jeda: Durati
 
 /// Pemeriksa berjalan di thread sendiri: `compose up --watch` memblokir, jadi
 /// hasil tidak boleh ditunggu di jalur utama.
+/// Batas menunggu port host mulai dilayani container. Build pertama
+/// (`compose up --build` mengunduh base image lalu kompilasi) bisa bermenit-
+/// menit; jendela health baru boleh berputar setelah ada yang mendengarkan.
+pub(crate) const BATAS_KONEK_DEV: Duration = Duration::from_secs(600);
+
+fn port_terbuka(port: u16) -> bool {
+    let alamat = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+    std::net::TcpStream::connect_timeout(&alamat, Duration::from_millis(500)).is_ok()
+}
+
+/// Tunggu sampai port host dilayani container; `false` kalau batas habis.
+fn tunggu_port_terbuka(port: u16, batas: Duration, jeda: Duration) -> bool {
+    let mulai = std::time::Instant::now();
+    loop {
+        if port_terbuka(port) {
+            return true;
+        }
+        let lewat = mulai.elapsed();
+        if lewat >= batas {
+            return false;
+        }
+        std::thread::sleep(jeda.min(batas.saturating_sub(lewat)));
+    }
+}
+
 pub(crate) fn mulai_pemeriksa_health<F>(
     port: u16,
     path: String,
@@ -827,6 +852,10 @@ pub(crate) fn mulai_pemeriksa_health<F>(
     F: FnOnce(HasilHealth) + Send + 'static,
 {
     std::thread::spawn(move || {
+        // Tunggu container benar-benar melayani port dulu. Kalau `batas` dihitung
+        // sejak sekarang (sebelum build), build pertama yang lebih lama dari 30
+        // detik memunculkan peringatan palsu "Pintu kesehatan belum menjawab".
+        tunggu_port_terbuka(port, BATAS_KONEK_DEV, jeda);
         let hasil = tunggu_health(port, &path, batas, jeda);
         lapor(hasil);
     });
@@ -2550,6 +2579,63 @@ mod tests {
         assert!(
             matches!(hasil, HasilHealth::Sehat { .. }),
             "app yang siap setelah 400 ms harus lulus, dapat {hasil:?}"
+        );
+    }
+    #[test]
+    fn mulai_pemeriksa_health_menunggu_port_sebelum_menghitung_batas() {
+        use std::io::{Read, Write};
+        use std::sync::mpsc;
+
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        drop(listener);
+        let (tx, rx) = mpsc::channel();
+        mulai_pemeriksa_health(
+            port,
+            "/health".to_string(),
+            Duration::from_millis(300),
+            Duration::from_millis(50),
+            move |hasil| {
+                let _ = tx.send(hasil);
+            },
+        );
+        // "Build" baru selesai setelah jendela 300 ms lewat: pemeriksa tidak
+        // boleh menyerah sebelum port dilayani (itu peringatan palsu yang dulu
+        // muncul di Go/Java/.NET/PHP saat build pertama lebih lama dari 30 detik).
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(600));
+            let listener = std::net::TcpListener::bind(("127.0.0.1", port)).unwrap();
+            for koneksi in listener.incoming().take(50) {
+                let Ok(mut stream) = koneksi else { continue };
+                let mut buf = [0u8; 1024];
+                let _ = stream.read(&mut buf);
+                let _ = stream.write_all(jawaban_http("200 OK", "{\"status\":\"ok\"}").as_bytes());
+                let _ = stream.flush();
+            }
+        });
+        let hasil = rx
+            .recv_timeout(Duration::from_secs(10))
+            .expect("pemeriksa harus melapor");
+        assert!(
+            matches!(hasil, HasilHealth::Sehat { .. }),
+            "dapat {hasil:?}"
+        );
+    }
+
+    #[test]
+    fn tunggu_port_terbuka_menyerah_saat_batas_habis() {
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        drop(listener);
+        let mulai = std::time::Instant::now();
+        assert!(!tunggu_port_terbuka(
+            port,
+            Duration::from_millis(200),
+            Duration::from_millis(50),
+        ));
+        assert!(
+            mulai.elapsed() < Duration::from_secs(5),
+            "harus berhenti sendiri saat batas habis"
         );
     }
 }

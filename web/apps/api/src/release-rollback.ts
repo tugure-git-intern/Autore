@@ -1,4 +1,3 @@
-import { spawn as spawnProses } from "node:child_process";
 import {
   aksiRollback,
   type Deployment,
@@ -14,6 +13,7 @@ import { bacaLingkungan, type KonfigLingkungan } from "./lingkungan";
 import { appDariId, bacaLedgerMentah, jalurLedger } from "./release-approval";
 import { pathHealthDeployment } from "./release-promote";
 import type { Identitas } from "./session";
+import { jalankanAutore } from "./jalankan-autore";
 
 export type EnvironmentRollback = "staging" | "production";
 
@@ -92,18 +92,6 @@ export function pilihTargetRollback(
 export type RollbackHandler = {
   rollback(id: string, environment: EnvironmentRollback, aktor: Identitas): Promise<HasilRollback>;
 };
-
-async function jalankanAutore(bin: string, args: string[]): Promise<{ code: number; stderr: string }> {
-  return await new Promise((resolve) => {
-    const anak = spawnProses(bin, args, { stdio: ["ignore", "ignore", "pipe"] });
-    let stderr = "";
-    anak.stderr?.on("data", (potongan: Buffer) => {
-      if (stderr.length < 4000) stderr += potongan.toString();
-    });
-    anak.on("error", (error) => resolve({ code: 127, stderr: error.message }));
-    anak.on("close", (code) => resolve({ code: code ?? 1, stderr: stderr.trim() }));
-  });
-}
 
 export function jobRollback(app: string): string {
   return `${app}-rollback`;

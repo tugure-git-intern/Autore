@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { ReleaseEvent } from "@autore/contracts";
 import { lepasSemuaKunci } from "./kunci";
 import { hatchPromote } from "./release-promote";
+import { jalankanAutore } from "./jalankan-autore";
 import type { Identitas } from "./session";
 
 const COMMIT = "a".repeat(40);
@@ -475,5 +476,19 @@ describe("jejak audit promosi", () => {
     } finally {
       lepasSemuaKunci();
     }
+  });
+});
+
+describe("jalankanAutore", () => {
+  it("proses CLI yang menggantung dibunuh setelah batas waktu (kode 124)", async () => {
+    const mulai = Date.now();
+    const hasil = await jalankanAutore(process.execPath, ["-e", "setTimeout(() => {}, 10000)"], 120);
+    expect(hasil.code).toBe(124);
+    expect(Date.now() - mulai).toBeLessThan(5_000);
+  });
+
+  it("proses yang selesai cepat tetap memakai exit code aslinya", async () => {
+    const hasil = await jalankanAutore(process.execPath, ["-e", "process.exit(3)"], 5_000);
+    expect(hasil.code).toBe(3);
   });
 });

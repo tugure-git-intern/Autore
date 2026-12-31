@@ -679,6 +679,30 @@ fn passwd_entry(isi: &str, user: &str) -> Option<(PathBuf, u32)> {
     })
 }
 
+/// Berapa salinan `.bak-<versi>` per unit yang disimpan. Dulu semua versi
+/// disimpan selamanya: 209 berkas menumpuk di folder unit.
+const SIMPAN_CADANGAN_UNIT: usize = 3;
+
+/// Buang cadangan unit systemd lama untuk satu berkas, sisakan yang terbaru.
+fn pangkas_cadangan_unit(tujuan: &Path, nama: &str) {
+    let awalan = format!("{nama}.bak-");
+    let mut cadangan: Vec<(std::time::SystemTime, PathBuf)> = match fs::read_dir(tujuan) {
+        Ok(isi) => isi
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().starts_with(&awalan))
+            .filter_map(|e| {
+                let waktu = e.metadata().and_then(|m| m.modified()).ok()?;
+                Some((waktu, e.path()))
+            })
+            .collect(),
+        Err(_) => return,
+    };
+    cadangan.sort_by_key(|(waktu, _)| *waktu);
+    for (_, path) in cadangan.into_iter().rev().skip(SIMPAN_CADANGAN_UNIT) {
+        let _ = fs::remove_file(path);
+    }
+}
+
 /// Salin unit dari `deploy/` ke `~/.config/systemd/user/`, cadangkan yang lama dulu.
 /// Unit yang tidak ada di repo tidak dihapus.
 fn rapikan_unit(home: &Path, repo: &Path, versi: &str) -> Vec<String> {
@@ -701,6 +725,7 @@ fn rapikan_unit(home: &Path, repo: &Path, versi: &str) -> Vec<String> {
                 ));
                 continue;
             }
+            pangkas_cadangan_unit(&tujuan, &nama.to_string_lossy());
         }
         if let Err(e) = fs::copy(&sumber, &pasang) {
             gagal.push(format!(
@@ -1137,6 +1162,42 @@ mod tests {
             fs::read_to_string(unit_dir.join("a.service.bak-9.9.9")).unwrap(),
             "lama"
         );
+    }
+
+    /// Cadangan unit menumpuk tiap rilis (satu `.bak-<versi>` per unit); yang lama
+    /// harus dibuang supaya folder unit tidak berisi ratusan berkas mati.
+    #[test]
+    fn rapikan_menyisakan_tiga_cadangan_unit() {
+        let tmp = TempDir::new().unwrap();
+        let home = tmp.path().join("home");
+        let repo = tmp.path().join("repo");
+        let unit_dir = home.join(".config/systemd/user");
+        fs::create_dir_all(&unit_dir).unwrap();
+        fs::create_dir_all(repo.join("deploy")).unwrap();
+        fs::write(unit_dir.join("a.service"), "lama").unwrap();
+        fs::write(repo.join("deploy/a.service"), "baru").unwrap();
+        for i in 1..=5u64 {
+            let p = unit_dir.join(format!("a.service.bak-0.0.{i}"));
+            fs::write(&p, "isi").unwrap();
+            let f = fs::OpenOptions::new().write(true).open(&p).unwrap();
+            let waktu =
+                std::time::SystemTime::now() - std::time::Duration::from_secs(3600 * (6 - i));
+            f.set_modified(waktu).unwrap();
+        }
+
+        let _ = rapikan_unit(&home, &repo, "9.9.9");
+
+        let sisa: Vec<String> = fs::read_dir(&unit_dir)
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().to_string())
+            .filter(|n| n.starts_with("a.service.bak-"))
+            .collect();
+        assert_eq!(sisa.len(), 3, "{sisa:?}");
+        assert!(unit_dir.join("a.service.bak-9.9.9").exists(), "{sisa:?}");
+        assert!(unit_dir.join("a.service.bak-0.0.5").exists(), "{sisa:?}");
+        assert!(unit_dir.join("a.service.bak-0.0.4").exists(), "{sisa:?}");
+        assert!(!unit_dir.join("a.service.bak-0.0.3").exists(), "{sisa:?}");
     }
 
     /// Kegagalan salin harus dilaporkan tanpa menghentikan unit lain.

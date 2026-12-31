@@ -487,6 +487,24 @@ describe("quick-start", () => {
     expect(out.ok === false && out.output).toContain("1/4");
   });
 
+  it("quick-start yang timeout tetap meninggalkan jejak audit", async () => {
+    const dir = await workspace(["tes-web"]);
+    const audit = vi.fn();
+    const { actions } = make(dir, {
+      audit,
+      spawn: vi.fn(async () => {
+        throw Object.assign(new Error("killed"), { code: "ETIMEDOUT" });
+      }),
+    });
+
+    const out = await actions.quickStart(INPUT);
+
+    expect(out).toMatchObject({ ok: false, status: 504 });
+    expect(audit).toHaveBeenCalledWith(
+      expect.objectContaining({ action: "quick-start", target: "coba-web", exit: -1 }),
+    );
+  });
+
   it("menerjemahkan timeout jadi 504 dan perintah-hilang jadi 503", async () => {
     const dir = await workspace(["tes-web"]);
     const timeout = make(dir, {

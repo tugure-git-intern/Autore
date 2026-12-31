@@ -563,6 +563,16 @@ export function hatchActions(deps: {
         });
       } catch (error) {
         const code = (error as { code?: unknown }).code;
+        // Sama seperti `run`/`remove`: percobaan yang tidak sempat jalan tetap
+        // meninggalkan jejak siapa yang menekan tombol (`exit: -1` = tidak pernah
+        // ada exit code dari CLI).
+        await audit({
+          login: author?.login ?? "",
+          email: author?.email ?? "",
+          action: kind,
+          target: nama,
+          exit: -1,
+        });
         if (code === "ETIMEDOUT") {
           return failed(
             504,

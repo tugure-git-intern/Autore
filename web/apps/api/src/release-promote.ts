@@ -1,4 +1,3 @@
-import { spawn as spawnProses } from "node:child_process";
 import {
   digantikanDiStaging,
   type Deployment,
@@ -12,6 +11,7 @@ import { catatAudit, type PencatatAudit } from "./audit";
 import { ambilKunci } from "./kunci";
 import { bacaLingkungan, type KonfigLingkungan } from "./lingkungan";
 import { appDariId, bacaLedgerMentah, jalurLedger } from "./release-approval";
+import { jalankanAutore } from "./jalankan-autore";
 import type { Identitas } from "./session";
 
 export type HasilPromote =
@@ -42,25 +42,6 @@ export type PromoteDeps = {
 export type PromoteHandler = {
   promote(id: string, aktor: Identitas): Promise<HasilPromote>;
 };
-
-async function jalankanAutore(
-  bin: string,
-  args: string[],
-): Promise<{ code: number; stderr: string }> {
-  return await new Promise((resolve) => {
-    const anak = spawnProses(bin, args, {
-      stdio: ["ignore", "ignore", "pipe"],
-    });
-    let stderr = "";
-    anak.stderr?.on("data", (potongan: Buffer) => {
-      if (stderr.length < 4000) stderr += potongan.toString();
-    });
-    anak.on("error", (error) => resolve({ code: 127, stderr: error.message }));
-    anak.on("close", (code) =>
-      resolve({ code: code ?? 1, stderr: stderr.trim() }),
-    );
-  });
-}
 
 export function jobPromote(app: string): string {
   return `${app}-promote`;

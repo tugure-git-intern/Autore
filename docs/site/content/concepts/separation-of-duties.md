@@ -40,6 +40,11 @@ cannot then promote that same release: `POST /api/releases/:id/promote` compares
 token with `autore release verify-approval` before it deploys anything
 (`Jenkinsfile.promote`).
 
+Rollback runs through its own signed token: `trigger-rollback` signs one over the release,
+actor, environment, deployment target, digest, port, and health path, and
+`Jenkinsfile.rollback` verifies it with `autore release verify-rollback` before deploying.
+A promotion token cannot be reused for a rollback.
+
 The roles document still marks accounts that hold both capabilities (`kuasa ganda`),
 because the capability itself is real — what is enforced is that one person cannot
 approve and promote the same release.

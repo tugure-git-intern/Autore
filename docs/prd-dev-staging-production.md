@@ -181,8 +181,12 @@ lalu atomic rename; atomic rename saja tidak mencegah lost update. Lock deploy
 - **Empat mata production**: approval role minimal `qa`, promosi role `admin`, dan
   dua aksi wajib dari login berbeda. Dashboard memeriksa identitas sesi; `Jenkinsfile.promote`
   juga menjalankan `autore release verify-approval` sebelum deploy, jadi pemicu langsung
-  di Jenkins tidak melewati pemeriksaan approval. Batas: Jenkins menerima `PROMOTE_ACTOR`
-  sebagai parameter biasa; orang yang punya hak memicu job dapat memalsukan nama pelaku.
+  di Jenkins tidak melewati pemeriksaan approval. Batas: parameter `PROMOTE_ACTOR` dan
+  `ROLLBACK_ACTOR` bukan identitas terautentikasi, tetapi nilainya ikut ditandatangani di
+  token, jadi mengganti nama pelaku membatalkan token dan job ditolak.
+- **Rollback production juga digerbang**: `Jenkinsfile.rollback` stage 2 memverifikasi
+  `ROLLBACK_APPROVAL_TOKEN` lewat `autore release verify-rollback` sebelum menyentuh docker,
+  jadi job rollback yang dipicu langsung ke Jenkins tanpa token tidak jalan.
 
 ## 10. Risiko
 

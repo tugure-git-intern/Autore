@@ -61,10 +61,11 @@ Aturan body (ditegakkan 400):
 
 ## Yang dijalankan di belakang
 
-1. API menjalankan `autore release trigger-rollback` untuk job Jenkins `<app>-rollback` (`Jenkinsfile.rollback`), agent `vps-runner-1`. Kalau job belum ada (HTTP 404), CLI mendaftarkan job dari repo Autore `main` lalu memicu rollback dalam request yang sama.
-2. Job memakai binary kanonik `/usr/local/lib/autore-ci/autore` + `ci-deploy-by-digest.sh` mode rollback.
-3. Skrip menarik image **by digest**, mengganti container, lalu health check.
-4. Hasil ditulis sebagai event `deploy_result` (tidak ada kind `rollback`) dengan `outcome` `rolled_back`, `rollback_failed`, atau `failed_no_active`, dan `health` `ok`/`gagal`.
+1. API menjalankan `autore release trigger-rollback` untuk job Jenkins `<app>-rollback` (`Jenkinsfile.rollback`), agent `vps-runner-1`. CLI menyegarkan XML job dari repo Autore `main` (membuat job kalau belum ada) lalu memicu rollback dalam request yang sama, dengan `ROLLBACK_APPROVAL_TOKEN` bertanda tangan.
+2. Stage 2 job memverifikasi token itu lewat `autore release verify-rollback` (helper root `autore-verify-rollback`) sebelum menyentuh docker: token mengikat release, pelaku, environment, deployment target, digest, port, dan path health. Memicu job langsung ke Jenkins tanpa token ditolak.
+3. Job memakai binary kanonik `/usr/local/lib/autore-ci/autore` + `ci-deploy-by-digest.sh` mode rollback.
+4. Skrip menarik image **by digest**, mengganti container, lalu health check.
+5. Hasil ditulis sebagai event `deploy_result` (tidak ada kind `rollback`) dengan `outcome` `rolled_back`, `rollback_failed`, atau `failed_no_active`, dan `health` `ok`/`gagal`.
 
 Satu job per commit; tidak ada retry otomatis dan tidak ada rollback berantai.
 

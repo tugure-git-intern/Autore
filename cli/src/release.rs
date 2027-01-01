@@ -1461,7 +1461,7 @@ mod tests {
         beda_env.environment = "staging".into();
         let mut beda_deployment = args_rollback(RILIS, "admin-dua");
         beda_deployment.deployment_id = "tes-testing-production-1".into();
-        let mut beda_actor = args_rollback(RILIS, "orang-lain");
+        let beda_actor = args_rollback(RILIS, "orang-lain");
         let mut beda_port = args_rollback(RILIS, "admin-dua");
         beda_port.deploy_port = 8153;
         for kasus in [

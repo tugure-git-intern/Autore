@@ -146,6 +146,30 @@ pub fn muatan(
     )
 }
 
+/// Muatan rollback. Berbeda dari promosi: environment dan deployment target ikut
+/// ditandatangani, dan ada penanda `rollback` di depan supaya token promosi tidak
+/// bisa dipakai ulang untuk rollback (dan sebaliknya).
+pub fn muatan_rollback(
+    release_id: &str,
+    actor: &str,
+    environment: &str,
+    deployment_id: &str,
+    digest: &str,
+    deploy_port: u16,
+    health_path: &str,
+) -> String {
+    format!(
+        "rollback\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
+        release_id.trim(),
+        actor.trim().to_lowercase(),
+        environment.trim(),
+        deployment_id.trim(),
+        digest.trim(),
+        deploy_port,
+        health_path.trim()
+    )
+}
+
 /// Token = `v1:<kedaluwarsa>:<mac>`. MAC menutup versi, masa berlaku, dan muatan,
 /// jadi token tidak bisa dipakai untuk release/digest/port lain.
 pub fn buat_token(kunci: &[u8], muatan: &str, kedaluwarsa: u64) -> String {

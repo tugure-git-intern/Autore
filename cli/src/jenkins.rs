@@ -119,16 +119,22 @@ pub fn xml_escape(input: &str) -> String {
 
 /// Parameter job rollback. Didaftarkan di XML job supaya `buildWithParameters`
 /// benar-benar mengantarkan nilainya (parameter yang tidak terdaftar diabaikan Jenkins).
-pub const ROLLBACK_PARAMS: [&str; 7] = [
+pub const ROLLBACK_PARAMS: [&str; 9] = [
     "ROLLBACK_APP",
     "ROLLBACK_ENVIRONMENT",
     "ROLLBACK_DIGEST",
     "ROLLBACK_DEPLOYMENT_ID",
     "ROLLBACK_RELEASE_ID",
     "ROLLBACK_ACTOR",
+    // Port host rollback: wajib terdaftar, kalau tidak Jenkins membuang nilainya
+    // dan rollback saat container aktif sudah hilang tidak bisa menentukan port.
+    "ROLLBACK_DEPLOY_PORT",
     // Path health app: rollback production memakai gerbang yang sama ketatnya
     // dengan promosi, tidak ada fallback "/".
     "ROLLBACK_HEALTH_PATH",
+    // Token tanda tangan dari `release trigger-rollback`; tanpa ini job rollback
+    // yang dipicu langsung ke Jenkins ditolak sebelum menyentuh docker.
+    "ROLLBACK_APPROVAL_TOKEN",
 ];
 
 /// Parameter job promosi production. Sama seperti rollback, harus terdaftar

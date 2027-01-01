@@ -89,4 +89,16 @@ if "${BIN}" release sign-approval --release-id "${RILIS}" --actor budi --digest 
   gagal "sign-approval seharusnya gagal bila kunci approval tidak ada"
 fi
 
+# 7. Jenkinsfile.rollback wajib memakai gerbang token yang sama kerasnya:
+#    job rollback bisa dipicu langsung ke Jenkins, dan tanpa token siapa pun bisa
+#    mengembalikan port aktif ke digest pilihannya sendiri.
+ROLLBACK="${ROOT_DIR}/Jenkinsfile.rollback"
+grep -q "ROLLBACK_APPROVAL_TOKEN" "${ROLLBACK}" || gagal "Jenkinsfile.rollback tidak punya parameter ROLLBACK_APPROVAL_TOKEN"
+grep -q "autore-verify-rollback" "${ROLLBACK}" || gagal "Jenkinsfile.rollback harus verifikasi lewat helper root, bukan baca kunci sendiri"
+grep -q 'RB_TOKEN' "${ROLLBACK}" || gagal "Jenkinsfile.rollback tidak membaca token"
+grep -q -- '--token "\$RB_TOKEN"' "${ROLLBACK}" || gagal "Jenkinsfile.rollback tidak meneruskan token ke verify-rollback"
+for terikat in '--digest "\$RB_DIGEST"' '--environment "\$RB_ENV"' '--deployment-id "\$RB_DEPLOYMENT_ID"' '--deploy-port' '--release-id "\$RB_RELEASE_ID"'; do
+  grep -q -- "${terikat}" "${ROLLBACK}" || gagal "token rollback tidak terikat: ${terikat}"
+done
+
 echo "OK: gerbang empat mata promosi production memakai token tanda tangan."

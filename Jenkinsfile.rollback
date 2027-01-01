@@ -33,6 +33,7 @@ pipeline {
         string(name: 'ROLLBACK_ACTOR', defaultValue: '', description: 'Login pelaku rollback')
         string(name: 'ROLLBACK_DEPLOY_PORT', defaultValue: '', description: 'Port host container rollback (wajib kalau container aktif sudah hilang)')
         string(name: 'ROLLBACK_HEALTH_PATH', defaultValue: '/health', description: 'Path health app (mis. /actuator/health untuk Spring)')
+        string(name: 'ROLLBACK_APPROVAL_TOKEN', defaultValue: '', description: 'Token tanda tangan approval rollback dari CLI (diisi trigger-rollback)')
     }
 
     stages {
@@ -72,7 +73,51 @@ pipeline {
             }
         }
 
-        stage('2. Rollback by Digest') {
+        stage('2. Validasi Token Rollback') {
+            steps {
+                // Parameter job saja tidak cukup: siapa pun yang bisa memicu job ini
+                // bisa mengisi ROLLBACK_ACTOR, DIGEST, dan DEPLOYMENT_ID sembarang.
+                // Token mengikat release, pelaku, environment, deployment target,
+                // digest, port, dan path health; tanpa kunci approval token tidak
+                // bisa dibuat, jadi rollback ditolak sebelum menyentuh docker.
+                withEnv([
+                    "AUTORE_BIN=${AUTORE_BIN}",
+                    "RB_RELEASE_ID=${params.ROLLBACK_RELEASE_ID}",
+                    "RB_ACTOR=${params.ROLLBACK_ACTOR}",
+                    "RB_ENV=${params.ROLLBACK_ENVIRONMENT}",
+                    "RB_DEPLOYMENT_ID=${params.ROLLBACK_DEPLOYMENT_ID}",
+                    "RB_DIGEST=${params.ROLLBACK_DIGEST}",
+                    "RB_DEPLOY_PORT=${params.ROLLBACK_DEPLOY_PORT}",
+                    "RB_HEALTH_PATH=${params.ROLLBACK_HEALTH_PATH}",
+                    "RB_TOKEN=${params.ROLLBACK_APPROVAL_TOKEN}",
+                ]) {
+                    sh '''#!/bin/sh
+                    set -e
+                    if [ -z "$RB_TOKEN" ]; then
+                      echo "ERROR: ROLLBACK_APPROVAL_TOKEN kosong; picu rollback lewat API/dashboard, bukan langsung ke Jenkins" >&2
+                      exit 1
+                    fi
+                    if [ ! -x "$AUTORE_BIN" ]; then
+                      echo "ERROR: $AUTORE_BIN tidak ada atau tidak executable (milik admin runner)" >&2
+                      exit 1
+                    fi
+                    # Kunci HMAC milik root; agen Jenkins memverifikasi lewat helper
+                    # sudo sempit yang hanya menjalankan verify-rollback.
+                    sudo -n /usr/local/lib/autore-ci/autore-verify-rollback \
+                      --release-id "$RB_RELEASE_ID" \
+                      --actor "$RB_ACTOR" \
+                      --environment "$RB_ENV" \
+                      --deployment-id "$RB_DEPLOYMENT_ID" \
+                      --digest "$RB_DIGEST" \
+                      --deploy-port "${RB_DEPLOY_PORT:-0}" \
+                      --health-path "$RB_HEALTH_PATH" \
+                      --token "$RB_TOKEN"
+                    '''
+                }
+            }
+        }
+
+        stage('3. Rollback by Digest') {
             steps {
                 // Nilai Groovy dialirkan lewat environment, bukan interpolasi GString:
                 // di dalam GString Groovy, "${...}" milik shell harus di-escape dan

@@ -90,6 +90,11 @@ pub enum ReleaseAction {
     VerifyApproval(VerifyApprovalArgs),
     /// Buat token tanda tangan approval (dipakai `trigger-promote` dan tes)
     SignApproval(SignApprovalArgs),
+    /// Pastikan token rollback sah sebelum port aktif diganti
+    /// (dipakai Jenkinsfile.rollback: job yang dipicu langsung tanpa kunci ditolak)
+    VerifyRollback(VerifyRollbackArgs),
+    /// Buat token tanda tangan rollback (dipakai `trigger-rollback` dan tes)
+    SignRollback(SignRollbackArgs),
 }
 
 #[derive(Args)]
@@ -141,11 +146,74 @@ pub struct TriggerRollbackArgs {
     /// Path health app (mis. /actuator/health untuk Spring); sama dengan jalur promosi
     #[arg(long, default_value = "/health")]
     health_path: String,
-    /// Daftarkan job dari `Jenkinsfile.rollback` kalau job-nya belum ada
+    /// Sumber definisi job `Jenkinsfile.rollback`; XML job diperbarui setiap
+    /// trigger supaya daftar parameter tidak basi (Jenkins membuang parameter
+    /// yang tidak dideklarasikan).
     #[arg(long)]
     git_url: Option<String>,
     #[arg(long, default_value = "main")]
     branch: String,
+    /// Berkas kunci HMAC approval (default: env AUTORE_APPROVAL_SECRET_FILE
+    /// atau /etc/autore/approval.key)
+    #[arg(long)]
+    secret_file: Option<PathBuf>,
+}
+
+#[derive(Args)]
+pub struct SignRollbackArgs {
+    /// Release berformat app:commit:build
+    #[arg(long)]
+    release_id: String,
+    /// Login pelaku rollback yang akan ditandatangani
+    #[arg(long)]
+    actor: String,
+    /// staging atau production; ikut ditandatangani
+    #[arg(long)]
+    environment: String,
+    /// Deployment ID target rollback; ikut ditandatangani
+    #[arg(long)]
+    deployment_id: String,
+    #[arg(long)]
+    digest: String,
+    /// Port host rollback; 0 kalau port disimpulkan dari container aktif
+    #[arg(long, default_value_t = 0)]
+    deploy_port: u16,
+    #[arg(long, default_value = "/health")]
+    health_path: String,
+    /// Masa berlaku token dalam detik
+    #[arg(long, default_value_t = 600)]
+    ttl: u64,
+    /// Berkas kunci HMAC approval
+    #[arg(long)]
+    secret_file: Option<PathBuf>,
+}
+
+#[derive(Args)]
+pub struct VerifyRollbackArgs {
+    /// Release berformat app:commit:build
+    #[arg(long)]
+    release_id: String,
+    /// Login yang memicu rollback
+    #[arg(long)]
+    actor: String,
+    #[arg(long)]
+    environment: String,
+    #[arg(long)]
+    deployment_id: String,
+    /// Digest yang benar-benar akan dipasang; ikut ditandatangani
+    #[arg(long)]
+    digest: String,
+    /// Port host rollback; 0 kalau port disimpulkan dari container aktif
+    #[arg(long, default_value_t = 0)]
+    deploy_port: u16,
+    #[arg(long, default_value = "/health")]
+    health_path: String,
+    /// Token dari `release trigger-rollback` (v1:<kedaluwarsa>:<mac>)
+    #[arg(long)]
+    token: String,
+    /// Berkas kunci HMAC approval
+    #[arg(long)]
+    secret_file: Option<PathBuf>,
 }
 
 #[derive(Args)]
@@ -366,6 +434,23 @@ pub fn run(action: ReleaseAction) -> i32 {
                 1
             }
         },
+        ReleaseAction::VerifyRollback(args) => match verify_rollback(&args) {
+            Ok(()) => 0,
+            Err(e) => {
+                eprintln!("ERROR: {e}");
+                1
+            }
+        },
+        ReleaseAction::SignRollback(args) => match sign_rollback(&args) {
+            Ok(token) => {
+                println!("{token}");
+                0
+            }
+            Err(e) => {
+                eprintln!("ERROR: {e}");
+                1
+            }
+        },
         ReleaseAction::RollbackId(args) => match rollback_id_at(&workspace::workspace_dir(), &args)
         {
             Ok(id) => {
@@ -389,6 +474,20 @@ fn trigger_rollback(args: TriggerRollbackArgs) -> Result<String, String> {
     let conf_path = jenkins::default_config_path();
     let cfg = jenkins::load_config_from(&conf_path)
         .ok_or_else(|| format!("konfigurasi Jenkins belum ada di {}", conf_path.display()))?;
+    // Token mengikat release, pelaku, environment, deployment target, digest, dan
+    // port. Jenkins memverifikasinya sebelum menyentuh docker, jadi memicu job
+    // `<app>-rollback` langsung dengan parameter karangan ditolak.
+    let token = buat_token_rollback(
+        &args.release_id,
+        &args.actor,
+        &args.environment,
+        &args.deployment_id,
+        &args.digest,
+        args.deploy_port.unwrap_or(0),
+        &health_path,
+        600,
+        args.secret_file.as_deref(),
+    )?;
     let port = args.deploy_port.map(|p| p.to_string());
     let mut params = vec![
         ("ROLLBACK_APP", args.app.as_str()),
@@ -398,24 +497,18 @@ fn trigger_rollback(args: TriggerRollbackArgs) -> Result<String, String> {
         ("ROLLBACK_RELEASE_ID", args.release_id.as_str()),
         ("ROLLBACK_ACTOR", args.actor.as_str()),
         ("ROLLBACK_HEALTH_PATH", health_path.as_str()),
+        ("ROLLBACK_APPROVAL_TOKEN", token.as_str()),
     ];
     if let Some(ref port) = port {
         params.push(("ROLLBACK_DEPLOY_PORT", port.as_str()));
     }
-    match jenkins::trigger_parameterized(&cfg, &args.job, &params) {
-        Ok(url) => Ok(url),
-        Err(e) => {
-            // Job belum ada: daftarkan dari Jenkinsfile.rollback lalu picu sekali lagi.
-            let Some(ref git_url) = args.git_url else {
-                return Err(e);
-            };
-            if !e.contains("404") {
-                return Err(e);
-            }
-            jenkins::register_rollback_job(&cfg, &args.job, git_url, &args.branch)?;
-            jenkins::trigger_parameterized(&cfg, &args.job, &params)
-        }
+    // Job rollback lama masih membawa daftar parameter tanpa token, dan Jenkins
+    // membuang parameter yang tidak dideklarasikan. XML disegarkan setiap trigger
+    // (sama seperti job promosi) supaya job lama tidak gagal karena parameter basi.
+    if let Some(ref git_url) = args.git_url {
+        jenkins::register_rollback_job(&cfg, &args.job, git_url, &args.branch)?;
     }
+    jenkins::trigger_parameterized(&cfg, &args.job, &params)
 }
 
 fn trigger_promote(args: TriggerPromoteArgs) -> Result<String, String> {
@@ -498,6 +591,66 @@ fn sign_approval(args: &SignApprovalArgs) -> Result<String, String> {
         args.ttl,
         args.secret_file.as_deref(),
     )
+}
+
+/// Bangun token approval untuk satu rollback konkret.
+#[allow(clippy::too_many_arguments)]
+fn buat_token_rollback(
+    release_id: &str,
+    actor: &str,
+    environment: &str,
+    deployment_id: &str,
+    digest: &str,
+    deploy_port: u16,
+    health_path: &str,
+    ttl: u64,
+    secret_file: Option<&Path>,
+) -> Result<String, String> {
+    let kunci = baca_kunci_approval(secret_file)?;
+    let isi = tandatangan::muatan_rollback(
+        release_id,
+        actor,
+        environment,
+        deployment_id,
+        digest,
+        deploy_port,
+        health_path,
+    );
+    Ok(tandatangan::buat_token(
+        &kunci,
+        &isi,
+        tandatangan::sekarang().saturating_add(ttl),
+    ))
+}
+
+fn sign_rollback(args: &SignRollbackArgs) -> Result<String, String> {
+    buat_token_rollback(
+        &args.release_id,
+        &args.actor,
+        &args.environment,
+        &args.deployment_id,
+        &args.digest,
+        args.deploy_port,
+        &args.health_path,
+        args.ttl,
+        args.secret_file.as_deref(),
+    )
+}
+
+/// Gerbang rollback: token tanda tangan saja. Aturan empat mata tidak berlaku —
+/// yang dikembalikan adalah deployment yang dulu sudah disetujui.
+fn verify_rollback(args: &VerifyRollbackArgs) -> Result<(), String> {
+    let kunci = baca_kunci_approval(args.secret_file.as_deref())?;
+    let isi = tandatangan::muatan_rollback(
+        &args.release_id,
+        &args.actor,
+        &args.environment,
+        &args.deployment_id,
+        &args.digest,
+        args.deploy_port,
+        &args.health_path,
+    );
+    tandatangan::periksa_token(&kunci, &isi, &args.token, tandatangan::sekarang())
 }
 
 /// Lokasi kunci HMAC approval: argumen eksplisit, env, lalu lokasi baku runner.
@@ -1252,6 +1405,110 @@ mod tests {
     }
 
     const RILIS: &str = "tes-testing:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:4";
+
+    fn args_rollback(release_id: &str, actor: &str) -> VerifyRollbackArgs {
+        VerifyRollbackArgs {
+            release_id: release_id.into(),
+            actor: actor.into(),
+            environment: "production".into(),
+            deployment_id: "tes-testing-production-3".into(),
+            digest: format!("sha256:{}", "b".repeat(64)),
+            deploy_port: 8154,
+            health_path: "/health".into(),
+            token: String::new(),
+            secret_file: None,
+        }
+    }
+
+    /// Kunci uji ditulis ke TempDir; tidak menyentuh /etc/autore/approval.key.
+    fn kunci_uji(dir: &TempDir) -> std::path::PathBuf {
+        let jalur = dir.path().join("approval.key");
+        std::fs::write(&jalur, "a".repeat(64)).unwrap();
+        jalur
+    }
+
+    #[test]
+    fn token_rollback_terikat_ke_setiap_field() {
+        let tmp = TempDir::new().unwrap();
+        let kunci = kunci_uji(&tmp);
+        let args = args_rollback(RILIS, "admin-dua");
+        let token = sign_rollback(&SignRollbackArgs {
+            release_id: args.release_id.clone(),
+            actor: args.actor.clone(),
+            environment: args.environment.clone(),
+            deployment_id: args.deployment_id.clone(),
+            digest: args.digest.clone(),
+            deploy_port: args.deploy_port,
+            health_path: args.health_path.clone(),
+            ttl: 600,
+            secret_file: Some(kunci.clone()),
+        })
+        .unwrap();
+
+        // Token sah diterima apa adanya.
+        let sah = VerifyRollbackArgs {
+            token: token.clone(),
+            secret_file: Some(kunci.clone()),
+            ..args_rollback(RILIS, "admin-dua")
+        };
+        assert!(verify_rollback(&sah).is_ok());
+
+        // Setiap field yang berubah membatalkan token: kalau satu saja lolos,
+        // parameter job yang bisa diisi siapa pun akan menentukan rollback.
+        let mut beda_digest = args_rollback(RILIS, "admin-dua");
+        beda_digest.digest = format!("sha256:{}", "c".repeat(64));
+        let mut beda_env = args_rollback(RILIS, "admin-dua");
+        beda_env.environment = "staging".into();
+        let mut beda_deployment = args_rollback(RILIS, "admin-dua");
+        beda_deployment.deployment_id = "tes-testing-production-1".into();
+        let mut beda_actor = args_rollback(RILIS, "orang-lain");
+        let mut beda_port = args_rollback(RILIS, "admin-dua");
+        beda_port.deploy_port = 8153;
+        for kasus in [
+            beda_digest,
+            beda_env,
+            beda_deployment,
+            beda_actor,
+            beda_port,
+        ] {
+            let hasil = VerifyRollbackArgs {
+                token: token.clone(),
+                secret_file: Some(kunci.clone()),
+                ..kasus
+            };
+            let err = verify_rollback(&hasil).unwrap_err();
+            assert!(
+                err.contains("tidak cocok"),
+                "token seharusnya ditolak untuk field yang berbeda, dapat: {err}"
+            );
+        }
+    }
+
+    #[test]
+    fn token_promosi_tidak_bisa_dipakai_untuk_rollback() {
+        let tmp = TempDir::new().unwrap();
+        let kunci = kunci_uji(&tmp);
+        // Muatan promosi dan muatan rollback berbeda (penanda + field berbeda),
+        // jadi token yang ditandatangani untuk satu jalur tidak sah di jalur lain.
+        let token_promosi = buat_token_approval(
+            RILIS,
+            "admin-dua",
+            &format!("sha256:{}", "b".repeat(64)),
+            8080,
+            8154,
+            "/health",
+            600,
+            Some(kunci.as_path()),
+        )
+        .unwrap();
+        let args = VerifyRollbackArgs {
+            token: token_promosi,
+            secret_file: Some(kunci),
+            ..args_rollback(RILIS, "admin-dua")
+        };
+        let err = verify_rollback(&args).unwrap_err();
+        assert!(err.contains("tidak cocok"), "{err}");
+    }
 
     #[test]
     fn verify_approval_menolak_pelaku_yang_sama_dengan_penyetuju() {

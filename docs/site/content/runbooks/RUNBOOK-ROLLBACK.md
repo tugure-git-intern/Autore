@@ -52,10 +52,11 @@ The request body must include `environment`, exactly `staging` or `production` i
 
 ## What runs behind the scenes
 
-1. The API calls `autore release trigger-rollback` for Jenkins job `<app>-rollback` (`Jenkinsfile.rollback`), agent `vps-runner-1`. If the job does not exist (HTTP `404`), the CLI registers it from Autore `main` and triggers the rollback in the same request.
-2. The job uses the canonical `/usr/local/lib/autore-ci/autore` binary and `ci-deploy-by-digest.sh` in rollback mode.
-3. The script pulls by digest, replaces the container, and checks health.
-4. The result is recorded as a `rollback` event with `outcome` `rolled_back` or `rollback_failed` and `health` `ok` or `gagal`.
+1. The API calls `autore release trigger-rollback` for Jenkins job `<app>-rollback` (`Jenkinsfile.rollback`), agent `vps-runner-1`. The CLI refreshes the job XML from Autore `main` (creating the job if absent) and triggers the rollback in the same request, with a signed `ROLLBACK_APPROVAL_TOKEN`.
+2. Job stage 2 verifies that token through `autore release verify-rollback` (root helper `autore-verify-rollback`) before touching docker: the token binds release, actor, environment, deployment target, digest, port, and health path. Triggering the job directly without a token is rejected.
+3. The job uses the canonical `/usr/local/lib/autore-ci/autore` binary and `ci-deploy-by-digest.sh` in rollback mode.
+4. The script pulls by digest, replaces the container, and checks health.
+5. The result is recorded as a `rollback` event with `outcome` `rolled_back` or `rollback_failed` and `health` `ok` or `gagal`.
 
 There is one job per commit, no automatic retry, and no rollback chain.
 

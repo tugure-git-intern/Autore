@@ -74,14 +74,14 @@ Only one promotion per app can run at a time; a concurrent request can receive `
 
 The `<app>-promote` job uses `Jenkinsfile.promote`, agent `vps-runner-1`, a 15-minute timeout, and `disableConcurrentBuilds`.
 
-Required parameters: `PROMOTE_APP`, `PROMOTE_DIGEST` (`sha256:<64 hex>`), `PROMOTE_RELEASE_ID` (`app:commit:build`), `PROMOTE_BUILD` (number), and `PROMOTE_ACTOR` (operator login). For manual triggering, explicitly provide `PROMOTE_CONTAINER_PORT` and `PROMOTE_DEPLOY_PORT` from `environments.json`; Jenkinsfile defaults `8080`/`8154` are not app-specific values. Missing `PROMOTE_ACTOR` fails stage 2.
+Required parameters: `PROMOTE_APP`, `PROMOTE_DIGEST` (`sha256:<64 hex>`), `PROMOTE_RELEASE_ID` (`app:commit:build`), `PROMOTE_BUILD` (number), `PROMOTE_ACTOR` (operator login), and `PROMOTE_APPROVAL_TOKEN` — mint it with `autore release sign-approval` over the same actor, digest, and ports (the actor must differ from the approver). For manual triggering, explicitly provide `PROMOTE_CONTAINER_PORT` and `PROMOTE_DEPLOY_PORT` from `environments.json`; Jenkinsfile defaults `8080`/`8154` are not app-specific values. A missing token fails stage 2, and changing any parameter invalidates the token.
 
 This route still runs `release verify-approval`; approval and the four-eyes rule still apply.
 
 ## What runs behind the scenes
 
 1. The API takes the per-app lock, reads the ledger, and checks the prerequisites above.
-2. It calls `autore release trigger-promote`; the CLI registers the job from `Jenkinsfile.promote` in Autore `main` if needed, then triggers it with the explicit digest and ports.
+2. It calls `autore release trigger-promote`; the CLI refreshes the job from `Jenkinsfile.promote` in Autore `main` (creating it if absent), signs the approval token, then triggers it with the explicit digest and ports.
 3. Jenkins validates parameters, runs `verify-approval`, then runs `/usr/local/lib/autore-ci/ci-deploy-by-digest.sh`:
    - starts candidate `<app>-production-candidate` on `deploy_port + 100`;
    - checks candidate health; on failure, leaves the old production container untouched and records `rolled_back` (`failed_no_active` if there was no old container);

@@ -81,15 +81,15 @@ Kunci per app berlaku: satu promosi sekaligus. Promosi kedua yang datang bersama
 
 Job `<app>-promote` memakai `Jenkinsfile.promote`, agent `vps-runner-1`, timeout 15 menit, `disableConcurrentBuilds`.
 
-Parameter wajib: `PROMOTE_APP`, `PROMOTE_DIGEST` (`sha256:<64 hex>`), `PROMOTE_RELEASE_ID` (`app:commit:build`), `PROMOTE_BUILD` (angka), `PROMOTE_ACTOR` (login pelaku). `PROMOTE_CONTAINER_PORT` dan `PROMOTE_DEPLOY_PORT` **wajib diisi eksplisit** di jalur manual; default `8080`/`8154` di Jenkinsfile bukan nilai untuk app Anda — ambil dari `environments.json`. Tanpa `PROMOTE_ACTOR`, stage 2 langsung gagal.
+Parameter wajib: `PROMOTE_APP`, `PROMOTE_DIGEST` (`sha256:<64 hex>`), `PROMOTE_RELEASE_ID` (`app:commit:build`), `PROMOTE_BUILD` (angka), `PROMOTE_ACTOR` (login pelaku), dan `PROMOTE_APPROVAL_TOKEN` — buat dengan `autore release sign-approval` memakai pelaku, digest, dan port yang persis sama (pelaku tidak boleh sama dengan penyetuju). `PROMOTE_CONTAINER_PORT` dan `PROMOTE_DEPLOY_PORT` **wajib diisi eksplisit** di jalur manual; default `8080`/`8154` di Jenkinsfile bukan nilai untuk app Anda — ambil dari `environments.json`. Tanpa token, stage 2 langsung gagal; mengubah satu pun parameter membatalkan token.
 
 Jalur ini tetap melewati `release verify-approval`; approval dan empat mata tetap berlaku.
 
 ## Yang dijalankan di belakang
 
 1. API mengambil kunci app, membaca ledger, dan menjalankan semua gerbang di atas.
-2. API memanggil `autore release trigger-promote` → CLI mendaftarkan job dari `Jenkinsfile.promote` (repo Autore `main`) bila belum ada, lalu memicunya dengan digest + port eksplisit.
-3. Stage 1 memvalidasi parameter; stage 2 menjalankan `verify-approval`; stage 3 menjalankan `/usr/local/lib/autore-ci/ci-deploy-by-digest.sh`:
+2. API memanggil `autore release trigger-promote` → CLI menyegarkan job dari `Jenkinsfile.promote` (repo Autore `main`), menandatangani token approval, lalu memicunya dengan digest + port eksplisit.
+3. Stage 1 memvalidasi parameter; stage 2 memverifikasi token lewat `verify-approval`; stage 3 menjalankan `/usr/local/lib/autore-ci/ci-deploy-by-digest.sh`:
    - container kandidat `<app>-production-candidate` di port `deploy_port + 100`;
    - health kandidat; bila gagal, container production lama tidak disentuh dan hasil dicatat `rolled_back` (`failed_no_active` bila memang belum ada container lama);
    - container aktif `<app>-production` diganti, health akhir + kecocokan digest diperiksa; gagal di sini memulihkan image lama dan outcome dicatat `rolled_back`.

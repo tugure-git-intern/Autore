@@ -75,6 +75,21 @@ describe("NotifikasiPage", () => {
     expect(screen.getByText("Tidak ada yang gagal hari ini · 0 aktivitas")).toBeTruthy();
   });
 
+  it("tidak mengaku nol aktivitas saat riwayat lama masih tampil", async () => {
+    vi.spyOn(klien, "fetchNotifikasi").mockResolvedValue({
+      generated_at: "2027-01-02T11:00:00Z",
+      items: [payload.items[0]!],
+      ringkas: { hari_ini: 0, gagal: 0, versi_naik: 0 },
+    });
+
+    render(<NotifikasiPage />);
+
+    await waitFor(() =>
+      expect(screen.getByText("Hari ini belum ada aktivitas · 1 kejadian sebelumnya")).toBeTruthy(),
+    );
+    expect(screen.queryByText(/Tidak ada yang gagal hari ini/)).toBeNull();
+  });
+
   it("memakai ringkasan tenang saat tidak ada yang gagal", async () => {
     vi.spyOn(klien, "fetchNotifikasi").mockResolvedValue({
       generated_at: "2026-12-13T11:00:00Z",

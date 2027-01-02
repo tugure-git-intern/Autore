@@ -148,19 +148,39 @@ pub fn bersihkan_teks(teks: &str) -> String {
     keluar
 }
 
+/// Cocokkan kata kunci sebagai kata utuh: `gagal_beruntun` di JSON watchdog
+/// bukan kegagalan, jadi `gagal` di dalamnya tidak boleh mewarnai baris sehat
+/// jadi merah. `_` dihitung bagian kata; tanda baca bukan.
+fn cocok_kata(teks: &str, kata: &str) -> bool {
+    let batas = |c: char| !(c.is_alphanumeric() || c == '_');
+    let mut sisa = teks;
+    while let Some(pos) = sisa.find(kata) {
+        let sebelum_ok = sisa[..pos].chars().next_back().is_none_or(batas);
+        let sesudah = &sisa[pos + kata.len()..];
+        let sesudah_ok = sesudah.chars().next().is_none_or(batas);
+        if sebelum_ok && sesudah_ok {
+            return true;
+        }
+        let geser = sisa[pos..].chars().next().map_or(1, |c| c.len_utf8());
+        sisa = &sisa[pos + geser..];
+    }
+    false
+}
+
 /// Tingkat baris untuk pewarnaan. Sumber tidak memberi level, jadi ditebak dari
 /// kata kunci — urutan penting: galat menang atas sukses supaya "✘ gagal" tidak
-/// ikut hijau hanya karena ada kata "selesai".
+/// ikut hijau hanya karena ada kata "selesai". Simbol tidak punya batas kata,
+/// jadi dicek terpisah dengan `contains`.
 pub fn tingkat(baris: &str) -> Tingkat {
     let t = baris.to_lowercase();
-    let ada = |kata: &[&str]| kata.iter().any(|k| t.contains(k));
-    if ada(&[
-        "✘", "error", "galat", "gagal", "failed", "failure", "exit 1",
-    ]) {
+    let ada_simbol = |simbol: &[&str]| simbol.iter().any(|s| t.contains(s));
+    let ada_kata = |kata: &[&str]| kata.iter().any(|k| cocok_kata(&t, k));
+    if ada_simbol(&["✘"]) || ada_kata(&["error", "galat", "gagal", "failed", "failure", "exit 1"])
+    {
         Tingkat::Galat
-    } else if ada(&["⚠", "warning", "peringatan", "deprecated", "warn "]) {
+    } else if ada_simbol(&["⚠"]) || ada_kata(&["warning", "peringatan", "deprecated", "warn"]) {
         Tingkat::Peringatan
-    } else if ada(&["✔", "success", "lolos", "berhasil", "passed", "ok"]) {
+    } else if ada_simbol(&["✔"]) || ada_kata(&["success", "lolos", "berhasil", "passed", "ok"]) {
         Tingkat::Sukses
     } else {
         Tingkat::Info
@@ -846,6 +866,19 @@ mod tes {
         assert_eq!(
             bersihkan_teks("\u{1b}[1;32m✔ ok\u{1b}[0m\npassword=rahasia\n"),
             "✔ ok\npassword=…asia\n"
+        );
+    }
+
+    #[test]
+    fn tingkat_tidak_salah_merah_karena_kata_di_dalam_kunci_json() {
+        // JSON watchdog memuat kunci `gagal_beruntun` walau barisnya sehat.
+        // Substring "gagal" dulu bikin baris hijau ikut merah.
+        let baris = r#"Jan 02 10:47:53 svru-gitdock1 watchdog-infra.sh[1]: {"container":"autore-jenkins","health":"healthy","running":"true","gagal_beruntun":0,"restart_terpakai":0,"aksi":"pantau"}"#;
+        assert_eq!(tingkat(baris), Tingkat::Info);
+        assert_eq!(tingkat("proses gagal: exit 1"), Tingkat::Galat);
+        assert_eq!(
+            tingkat("⚠ peringatan: kunci deprecated"),
+            Tingkat::Peringatan
         );
     }
 

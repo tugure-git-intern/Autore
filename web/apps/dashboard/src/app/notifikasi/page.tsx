@@ -120,13 +120,18 @@ export default function NotifikasiPage() {
           <>
             <div className="mb-4 flex flex-wrap items-center gap-2 text-xs text-gray-600 dark:text-[var(--color-muted)]">
               <span className="rounded-md bg-gray-100 px-2 py-1 font-medium dark:bg-[var(--bg-sidebar)]">
-                {(ringkas?.gagal ?? 0) === 0
-                  ? tf("notif.ringkasAman", { total: ringkas?.hari_ini ?? 0 })
-                  : tf("notif.ringkas", {
+                {(ringkas?.gagal ?? 0) > 0
+                  ? tf("notif.ringkas", {
                       total: ringkas?.hari_ini ?? 0,
                       gagal: ringkas?.gagal ?? 0,
                       naik: ringkas?.versi_naik ?? 0,
-                    })}
+                    })
+                  : (ringkas?.hari_ini ?? 0) === 0 && payload.items.length > 0
+                    ? // Nol aktivitas hari ini, tapi daftar di bawah tetap menampilkan
+                      // riwayat lama — "tidak ada yang gagal hari ini" saja kebaca
+                      // bertentangan dengan kartu Gagal kemarin.
+                      tf("notif.ringkasSepi", { n: payload.items.length })
+                    : tf("notif.ringkasAman", { total: ringkas?.hari_ini ?? 0 })}
               </span>
               {baru > 0 ? (
                 <span className="rounded-md bg-rose-100 px-2 py-1 font-medium text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">
